@@ -172,6 +172,8 @@ static_assert(sizeof(GaiaPush) == 144, "constantes Gaia : 144 octets (la carte e
 class GaiaRenderer {
 public:
     bool ready = false;
+    // États d'orbite réservés seulement au premier calcul d'orbite (gaia_orbites.h, lazy) : à poser avant create.
+    bool lazyOrbits = false;
     uint64_t count = 0;      // étoiles dans le fichier
     uint64_t drawn = 0;      // étoiles dessinées à la dernière image
     // Flux le plus faible dessiné, dans l'unité de l'image en grande dynamique (l'écran commence à montrer vers 4e-4).
@@ -262,7 +264,7 @@ public:
         if (full && aggregate) loadAggregate(g, path.substr(0, path.find_last_of("\\/") + 1) + "gaia_agrege.bin");
         std::vector<std::pair<uint32_t, uint32_t>> leafRanges(file_.leafCount);
         for (uint32_t i = 0; i < file_.leafCount; ++i) leafRanges[i] = {static_cast<uint32_t>(file_.leaves[i].first), file_.leaves[i].n};
-        if (full) orbits_.create(g, file_.stars, file_.velocities, file_.n, std::move(leafRanges), cellPos_, cellVel_);
+        if (full) orbits_.create(g, file_.stars, file_.velocities, file_.n, std::move(leafRanges), cellPos_, cellVel_, lazyOrbits);
         else orbits_.create(g, file_.stars, file_.velocities, 0, {});      // le Soleil seul : la liaison 3 du shader reste valide      // étoiles, puis cases, puis le Soleil      // orbites exactes : états de départ calculés dans un fil à part
         createPipeline(g, hdrFormat);
         ready = true;
@@ -286,7 +288,9 @@ public:
     // tel quel) : seules les étoiles qui seront dessinées sont calculées.
     void precompute(VkCommandBuffer cmd, const Camera& cam, uint32_t width, uint32_t height, float exposure, double years, bool want) {
         cacheReady_ = false;
-        if (!ready || !cacheOn_ || !want) return;
+        // mode léger (carte partagée) : aucun calcul (compute) ; mesuré le 28/11 avec le film en route, un calcul de l'appli
+        // attendait ~300 ms son tour sur la carte. Traceurs repliés : le dessin fait lui-même la partie propre à chaque étoile.
+        if (!ready || !cacheOn_ || !want || forceCollapse) return;
         (void)width;
         if (!selectedFor(cam, exposure, height, years)) select(cam, exposure, height, years);
         // plages d'étoiles dessinées (début, nombre, rang du premier fil), précédées de leur nombre et du total
@@ -354,11 +358,11 @@ public:
                              file_.bins ? static_cast<float*>(restMapped_[ring_]) : nullptr);
         selected_ = true;
         selKey_ = {cam.pos.x, cam.pos.y, cam.pos.z, cam.fwd.x, cam.fwd.y, cam.fwd.z, cam.up.x, cam.up.y, cam.up.z, cam.tanHalf, cam.aspect,
-                   static_cast<double>(exposure), static_cast<double>(height), years, improved ? 1.0 : 0.0};
+                   static_cast<double>(exposure), static_cast<double>(height), years, improved ? 1.0 : 0.0, static_cast<double>(fluxMin) + (forceCollapse ? 1.0 : 0.0)};
     }
     bool selectedFor(const Camera& cam, float exposure, uint32_t height, double years) const {
-        const std::array<double, 15> k{cam.pos.x, cam.pos.y, cam.pos.z, cam.fwd.x, cam.fwd.y, cam.fwd.z, cam.up.x, cam.up.y, cam.up.z, cam.tanHalf, cam.aspect,
-                                       static_cast<double>(exposure), static_cast<double>(height), years, improved ? 1.0 : 0.0};
+        const std::array<double, 16> k{cam.pos.x, cam.pos.y, cam.pos.z, cam.fwd.x, cam.fwd.y, cam.fwd.z, cam.up.x, cam.up.y, cam.up.z, cam.tanHalf, cam.aspect,
+                                       static_cast<double>(exposure), static_cast<double>(height), years, improved ? 1.0 : 0.0, static_cast<double>(fluxMin) + (forceCollapse ? 1.0 : 0.0)};
         return selected_ && k == selKey_;
     }
     // Cache des étoiles du modèle : n'a de sens que pour un fichier aux sous-nuages (étoiles du MODÈLE). 32 octets par étoile.
@@ -486,6 +490,7 @@ public:
     // Sous-nuages : chaque étoile du MODÈLE (drapeau 16) est dessinée en GV_SOUS_NUAGE étoiles (gaia.vert), confondues vu de
     // loin, écartées en s'approchant ; la somme de leur lumière est celle du traceur. Rien n'est stocké.
     void enableSubClouds(uint32_t k) { subClouds_ = std::max(1u, k); }
+    bool forceCollapse = false;      // mode léger (carte_partagee.h) : chaque traceur en un seul point, toute sa lumière
     // Distance de la caméra au-delà de laquelle un sous-nuage est fermé : mêmes valeurs que gaia.vert (GV_LOIN), en
     // années-lumière. Au-delà, ses 16 étoiles sont au même point (fondu du sous-nuage entre 20 000 et 2 000 al, PR 96).
     static constexpr double kSubCloudFarLy = 20000.0;
@@ -688,7 +693,7 @@ private:
     bool cacheOn_ = false, cacheReady_ = false;
     float cacheExact_ = 0.0f;
     bool selected_ = false;      // choix des feuilles déjà fait à cette image (select, precompute)
-    std::array<double, 15> selKey_{};      // caméra, exposition, hauteur, date et mode de ce choix
+    std::array<double, 16> selKey_{};      // caméra, exposition, hauteur, date et mode de ce choix
     bool pointsOn_ = false, splatted_ = false;      // étoiles calculées dans la somme par pixel (splat)
     Buffer pointsDummy_{};
     VkPipeline pointsPipeline_{};
@@ -867,7 +872,7 @@ private:
             }
             if (take == 0) continue;
             T.vues.push_back(i);
-            const bool collapse = subClouds_ > 1 && d2 >= cut * cut;
+            const bool collapse = subClouds_ > 1 && (forceCollapse || d2 >= cut * cut);      /* mode léger : toujours replié */
             if (collapse) ++T.repliees;
             const VkDrawIndirectCommand c{take, collapse ? 1u : subClouds_, static_cast<uint32_t>(L.first), collapse ? subClouds_ : 0u};      // une instance par étoile du sous-nuage, ou une seule (repliée)
             if (!moved || !leafGalaxy_.empty() || orbits_.rangeReady(i)) T.pret.push_back(c);      // à jour, temps proche, ou galaxie voisine
@@ -995,6 +1000,17 @@ private:
             vkUpdateDescriptorSets(g.dev, 1, &wg, 0, nullptr);
         }
 
+        orbits_.onRealloc = [this, dev = g.dev] {
+            const VkDescriptorBufferInfo si{orbits_.state.buf, 0, VK_WHOLE_SIZE};
+            VkWriteDescriptorSet w3{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w3.dstSet = set_;
+            w3.dstBinding = 3;
+            w3.descriptorCount = 1;
+            w3.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            w3.pBufferInfo = &si;
+            vkUpdateDescriptorSets(dev, 1, &w3, 0, nullptr);
+            if (aggSet_) { w3.dstSet = aggSet_; vkUpdateDescriptorSets(dev, 1, &w3, 0, nullptr); }
+        };
         vs_ = shader(g, "gaia.vert.spv");
         fs_ = shader(g, "etoiles.frag.spv");      // même tache ronde que les étoiles du catalogue principal
         VkPipelineShaderStageCreateInfo stages[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}, {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};

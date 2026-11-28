@@ -17,6 +17,8 @@
 #include <thread>
 #include <vector>
 #include "commun.h"
+#include <functional>
+
 #include "orbites_gpu.h"
 
 namespace univers {
@@ -58,16 +60,19 @@ public:
     // stars : 16 octets par étoile (x, y, z en al, ...) ; vel : 8 octets par étoile (i16, pas de 0,05 km/s).
     // ranges : morceaux d'étoiles avancés chacun à son rythme (les feuilles de l'arbre) ; un dernier morceau est ajouté
     // pour les autres corps (extraPos, extraVel : cases de lumière additionnée) et le Soleil, avancé à chaque image.
+    // lazy : tampon des états réservé seulement au premier calcul d'orbite (carte partagée, 28/11/2026 : 32 octets par étoile,
+    // ~3 Go pour Gaia, jamais lus près d'aujourd'hui où le poids de l'orbite est nul). onRealloc : prévenu quand il change.
     void create(const Gpu& g, const uint8_t* stars, const uint8_t* vel, uint64_t n, std::vector<std::pair<uint32_t, uint32_t>> ranges,
-                std::vector<Vec3> extraPos = {}, std::vector<Vec3> extraVel = {}) {
+                std::vector<Vec3> extraPos = {}, std::vector<Vec3> extraVel = {}, bool lazy = false) {
         extraPos_ = std::move(extraPos);
         extraVel_ = std::move(extraVel);
         count = static_cast<uint32_t>(n + extraPos_.size() + 1);
         ranges_ = std::move(ranges);
         ranges_.push_back({static_cast<uint32_t>(n), static_cast<uint32_t>(extraPos_.size() + 1)});
         step_.assign(ranges_.size(), 0);
-        state = createBuffer(g, static_cast<VkDeviceSize>(count) * 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        lazy_ = lazy;
+        state = createBuffer(g, lazy ? 32 : static_cast<VkDeviceSize>(count) * 32,
+                             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         worker_ = std::thread([this, stars, vel, n] { computeInitial(stars, vel, n); });
         createPipeline(g);
     }
@@ -79,7 +84,11 @@ public:
     void advance(const Gpu& g, VkCommandBuffer cmd, double since, long budget, const std::vector<uint32_t>& wanted) {
         target = static_cast<long>(std::floor(since / kStepYears));
         if (!initDone_.load()) { lagSteps = 1; return; }
-        if (!uploaded_) { upload(g, 0, count); uploaded_ = true; }
+        if (!uploaded_) {
+            if (lazy_) allocateState(g);
+            upload(g, 0, count);
+            uploaded_ = true;
+        }
         // Par tours : à chaque tour, un pas pour chaque morceau en retard ; les morceaux voisins au même pas partent en un
         // seul calcul ; une seule barrière par tour. Équitable : aucun morceau voulu n'attend derrière les autres.
         std::vector<uint32_t> want;
@@ -169,6 +178,8 @@ public:
         std::fill(step_.begin(), step_.end(), 0L);
     }
     bool external() const { return external_; }
+    std::function<void()> onRealloc;      // tampon des états refait (lazy) : relier les autres jeux qui le lisent
+    bool stateAllocated() const { return !lazy_; }
 
     // Part du pas écoulée depuis l'état (0 à 1).
     float fraction(double since) const {
@@ -195,6 +206,30 @@ private:
     std::atomic<bool> initDone_{false};
     bool uploaded_ = false, external_ = false, exactDate_ = false;
     std::vector<float> initial_;
+    bool lazy_ = false;
+    // Premier calcul d'orbite : le vrai tampon des états remplace celui de 32 octets (attente de la carte, une fois).
+    void allocateState(const Gpu& g) {
+        vkDeviceWaitIdle(g.dev);
+        destroy(g, state);
+        state = createBuffer(g, static_cast<VkDeviceSize>(count) * 32,
+                             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        bindState(g);
+        lazy_ = false;
+        if (onRealloc) onRealloc();
+    }
+    void bindState(const Gpu& g) {
+        const VkDescriptorBufferInfo info{state.buf, 0, VK_WHOLE_SIZE};
+        VkWriteDescriptorSet w[2];
+        for (uint32_t i = 0; i < 2; ++i) {
+            w[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w[i].dstSet = set_;
+            w[i].dstBinding = i;
+            w[i].descriptorCount = 1;
+            w[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            w[i].pBufferInfo = &info;
+        }
+        vkUpdateDescriptorSets(g.dev, 2, w, 0, nullptr);
+    }
     std::vector<Vec3> extraPos_, extraVel_;
     std::vector<std::pair<uint32_t, uint32_t>> ranges_;      // (première étoile, nombre)
     std::vector<long> step_;                                 // pas où en est chaque morceau
