@@ -64,6 +64,7 @@ class Gaz:
         self.rng = cp.random.default_rng(graine)
         self.cfl = 0.0; self.sous_pas = 0
         self._acc = None; self._taux = 0.0
+        self.pause = None      # appelé après chaque sous-pas (Calcul.ceder : laisse la carte à l'appli de Marc quand elle est ouverte)
         self.age0 = None; self.rendues = 0
         # Travail cumulé des forces de pression (et de viscosité) sur le gaz, en M☉ (km/s)² : l'énergie que le gaz donne au
         # mouvement (ou lui prend). Le gaz isotherme échange de l'énergie avec un réservoir implicite (son refroidissement et son
@@ -105,6 +106,7 @@ class Gaz:
             self._acc = r['acc']
             e0 = cp.sum(mm * cp.sum(v * v, axis=1)); v += 0.5 * d * self._acc; w += 0.5 * (cp.sum(mm * cp.sum(v * v, axis=1)) - e0)
             pire = max(pire, float((r['vsig'] / r['h']).max()))
+            if self.pause: self.pause()
         pos[qui] = p; vel[qui] = v; self.h[qui] = h; self.rho[qui] = r['rho']
         self.travail += float(w)
         self.cfl = d * pire; self._taux = pire; self.sous_pas = k
@@ -247,6 +249,7 @@ class GazThermique(Gaz):
             u = self._plancher(u + 0.5 * d * self._du, rho)
             u = self._plancher(self._refroidir(u, rho, d), rho)
             pire = max(pire, float((r['vsig'] / r['h']).max()))
+            if self.pause: self.pause()
         pos[qui] = p; vel[qui] = v; self.h[qui] = h; self.rho[qui] = rho; self.u[qui] = u
         self.travail += float(w)
         self.cfl = d * pire; self._taux = pire; self.sous_pas = k

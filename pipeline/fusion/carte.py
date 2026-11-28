@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """La carte graphique est-elle prise par Marc ? (jeu, ou son appli Univers)
 
+28/11/2026 : un jeu ne compte que s'il est vivant ET a une fenêtre ou travaille sur la carte (un jeu resté ouvert en
+arrière-plan, sans fenêtre ni travail 3D, ne bloque plus le calcul). L'appli Univers (UniversPC.exe, et univers.exe des
+essais) est rendue à part par appli_ouverte() : le grand calcul (rencontre.py) continue alors en retrait au lieu de s'arrêter.
+Les appels sans appli=False (tirs de réglage) gardent l'ancienne règle : l'appli de Marc les met en pause.
+
 Le taux d'occupation ne suffit pas : le bureau seul (vidéo, outils) fait varier la carte entre 20 et 40 % sans que Marc
 joue (mesuré le 19/11/2026 : l'essai du groupe a attendu deux heures pour rien). On regarde donc QUI utilise la carte :
 un programme d'un dossier de jeux (steamapps), Call of Duty, ou l'appli Univers ; et, en secours, une mémoire graphique
@@ -12,7 +17,10 @@ import subprocess
 # L'appli de Marc est UniversPC.exe (raccourci du Bureau, sans console). univers.exe (avec console) sert aux essais en fenêtre
 # cachée des autres fils : il ne compte PAS comme « Marc utilise la carte », sinon ces essais affament le calcul (constaté le
 # 20/11 : six tirs d'orbites refusés d'affilée).
-JEUX = (r'steamapps\common', 'cod.exe', 'universpc.exe', 'epic games', 'riot games', 'battle.net')
+JEUX = (r'steamapps\common', 'cod.exe', 'epic games', 'riot games', 'battle.net')
+APPLI_MARC = 'universpc.exe'
+APPLIS = (APPLI_MARC, 'univers.exe')      # retrait du grand calcul pour l'une comme pour l'autre
+SEUIL_3D = 5.0      # % d'utilisation 3D d'un programme de jeu sans fenêtre au-delà duquel il compte comme un jeu
 MEMOIRE_AUTRES_MO = 7000
 PAUSE = 'C:/tmp/natif/pause_carte.txt'
 
@@ -20,6 +28,40 @@ PAUSE = 'C:/tmp/natif/pause_carte.txt'
 def _smi(args):
     return subprocess.run(['nvidia-smi'] + args, capture_output=True, text=True, timeout=20,
                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
+
+
+def _ps(cmd, timeout=30):
+    return subprocess.run(['powershell', '-NoProfile', '-Command', cmd], capture_output=True, text=True, timeout=timeout,
+                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout.strip()
+
+
+def jeu_actif(pid):
+    """Le programme pid est-il un jeu en train de servir ? Vivant, et fenêtre visible ou travail 3D au-delà de SEUIL_3D.
+    En cas de doute (lecture impossible), on répond oui : rendre la carte à tort coûte moins que gêner Marc."""
+    try:
+        cmd = ("$p = Get-Process -Id %d -ErrorAction SilentlyContinue; if (-not $p) { 'mort'; exit }; "
+               "if ($p.MainWindowHandle -ne 0) { 'fenetre'; exit }; "
+               r"$s = (Get-Counter '\GPU Engine(pid_%d_*engtype_3D)\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples; "
+               "'{0}' -f ($s | Measure-Object CookedValue -Sum).Sum") % (pid, pid)
+        out = _ps(cmd)
+        if out == 'mort': return False
+        if out == 'fenetre' or not out: return True
+        return float(out.replace(',', '.') or 0) > SEUIL_3D
+    except Exception:
+        return True
+
+
+def appli_ouverte():
+    """Nom de l'appli Univers ouverte (UniversPC.exe ou univers.exe), sinon None. Lue dans la liste des programmes, pas
+    dans nvidia-smi : une appli Vulkan n'y apparaît pas toujours."""
+    try:
+        out = subprocess.run(['tasklist', '/FO', 'CSV', '/NH'], capture_output=True, text=True, timeout=20,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout.lower()
+        for a in APPLIS:
+            if f'"{a}"' in out: return a
+    except Exception:
+        pass
+    return None
 
 
 def memoire_de(pid):
@@ -50,16 +92,21 @@ def memoire_des_essais():
         return 0.0
 
 
-def prise(memoire_a_moi_mo=0.0):
-    """Rend la raison (texte) si Marc utilise la carte, sinon None. memoire_a_moi_mo : mémoire graphique de ce calcul."""
+def prise(memoire_a_moi_mo=0.0, appli=True):
+    """Rend la raison (texte) si Marc utilise la carte, sinon None. memoire_a_moi_mo : mémoire graphique de ce calcul.
+    appli=False : l'appli Univers n'est pas comptée (l'appelant passe en retrait avec appli_ouverte())."""
     if os.path.exists(PAUSE): return 'pause demandée (' + PAUSE + ')'      # créneau cédé à un autre fil : supprimer le fichier pour reprendre
     try:
-        noms = _smi(['--query-compute-apps=name', '--format=csv,noheader']).lower()
-        for j in JEUX:
-            if j in noms: return f'programme de Marc sur la carte ({j})'
+        lignes = _smi(['--query-compute-apps=pid,name', '--format=csv,noheader']).lower().splitlines()
+        noms = ' '.join(lignes)
+        if appli and APPLI_MARC in noms: return f'programme de Marc sur la carte ({APPLI_MARC})'
+        for ligne in lignes:
+            pid, _, nom = ligne.partition(',')
+            for j in JEUX:
+                if j in nom and jeu_actif(int(pid.strip() or 0)): return f'programme de Marc sur la carte ({j})'
         # Un essai caché d'un autre fil (univers.exe, jusqu'à 10 Go) est sur la carte : la règle de mémoire ne dit plus rien de
         # Marc, on ne l'applique pas (20/11 : sept retraits d'affilée, le compteur Windows par programme répondait trop tard).
-        if 'univers.exe' in noms: return None
+        if 'univers.exe' in noms or (not appli and APPLI_MARC in noms): return None
         utilisee = float(_smi(['--query-gpu=memory.used', '--format=csv,noheader,nounits']).split()[0])
         exacte = memoire_de(os.getpid())
         if exacte is not None: memoire_a_moi_mo = max(memoire_a_moi_mo, exacte)
@@ -71,6 +118,7 @@ def prise(memoire_a_moi_mo=0.0):
 
 
 if __name__ == '__main__':
-    r = prise()
+    import sys
+    r = prise(appli='--sans-appli' not in sys.argv)      # --sans-appli : le veilleur du grand calcul, qui tourne en retrait
     print(r or 'libre')
     raise SystemExit(1 if r else 0)

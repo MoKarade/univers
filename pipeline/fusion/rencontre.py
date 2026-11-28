@@ -114,6 +114,15 @@ class Calcul:
         self.lourd = cp.asarray(p['kind'] != 9)      # les traceurs (9) ne comptent pas dans le centre de masse
         self.idx = [cp.asarray(np.where((p['gid'] == g) & np.isin(p['kind'], ETOILES))[0]) for g in range(len(ORDRE))]
         self.t_check = time.time()
+        # Retrait quand l'appli de Marc est ouverte (oui de Marc, 28/11/2026), avec UNIVERS_RETRAIT=1 : au lieu de s'arrêter, le
+        # calcul vide sa file de travail et dort un peu après chaque sous-pas du gaz et chaque calcul de gravité. Le résultat est
+        # identique au bit près, le film finit seulement plus tard. Mesuré par le fil « 60 fps » : sans ça, chaque image de l'appli
+        # attend ~300 ms. À réserver aux films qui laissent de la place à l'appli sur la carte (16 Go) : le film 20 M en prend 15,
+        # l'appli déborderait alors dans la mémoire du PC. Sans UNIVERS_RETRAIT, l'appli de Marc arrête le calcul comme avant.
+        self.retrait_actif = os.environ.get('UNIVERS_RETRAIT') == '1'
+        self.retrait = None; self.t_pause = time.time(); self.pauses = 0
+        self.retrait_ms = float(os.environ.get('UNIVERS_RETRAIT_MS', '8'))        # sommeil minimal à chaque point de retrait
+        self.retrait_part = float(os.environ.get('UNIVERS_RETRAIT_PART', '0.25'))  # et au moins cette part du temps de calcul écoulé
         # Marée extérieure au Groupe local (Vierge, grands voisins) : tenseur 3 x 3 par date au centre de masse de la paire,
         # tiré d'un départ cosmologique contraint (fil « départ contraint », tables_raccord/maree.csv : T_ij = -d²Phi_ext/dx_i dx_j,
         # a_i = T_ij x_j, (km/s/kpc)², repère de l'appli, énergie noire non comprise). Même ordre de grandeur que l'énergie
@@ -129,6 +138,7 @@ class Calcul:
         if gaz and int((p['kind'] == 3).sum()) >= 100:
             import gaz_galaxie
             self.gaz = (gaz_galaxie.GazThermique if gaz == 2 else gaz_galaxie.Gaz)(len(p['kind']))
+            self.gaz.pause = self.ceder
             if 'u_gaz' in p and hasattr(self.gaz, 'u'): self.gaz.u = cp.asarray(p['u_gaz'], dtype=cp.float64)
             if 'h_gaz' in p: self.gaz.h = cp.asarray(p['h_gaz'], dtype=cp.float64)
             if 'naissance' in p: self.gaz.naissance = np.array(p['naissance'], dtype=np.float64)
@@ -174,7 +184,9 @@ class Calcul:
             self.gaz.avancer(self.pos, self.vel, self.m, qui, dt)
         else:
             self.pos += dt * self.vel
+        self.ceder()
         self.forces()
+        self.ceder()
         if self.a_maree is not None:
             self.travail_maree += 0.5 * dt * float(cp.sum(self.m * cp.sum(self.vel * self.a_maree, axis=1)))
         self.vel += 0.5 * dt * self.acc
@@ -200,20 +212,35 @@ class Calcul:
         return np.array(out_p), np.array(out_v)
 
     def attendre(self):
-        """Rend la carte à Marc : s'il joue ou ouvre son appli (carte.py), on attend, ou on se retire tout à fait."""
+        """Rend la carte à Marc (carte.py) : s'il joue, on attend ou on se retire tout à fait ; si son appli Univers est
+        ouverte, on continue en retrait (voir ceder)."""
         if time.time() - self.t_check < 30: return
         import carte
         while True:
-            raison = carte.prise(self.cp.get_default_memory_pool().total_bytes() / 2 ** 20)
+            raison = carte.prise(self.cp.get_default_memory_pool().total_bytes() / 2 ** 20, appli=not self.retrait_actif)
             if not raison: break
             if os.environ.get('UNIVERS_CEDER') == '1':
-                # Marc joue ou ouvre son appli : on rend TOUTE la carte (mémoire comprise) en s'arrêtant. Le veilleur
-                # (veilleur_calcul.ps1) relance le calcul depuis la dernière sauvegarde quand la carte est de nouveau libre.
+                # Marc joue (ou ouvre son appli, hors retrait) : on rend TOUTE la carte (mémoire comprise) en s'arrêtant. Le veilleur (veilleur_calcul.ps1)
+                # relance le calcul depuis la dernière sauvegarde quand la carte est de nouveau libre.
                 print(f'  {raison} : le calcul se retire, reprise à la dernière sauvegarde', flush=True)
                 sys.exit(3)
             print(f'  {raison} : pause de 60 s', flush=True)
             time.sleep(60)
+        appli = carte.appli_ouverte() if self.retrait_actif else None
+        if appli != self.retrait:
+            print(f'  {appli} ouverte : le calcul passe en retrait' if appli else f'  appli fermée : fin du retrait ({self.pauses} pauses)', flush=True)
+            self.retrait = appli; self.t_pause = time.time()
         self.t_check = time.time()
+
+    def ceder(self):
+        """En retrait seulement : attend que la carte ait fini notre travail en file, puis dort, pour que les images de l'appli
+        passent. Sommeil = max(UNIVERS_RETRAIT_MS, UNIVERS_RETRAIT_PART × temps de calcul depuis le dernier retrait). Ne change
+        aucun calcul. Limite : un seul calcul plus long que l'image (gravité de tout le film) n'est pas coupé."""
+        if not self.retrait: return
+        self.cp.cuda.get_current_stream().synchronize()
+        t = time.time()
+        time.sleep(max(self.retrait_ms * 1e-3, self.retrait_part * (t - self.t_pause)))
+        self.t_pause = time.time(); self.pauses += 1
 
     def etat(self):
         cp = self.cp
