@@ -333,7 +333,7 @@ inline void drawAccessMenu(Sim& sim, UiState& ui) {
     changed |= ImGui::Checkbox("Mouvements réduits", &gAccess.mouvementsReduits);
     smallNote("Vols courts vers les astres, pas de rotation automatique pendant les visites.", theme::kFaint);
     ImGui::Separator();
-    smallNote("Raccourcis : Ctrl et + / Ctrl et − pour la taille du texte, Ctrl et 0 pour revenir à la normale.", theme::kFaint);
+    smallNote("Raccourcis : Ctrl et + / Ctrl et − pour la taille du texte, Ctrl et 0 pour la taille par défaut (Grand).", theme::kFaint);
     if (changed) {
         applyAccess(sim, ui);
         saveAccess();

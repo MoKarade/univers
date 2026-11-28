@@ -33,11 +33,12 @@ inline ImU32 kSurfaceHi = IM_COL32(20, 26, 42, 245);      // menus, fenêtres au
 inline ImU32 kLine = IM_COL32(255, 255, 255, 20);         // bord fin
 inline ImU32 kHover = IM_COL32(255, 255, 255, 16);
 inline ImU32 kShadow = IM_COL32(0, 0, 0, 90);
-// Statuts
-inline ImU32 kMesure = IM_COL32(96, 212, 156, 255);
-inline ImU32 kCalcule = IM_COL32(122, 170, 255, 255);
-inline ImU32 kModele = IM_COL32(186, 146, 255, 255);
-inline ImU32 kSuppose = IM_COL32(245, 150, 92, 255);
+// Statuts : palette d'Okabe et Ito (2008), conçue pour rester distincte avec un daltonisme, éclaircie pour un fond sombre.
+// Le statut est aussi toujours écrit en mot (pastille, tuile) : la couleur n'est jamais la seule information.
+inline ImU32 kMesure = IM_COL32(86, 200, 170, 255);      // vert bleuté
+inline ImU32 kCalcule = IM_COL32(96, 184, 236, 255);     // bleu ciel
+inline ImU32 kModele = IM_COL32(214, 150, 200, 255);     // pourpre
+inline ImU32 kSuppose = IM_COL32(236, 122, 64, 255);     // vermillon
 inline ImU32 kInconnu = IM_COL32(150, 158, 176, 255);
 
 // Contraste renforcé : textes plus clairs, fonds presque opaques, bords visibles. Réversible.
@@ -79,7 +80,7 @@ const ImU32 kInk = IM_COL32(206, 218, 240, 255);
 
 // Réglages du menu Accessibilité, gardés d'un lancement à l'autre (accessibilite.txt à côté du programme).
 struct Accessibilite {
-    float texte = 1.0f;              // taille du texte : 1 (normal), 1,25 (grand), 1,5 (très grand)
+    float texte = 1.25f;             // taille du texte : 1 (normal), 1,25 (grand, par défaut : Marc, 28/11), 1,5 (très grand)
     bool contraste = false;          // contraste renforcé
     bool mouvementsReduits = false;  // vols courts, pas de rotation automatique pendant les visites
 };

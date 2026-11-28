@@ -596,7 +596,7 @@ inline void handleKeys(Sim& sim, UiState& ui) {
         float t = gAccess.texte;
         if (ImGui::IsKeyPressed(ImGuiKey_Equal, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, false)) t += 0.25f;
         if (ImGui::IsKeyPressed(ImGuiKey_Minus, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract, false)) t -= 0.25f;
-        if (ImGui::IsKeyPressed(ImGuiKey_0, false) || ImGui::IsKeyPressed(ImGuiKey_Keypad0, false)) t = 1.0f;
+        if (ImGui::IsKeyPressed(ImGuiKey_0, false) || ImGui::IsKeyPressed(ImGuiKey_Keypad0, false)) t = Accessibilite{}.texte;      // taille par défaut
         t = std::clamp(t, 1.0f, kTexteMax);
         if (t != gAccess.texte) {
             gAccess.texte = t;
