@@ -104,6 +104,20 @@ int main() {
     expect(std::fabs(lacaille / 0.460 - 1.0) < 0.12, "Lacaille 9352 : 0,460 R☉ mesuré, à 12 % près");
     expect(std::fabs(barnard / 0.187 - 1.0) < 0.35, "Étoile de Barnard : 0,187 R☉ mesuré, à 35 % près (pauvre en métaux : plus petite que la séquence moyenne)");
     expect(std::fabs(rsol(11.2, 0.0) - rsol(11.2, 0.0)) < 1e-12 && rsol(11.2, 0.0) < 0.05, "naine blanche (bleue, M_V 11) : pas prise pour une naine rouge");
+    // Contraste des textes de l'interface sur le fond des cartes, posé sur un ciel noir et sur un ciel clair (Voie lactée
+    // vue de près, gris 70) : au moins 4,5:1 (WCAG 2.2 AA) ; en contraste renforcé, au moins 7:1 (AAA).
+    {
+        using namespace palette;
+        const Rgb noir{0, 0, 0}, clair{70, 70, 78};
+        for (const Rgb ciel : {noir, clair}) {
+            const Rgb fond = surLe(kSurface, kSurfaceAlpha, ciel), fondFort = surLe(kSurfaceFort, kSurfaceAlphaFort, ciel);
+            std::printf("      contrastes (ciel %d) : texte %.1f, gris %.1f, pâle %.1f ; renforcé : %.1f, %.1f, %.1f\n", ciel.r, contraste(kText, fond),
+                        contraste(kMuted, fond), contraste(kFaint, fond), contraste(kTextFort, fondFort), contraste(kMutedFort, fondFort), contraste(kFaintFort, fondFort));
+            expect(contraste(kText, fond) >= 4.5 && contraste(kMuted, fond) >= 4.5 && contraste(kFaint, fond) >= 4.5, "contraste AA des trois textes");
+            expect(contraste(kTextFort, fondFort) >= 7 && contraste(kMutedFort, fondFort) >= 7 && contraste(kFaintFort, fondFort) >= 7, "contraste renforcé AAA");
+        }
+        expect(contraste({0, 0, 0}, {255, 255, 255}) > 20.9 && contraste({0, 0, 0}, {255, 255, 255}) < 21.1, "contraste : noir sur blanc = 21");
+    }
     std::printf(failures ? "ECHEC (%d)\n" : "PASSE\n", failures);
     return failures ? 1 : 0;
 }

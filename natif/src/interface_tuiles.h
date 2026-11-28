@@ -33,8 +33,13 @@ inline void drawTile(const UiState& ui, const Tuile& t, float w) {
     const float need = fb->CalcTextSizeA(size, FLT_MAX, 0, t.valeur.c_str()).x;
     if (need > avail) size = std::max(hs, size * avail / need);
     dl->AddText(fb, size, {p.x + pad, p.y + pad + hs + px(ui, 4) + (hb - size)}, theme::kText, t.valeur.c_str());
-    if (t.statut != ui_outils::Statut::Aucun)
-        dl->AddCircleFilled({p.x + w - pad - px(ui, 3), p.y + pad + hs * 0.5f}, px(ui, 3.5f), theme::statutCouleur(t.statut));
+    if (t.statut != ui_outils::Statut::Aucun) {      // le statut en mot, pas seulement en couleur (lisible sans distinguer les couleurs)
+        const char* mot = ui_outils::statutMot(t.statut);
+        const float mw = fs->CalcTextSizeA(hs, FLT_MAX, 0, mot).x;
+        const ImU32 c = theme::statutCouleur(t.statut);
+        dl->AddCircleFilled({p.x + w - pad - mw - px(ui, 7), p.y + pad + hs * 0.5f}, px(ui, 3.0f), c);
+        dl->AddText(fs, hs, {p.x + w - pad - mw, p.y + pad}, c, mot);
+    }
     if (hov) {
         ImGui::BeginTooltip();
         ImGui::TextUnformatted(t.label.c_str());

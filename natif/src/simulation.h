@@ -1099,6 +1099,7 @@ struct Sim {
     // Vol vers un astre : le point visé glisse de l'ancien astre au nouveau pendant que la distance recule puis
     // avance (en échelle logarithmique), pour que l'on voie toujours d'où l'on part et où l'on va.
     static constexpr double kFlySeconds = 1.8;
+    double flySeconds = kFlySeconds;      // durée d'un vol ; plus courte avec « mouvements réduits » (menu Accessibilité)
     bool flying = false;
     double flyT = 0;                 // avancement du vol, de 0 à 1
     Vec3 flyFrom{0, 0, 0};           // point visé au départ du vol
@@ -1182,7 +1183,7 @@ struct Sim {
     }
     void stepFlight(double dt) {
         if (!flying) return;
-        flyT = std::min(1.0, flyT + dt / kFlySeconds);
+        flyT = std::min(1.0, flyT + dt / flySeconds);
         // Distance : courbe de Bézier en logarithme, départ -> sommet -> arrivée.
         const double s = ease(flyT), a = std::log(flyFromDist), m = std::log(flyPeakDist), b = std::log(flyToDist);
         dist = std::exp((1 - s) * (1 - s) * a + 2 * s * (1 - s) * m + s * s * b);

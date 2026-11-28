@@ -308,6 +308,39 @@ inline void drawLightMenu(Sim& sim, UiState& ui) {
 }
 
 // Exposition de l'image (le mode « 100 % mesuré / meilleur rendu » est en haut à droite).
+// Accessibilité : taille du texte, contraste renforcé, mouvements réduits. Gardés d'un lancement à l'autre.
+inline void drawAccessMenu(Sim& sim, UiState& ui) {
+    ImGui::SetNextWindowPos(ui.goToAnchor, ImGuiCond_Appearing);
+    if (!ImGui::BeginPopup("acces")) return;
+    bool changed = false;
+    sectionLabel("Taille du texte");
+    const char* labels[3] = {"Normal", "Grand", "Très grand"};
+    const float sizes[3] = {1.0f, 1.25f, kTexteMax};
+    for (int k = 0; k < 3; ++k) {
+        if (k) ImGui::SameLine();
+        const bool on = std::fabs(gAccess.texte - sizes[k]) < 0.01f;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, theme::v4(theme::alpha(theme::kAccent, 0.30f)));
+        if (ImGui::Button(labels[k])) {
+            gAccess.texte = sizes[k];
+            changed = true;
+        }
+        if (on) ImGui::PopStyleColor();
+    }
+    ImGui::Spacing();
+    sectionLabel("Lecture");
+    changed |= ImGui::Checkbox("Contraste renforcé", &gAccess.contraste);
+    smallNote("Textes plus clairs, fonds presque opaques, bords visibles.", theme::kFaint);
+    changed |= ImGui::Checkbox("Mouvements réduits", &gAccess.mouvementsReduits);
+    smallNote("Vols courts vers les astres, pas de rotation automatique pendant les visites.", theme::kFaint);
+    ImGui::Separator();
+    smallNote("Raccourcis : Ctrl et + / Ctrl et − pour la taille du texte, Ctrl et 0 pour revenir à la normale.", theme::kFaint);
+    if (changed) {
+        applyAccess(sim, ui);
+        saveAccess();
+    }
+    ImGui::EndPopup();
+}
+
 inline void drawExposureMenu(Sim& sim, UiState& ui) {
     ImGui::SetNextWindowPos(ui.goToAnchor, ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("exposition")) return;
@@ -385,6 +418,8 @@ inline void drawTopLeft(Sim& sim, UiState& ui, ImGuiWindowFlags fixed) {
         else ui.discover = !ui.discover;
     }
     ImGui::SameLine();
+    if (iconButton("acces", ico::kAccess, "Accessibilité", "Accessibilité : taille du texte, contraste, mouvements", ImGui::IsPopupOpen("acces"))) popupUnder(ui, "acces");
+    ImGui::SameLine();
     if (iconButton("aide", ico::kHelp, "Aide", "Toutes les commandes (F1)", ui.help)) ui.help = !ui.help;
     ui.searchRight = ImGui::GetItemRectMax().x;
     if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F4, false)) sim.bestLook = !sim.bestLook;
@@ -393,6 +428,7 @@ inline void drawTopLeft(Sim& sim, UiState& ui, ImGuiWindowFlags fixed) {
     drawLayersMenu(sim, ui);
     drawLightMenu(sim, ui);
     drawExposureMenu(sim, ui);
+    drawAccessMenu(sim, ui);
     // Résultats sous la barre ; raccourcis quand le champ est vide et choisi.
     if (ui.search[0]) drawSearchResults(sim, ui, active, entered);
     else if (active) drawSuggestions(sim, ui);

@@ -199,4 +199,36 @@ inline double positionEchelle(double distLy, const double* echelles, int n) {
     return n - 1;
 }
 
+// ---------------------------------------------------------------- couleurs de l'interface et contraste (accessibilité, 28/11/2026)
+
+struct Rgb {
+    int r, g, b;
+};
+// Couleurs des textes et du fond des cartes, normales et en contraste renforcé (interface_theme.h les utilise).
+namespace palette {
+inline constexpr Rgb kText{234, 238, 246}, kMuted{152, 162, 182}, kFaint{128, 138, 160}, kSurface{11, 15, 26};
+inline constexpr int kSurfaceAlpha = 214;
+inline constexpr Rgb kTextFort{255, 255, 255}, kMutedFort{210, 216, 228}, kFaintFort{186, 194, 210}, kSurfaceFort{4, 6, 12};
+inline constexpr int kSurfaceAlphaFort = 250;
+}  // namespace palette
+
+// Luminance relative d'une couleur sRGB (WCAG 2.2).
+inline double luminance(Rgb c) {
+    auto lin = [](int v) {
+        const double x = v / 255.0;
+        return x <= 0.04045 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+}
+// Rapport de contraste WCAG entre deux couleurs : de 1 (aucun) à 21 (noir sur blanc). Lecture : 4,5 au moins (AA).
+inline double contraste(Rgb a, Rgb b) {
+    const double la = luminance(a), lb = luminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+// Un fond translucide posé sur `dessous` (le ciel).
+inline Rgb surLe(Rgb fond, int alpha, Rgb dessous) {
+    auto mix = [&](int f, int d) { return (f * alpha + d * (255 - alpha) + 127) / 255; };
+    return {mix(fond.r, dessous.r), mix(fond.g, dessous.g), mix(fond.b, dessous.b)};
+}
+
 }  // namespace ui_outils
