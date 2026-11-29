@@ -51,6 +51,30 @@ def jeu_actif(pid):
         return True
 
 
+# Guet rapide (29/11/2026) : le contrôle de prise() ne passe qu'entre deux pas du calcul, au plus toutes les 30 s. Le 28/11 à
+# 19 h 48, The Quarry a démarré pendant un pas ; le film tenait 15 Go, il ne s'est pas retiré à temps et Marc a dû l'arrêter.
+# jeu_lance() lit la liste des programmes (pas nvidia-smi : un jeu y apparaît seulement quand il a déjà pris la carte) et voit
+# un jeu dès son lancement. Ne comptent que les programmes lancés après le début du calcul, ou qui ont une fenêtre : un
+# programme de jeu resté ouvert en arrière-plan avant le départ ne fait pas se retirer le calcul en boucle.
+GUET = r'steamapps\\common|\\cod\.exe$'
+
+
+def jeu_lance(depuis):
+    """Raison (texte) si un jeu vient d'être lancé (après l'heure `depuis`, en secondes epoch) ou a une fenêtre, ou si la
+    pause est demandée ; sinon None. Environ 0,5 s : à appeler depuis un fil d'exécution à part (rencontre.Calcul)."""
+    if os.path.exists(PAUSE): return 'pause demandée (' + PAUSE + ')'
+    try:
+        cmd = ("Get-Process | Where-Object { $_.Path -and $_.Path -match '%s' } | ForEach-Object { "
+               "'{0}|{1}|{2}|{3}' -f $_.Id, $_.MainWindowHandle, ([DateTimeOffset]$_.StartTime).ToUnixTimeSeconds(), $_.Path }") % GUET
+        for ligne in _ps(cmd, timeout=20).splitlines():
+            pid, fen, debut, chemin = (ligne.split('|', 3) + ['', '', ''])[:4]
+            if fen.strip() not in ('', '0') or float(debut or 0) >= depuis:
+                return f'jeu lancé ({os.path.basename(chemin.strip())})'
+    except Exception:
+        return None
+    return None
+
+
 def appli_ouverte():
     """Nom de l'appli Univers ouverte (UniversPC.exe ou univers.exe), sinon None. Lue dans la liste des programmes, pas
     dans nvidia-smi : une appli Vulkan n'y apparaît pas toujours."""

@@ -26,6 +26,7 @@ import math
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import numpy as np
@@ -120,6 +121,11 @@ class Calcul:
         # attend ~300 ms. À réserver aux films qui laissent de la place à l'appli sur la carte (16 Go) : le film 20 M en prend 15,
         # l'appli déborderait alors dans la mémoire du PC. Sans UNIVERS_RETRAIT, l'appli de Marc arrête le calcul comme avant.
         self.retrait_actif = os.environ.get('UNIVERS_RETRAIT') == '1'
+        # Guet rapide d'un jeu qui démarre (carte.jeu_lance, toutes les 3 s dans un fil à part) : le calcul se retire au point
+        # de retrait suivant (fin du sous-pas du gaz ou du calcul de gravité en cours) au lieu d'attendre la fin du pas.
+        self.jeu = threading.Event(); self.raison_jeu = None
+        if os.environ.get('UNIVERS_CEDER') == '1':
+            threading.Thread(target=self._guetter, args=(time.time(),), daemon=True).start()
         self.retrait = None; self.t_pause = time.time(); self.pauses = 0
         self.retrait_ms = float(os.environ.get('UNIVERS_RETRAIT_MS', '8'))        # sommeil minimal à chaque point de retrait
         self.retrait_part = float(os.environ.get('UNIVERS_RETRAIT_PART', '0.25'))  # et au moins cette part du temps de calcul écoulé
@@ -232,10 +238,21 @@ class Calcul:
             self.retrait = appli; self.t_pause = time.time()
         self.t_check = time.time()
 
+    def _guetter(self, depuis):
+        import carte
+        while True:
+            r = carte.jeu_lance(depuis)
+            if r:
+                self.raison_jeu = r; self.jeu.set(); return
+            time.sleep(3)
+
     def ceder(self):
-        """En retrait seulement : attend que la carte ait fini notre travail en file, puis dort, pour que les images de l'appli
+        """Si le guet a vu un jeu démarrer : on rend toute la carte tout de suite (code 3, comme attendre). Sinon, en retrait seulement : attend que la carte ait fini notre travail en file, puis dort, pour que les images de l'appli
         passent. Sommeil = max(UNIVERS_RETRAIT_MS, UNIVERS_RETRAIT_PART × temps de calcul depuis le dernier retrait). Ne change
         aucun calcul. Limite : un seul calcul plus long que l'image (gravité de tout le film) n'est pas coupé."""
+        if self.jeu.is_set():
+            print(f'  {self.raison_jeu} : le calcul se retire, reprise à la dernière sauvegarde', flush=True)
+            sys.exit(3)
         if not self.retrait: return
         self.cp.cuda.get_current_stream().synchronize()
         t = time.time()
