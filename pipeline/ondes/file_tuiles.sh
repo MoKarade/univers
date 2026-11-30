@@ -7,6 +7,7 @@ REPO="$(cd "$ICI/../.." && pwd)"
 DATA="${UNIVERS_ONDES_DATA:-$REPO/donnees/ondes}"
 PC="${UNIVERS_PC_DIR:-$REPO/donnees/pc}"
 cd "$DATA" || exit 1
+mkdir -p logs
 PY="$LOCALAPPDATA/univers-gpu-venv/Scripts/python.exe"
 T="$REPO/pipeline/natif/tuiles_bandes.py"
 AV="$(cygpath -w "$PC/avancement/ondes-tuiles.txt" 2>/dev/null || echo "$PC/avancement/ondes-tuiles.txt")"

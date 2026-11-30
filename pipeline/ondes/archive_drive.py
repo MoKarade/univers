@@ -7,9 +7,9 @@ ondes-archive-drive.txt (ou $UNIVERS_PC_DIR\avancement\). Usage : python archive
 import datetime, os, shutil, sqlite3, sys, time
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-D = os.environ.get('UNIVERS_ONDES_DATA') or os.path.join(REPO, 'donnees', 'ondes')
+D = os.environ.get('UNIVERS_ONDES_DATA', '').strip() or os.path.join(REPO, 'donnees', 'ondes')
 DRIVE = r'G:\My Drive\Marc\08 · Perso & projets\Projets\univers\archives'
-PC = os.environ.get('UNIVERS_PC_DIR') or os.path.join(REPO, 'donnees', 'pc')
+PC = os.environ.get('UNIVERS_PC_DIR', '').strip() or os.path.join(REPO, 'donnees', 'pc')
 AV = os.path.join(PC, 'avancement', 'ondes-archive-drive.txt')
 DB = os.path.expandvars(r'%LOCALAPPDATA%\Google\DriveFS\101439376997532179266\metadata_sqlite_db')
 LOT = 20e9

@@ -43,7 +43,7 @@ COURANT = 0.3
 # Plafond des sous-pas du gaz par pas de gravité. 64 jusqu'au 26/11/2026 : atteint dans 98 % des pas des films 10 M et 20 M,
 # et dépassé (nombre de Courant jusqu'à 0,53 au lieu de 0,3) dans 57 à 70 % des relevés après +8 Ga du film 10 M, dans les
 # chocs de la rencontre. 256 comme la version thermique ; réglable par UNIVERS_SOUS_PAS_MAX (puissance de 2).
-SOUS_PAS_MAX = int(os.environ.get('UNIVERS_SOUS_PAS_MAX', '256'))
+SOUS_PAS_MAX = int(os.environ.get('UNIVERS_SOUS_PAS_MAX', '256').strip() or '256')
 C_SEUIL2 = 54.2             # (km/s)² : k T / (mu m_p) à 8 000 K, gaz neutre (mu = 1,22)
 SEUIL_NH = 0.1            # cm^-3 (seuil de naissance d'étoiles, ordre de grandeur des simulations EAGLE : Schaye et al. 2015)
 # 1 M☉/kpc³ = 1e-9 M☉/pc³ = 1e-9 x 40,46 protons/cm³ ; avec 76 % d'hydrogène : n_H = 3,075e-8 cm^-3 par M☉/kpc³

@@ -227,7 +227,7 @@ class Calcul:
 
 def avancement(t0, t1, t):
     """Barre d'avancement lue par l'appli (dossier donné par UNIVERS_AVANCEMENT, format clé=valeur de pipeline/natif/avancement.py)."""
-    d = os.environ.get('UNIVERS_AVANCEMENT')
+    d = os.environ.get('UNIVERS_AVANCEMENT', '').strip()
     if not d: return
     try:
         fini = t >= t1 - 1e-9

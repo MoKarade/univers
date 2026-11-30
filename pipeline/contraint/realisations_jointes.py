@@ -31,7 +31,7 @@ R_D = float(os.environ.get('R_D', '80'))
 SIGMA_D = float(os.environ.get('SIGMA_D', '0.3'))
 _ICI = os.path.dirname(os.path.abspath(__file__))
 RESULTATS = (
-    os.environ.get('UNIVERS_CONTRAINT_RESULTATS')
+    os.environ.get('UNIVERS_CONTRAINT_RESULTATS', '').strip()
     or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
         else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
 )

@@ -1,7 +1,7 @@
 ﻿# Range l'appli PC « Univers » dans donnees\pc (ou $env:UNIVERS_PC_DIR) et pose un raccourci sur le Bureau.
 # À lancer après la fabrication (natif/README.md) et la conversion des étoiles (pipeline/natif/etoiles.py).
 # N'ouvre aucune fenêtre. Usage : pwsh natif/installer.ps1 [-Build C:\tmp\natif\build] [-Donnees C:\tmp\natif\donnees]
-param([string]$Build = 'C:\tmp\natif\build', [string]$Donnees = 'C:\tmp\natif\donnees', [string]$Cible = $(if ($env:UNIVERS_PC_DIR) { $env:UNIVERS_PC_DIR } else { Join-Path (Split-Path $PSScriptRoot -Parent) 'donnees\pc' }), [string]$Ephem = 'C:\tmp\natif\nasa\de440.bsp', [string]$Gaia = 'C:\tmp\natif\gaia')
+param([string]$Build = 'C:\tmp\natif\build', [string]$Donnees = 'C:\tmp\natif\donnees', [string]$Cible = $(if (-not [string]::IsNullOrWhiteSpace($env:UNIVERS_PC_DIR)) { $env:UNIVERS_PC_DIR.Trim() } else { Join-Path (Split-Path $PSScriptRoot -Parent) 'donnees\pc' }), [string]$Ephem = 'C:\tmp\natif\nasa\de440.bsp', [string]$Gaia = 'C:\tmp\natif\gaia')
 $ErrorActionPreference = 'Stop'
 function Copier-SiChange([string]$Source, [string]$Destination) {
     $src = Get-Item $Source

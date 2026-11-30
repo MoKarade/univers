@@ -1,5 +1,5 @@
-# Veilleur du grand calcul du Groupe local. A lancer dans un terminal, une fois :
-#   & C:\tmp\analyse-architecture\univers\pipeline\fusion\veilleur_calcul.ps1
+﻿# Veilleur du grand calcul du Groupe local. A lancer dans un terminal, une fois :
+#   & .\pipeline\fusion\veilleur_calcul.ps1
 # Il attend que la carte graphique soit libre (pas de jeu, pas d'appli Univers ouverte), lance le calcul, et le relance
 # depuis sa derniere sauvegarde chaque fois qu'il s'est retire pour laisser la carte. Il s'arrete quand le film est fini.
 # N'ouvre aucune fenetre. Arret : Ctrl-C dans ce terminal.
@@ -21,7 +21,7 @@ if ($contrat) { $env:UNIVERS_CONTRAT = $contrat }
 if ($traceurs) { $env:UNIVERS_TRACEURS = $traceurs }
 if ($galaxies) { $env:UNIVERS_GALAXIES = $galaxies }
 $bash = 'C:\Program Files\Git\bin\bash.exe'
-$lanceur = 'C:/tmp/analyse-architecture/univers/pipeline/fusion/lancer_rencontre.sh'
+$lanceur = Join-Path $PSScriptRoot 'lancer_rencontre.sh'
 $env:UNIVERS_CEDER = '1'
 
 function Carte-Libre {

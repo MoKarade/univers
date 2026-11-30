@@ -31,10 +31,10 @@ MALMQUIST = os.environ.get('MALMQUIST', 'aucun')  # aucun | homogene
 SIGMA_NL = 150.0         # agitation non linéaire résiduelle d'un groupe, km/s [Supposition, valeur courante]
 LISSAGE = float(os.environ.get("LISSAGE", "5.0"))            # Mpc/h, coupe les échelles non linéaires du modèle [Supposition]
 COTE, NGRILLE = 1000.0, 64
-RAW = os.path.join(os.environ['LOCALAPPDATA'], 'univers-raw')
+RAW = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'univers-raw')
 _ICI = os.path.dirname(os.path.abspath(__file__))
 RESULTATS = (
-    os.environ.get('UNIVERS_CONTRAINT_RESULTATS')
+    os.environ.get('UNIVERS_CONTRAINT_RESULTATS', '').strip()
     or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
         else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
 )

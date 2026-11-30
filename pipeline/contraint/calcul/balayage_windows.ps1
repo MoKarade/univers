@@ -1,4 +1,4 @@
-# Balayage des graines, côté Windows : fabrique les départs contraints (vitesses CF4 + densité 2MRS) graine par graine.
+﻿# Balayage des graines, côté Windows : fabrique les départs contraints (vitesses CF4 + densité 2MRS) graine par graine.
 # Le côté WSL (balayage_wsl.sh) les prend au fur et à mesure et lance GADGET-4.
 # Pause : tant que le jeu de Marc (cod.exe) tourne, on n'en fabrique pas de nouveau et on pose $res\pause.txt.
 # Usage : & .\pipeline\contraint\calcul\balayage_windows.ps1 PREMIERE DERNIERE
@@ -7,9 +7,9 @@ $ErrorActionPreference = 'Stop'
 $dossier = Split-Path -Parent $PSScriptRoot
 Set-Location $dossier
 $racine = Split-Path -Parent (Split-Path -Parent $dossier)
-$res = if ($env:UNIVERS_CONTRAINT_RESULTATS) {
-    $env:UNIVERS_CONTRAINT_RESULTATS
-} elseif (Test-Path (Join-Path $dossier 'resultats')) {
+$res = if (-not [string]::IsNullOrWhiteSpace($env:UNIVERS_CONTRAINT_RESULTATS)) {
+    $env:UNIVERS_CONTRAINT_RESULTATS.Trim()
+} elseif (Test-Path (Join-Path $dossier 'resultats') -PathType Container) {
     Join-Path $dossier 'resultats'
 } else {
     Join-Path $racine 'donnees\contraint'

@@ -19,7 +19,7 @@ Simulation 3D de l'univers dans le navigateur (three.js 0.149.0), du système so
 - Web — Tests à l'écran : `python app/test/shots.py desk '<spec JSON>'` (Playwright, rendu logiciel, pas de carte graphique).
 - Web — Crochets de test dans la page : `window.__U` (état `S`, image `F`, rendu `Rr`, `goName`, `evGo`, `parseWhen`, `eclipseScan`…).
 - Natif (`C:\dev\outils-natif`) : `bash natif/controle.sh` (défauts `/c/tmp/natif/build-controle` et `donnees/pc`), `cmake -S natif ... -G Ninja`, `glslang -V --quiet -Inatif/shaders`.
-- Pipeline Python : `pipeline/**/test_*.py` (les modules pytest sans `__main__` s'exécutent via leurs fonctions `test_*()`).
+- Pipeline Python : `pipeline/**/test_*.py` (dont `python -B pipeline/test_hardening_tier5.py` ; les modules pytest sans `__main__` s'exécutent via leurs fonctions `test_*()`).
 
 ## Pièges déjà rencontrés
 - Une ligne porte souvent plusieurs instructions : un commentaire `//` ajouté en fin d'instruction efface la suite de la ligne.

@@ -27,7 +27,7 @@ CZ_MAX = 10000.0
 RZA = os.environ.get('RZA', '1') == '1'
 _ICI = os.path.dirname(os.path.abspath(__file__))
 RESULTATS = (
-    os.environ.get('UNIVERS_CONTRAINT_RESULTATS')
+    os.environ.get('UNIVERS_CONTRAINT_RESULTATS', '').strip()
     or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
         else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
 )

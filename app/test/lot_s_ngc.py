@@ -115,7 +115,7 @@ def main():
             if (w <= 0) return null; const sx = ((e[0] * X + e[4] * Y + e[8] * Z + e[12]) / w * 0.5 + 0.5) * R.cssW, sy = (0.5 - (e[1] * X + e[5] * Y + e[9] * Z + e[13]) / w * 0.5) * R.cssH;
             return { off: Math.hypot(sx - R.cssW / 2, sy - R.cssH / 2) / (R.cssW / 2), centre: U.S.center ? U.S.center.name : null }; })()""")
         check(cen and cen['off'] < 0.1 and cen['centre'] == 'NGC 4874', 'arrivée : NGC 4874 au centre (écart %.3f de la demi-largeur), centre = %s' % ((cen or {}).get('off', 9), (cen or {}).get('centre')))
-        pg.screenshot(path='/tmp/lot_s_ngc_%s_ngc4874.png' % MODE)
+        pg.screenshot(path=os.path.join(tempfile.gettempdir(), 'lot_s_ngc_%s_ngc4874.png' % MODE))
         lab0 = pg.evaluate("document.getElementById('card').innerText")
         pg.evaluate("__U.S.opts.lightcone = true")
         f0 = pg.evaluate('__U.frame()'); pg.wait_for_function(f'__U.frame() > {f0} + 6', timeout=180000)

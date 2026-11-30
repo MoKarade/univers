@@ -2,10 +2,9 @@ r"""Lance les 15 relevés restants (au plus 3 à la fois, au plus 2 Planck) et p
 (donnees\pc\avancement\cartes_du_ciel.txt ou $UNIVERS_PC_DIR) toutes les 15 s. Écrit logs\<nom>.log et logs\_lot.txt."""
 import os, subprocess, time, datetime
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-D = os.environ.get('UNIVERS_ONDES_DATA') or os.path.join(REPO, 'donnees', 'ondes')
-PY = os.path.join(os.environ['LOCALAPPDATA'], r'univers-gpu-venv\Scripts\python.exe')
+D = os.environ.get('UNIVERS_ONDES_DATA', '').strip() or os.path.join(REPO, 'donnees', 'ondes')
 SCRIPT = os.path.join(REPO, 'pipeline', 'natif', 'ciel_bandes.py')
-PC = os.environ.get('UNIVERS_PC_DIR') or os.path.join(REPO, 'donnees', 'pc')
+PC = os.environ.get('UNIVERS_PC_DIR', '').strip() or os.path.join(REPO, 'donnees', 'pc')
 SORTIE = os.path.join(PC, 'avancement', 'cartes_du_ciel.txt')
 import sys
 # usage : lot_irsa.py [noms séparés par des virgules] [arguments passés à ciel_bandes.py...]
@@ -27,40 +26,53 @@ def ecrire(etat, fait, detail):
     os.replace(SORTIE[:-4] + '.tmp', SORTIE)
 
 def progres(n):
+    lib = LIB.get(n, n)
     try:
         l = open(os.path.join(D, 'logs', n + '.log'), encoding='utf-8', errors='replace').read().splitlines()
     except OSError:
-        return LIB[n]
+        return lib
     for x in reversed(l):
         x = x.strip()
         if x.endswith(' Mo') and '/' in x:
-            return f"{LIB[n]} ({x.replace(' / ', ' sur ')})"
+            return f"{lib} ({x.replace(' / ', ' sur ')})"
         if 'tuiles,' in x:
             a = x.split(' tuiles')[0].split('/')
-            return f"{LIB[n]} (tuile {a[0]} sur {a[1]})"
-    return LIB[n]
+            return f"{lib} (tuile {a[0]} sur {a[1]})"
+    return lib
 
-attente, actifs, fini, reussis = list(NOMS), {}, [], []
-os.makedirs(os.path.join(D, 'logs'), exist_ok=True)
-journal = open(os.path.join(D, 'logs', '_lot.txt'), 'a', encoding='utf-8')
-dernier = 0
-while attente or actifs:
-    for n, p in list(actifs.items()):
-        if p.poll() is not None:
-            del actifs[n]; fini.append(n)
-            if p.returncode == 0: reussis.append(n)
-            journal.write(f'FIN {n} code={p.returncode}\n'); journal.flush()
-    while attente and len(actifs) < MAX:
-        nb_p = sum(k.startswith('planck') for k in actifs)
-        n = next((k for k in attente if not (k.startswith('planck') and nb_p >= MAXP)), None)
-        if n is None: break
-        attente.remove(n)
-        actifs[n] = subprocess.Popen([PY, '-u', SCRIPT, D, n] + EXTRA, stdout=open(os.path.join(D, 'logs', n + '.log'), 'w', encoding='utf-8'),
-                                     stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING='utf-8'),
-                                     creationflags=0x08000000)  # CREATE_NO_WINDOW
-    if time.time() - dernier > 15:
-        ecrire('en cours', len(fini), 'Téléchargement : ' + ' ; '.join(progres(n) for n in actifs) if actifs else 'Fin des téléchargements')
-        dernier = time.time()
-    time.sleep(2)
-ecrire('en cours', len(fini), f'{len(reussis)} cartes téléchargées sur {len(NOMS)} ; contrôle des images')
-journal.write('TOUT_FINI\n'); journal.close()
+def main():
+    local_app_data = os.environ.get('LOCALAPPDATA', '').strip()
+    if not local_app_data:
+        raise SystemExit("LOCALAPPDATA non défini (requis pour localiser univers-gpu-venv)")
+    py = os.path.join(local_app_data, r'univers-gpu-venv\Scripts\python.exe')
+    attente, actifs, fini, reussis = list(NOMS), {}, [], []
+    os.makedirs(os.path.join(D, 'logs'), exist_ok=True)
+    journal = open(os.path.join(D, 'logs', '_lot.txt'), 'a', encoding='utf-8')
+    dernier = 0
+    try:
+        while attente or actifs:
+            for n, p in list(actifs.items()):
+                if p.poll() is not None:
+                    del actifs[n]; fini.append(n)
+                    if p.returncode == 0: reussis.append(n)
+                    journal.write(f'FIN {n} code={p.returncode}\n'); journal.flush()
+            while attente and len(actifs) < MAX:
+                nb_p = sum(k.startswith('planck') for k in actifs)
+                n = next((k for k in attente if not (k.startswith('planck') and nb_p >= MAXP)), None)
+                if n is None: break
+                attente.remove(n)
+                actifs[n] = subprocess.Popen([py, '-u', SCRIPT, D, n] + EXTRA, stdout=open(os.path.join(D, 'logs', n + '.log'), 'w', encoding='utf-8'),
+                                             stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING='utf-8'),
+                                             creationflags=0x08000000)  # CREATE_NO_WINDOW
+            if time.time() - dernier > 15:
+                ecrire('en cours', len(fini), 'Téléchargement : ' + ' ; '.join(progres(n) for n in actifs) if actifs else 'Fin des téléchargements')
+                dernier = time.time()
+            time.sleep(2)
+        ecrire('en cours', len(fini), f'{len(reussis)} cartes téléchargées sur {len(NOMS)} ; contrôle des images')
+        journal.write('TOUT_FINI\n')
+    finally:
+        journal.close()
+
+
+if __name__ == '__main__':
+    main()

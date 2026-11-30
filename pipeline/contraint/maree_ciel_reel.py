@@ -22,7 +22,7 @@ import sys
 import numpy as np
 
 G = 4.30091e-6
-RAW = os.path.join(os.environ['LOCALAPPDATA'], 'univers-raw', 'kt17')
+RAW = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'univers-raw', 'kt17')
 OM, H0 = 0.3111, 67.66
 M_VL, M_M31, D_M31 = 1.34e12, 1.07e12, 0.785
 

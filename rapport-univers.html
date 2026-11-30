@@ -1643,9 +1643,13 @@
             <label for="tri-mobile">Trier le tableau</label>
             <select id="tri-mobile">
               <option value="0:asc">Dossier (A → Z)</option>
-              <option value="2:desc">Fichiers (décroissant)</option>
-              <option value="3:desc">Volume (décroissant)</option>
+              <option value="0:desc">Dossier (Z → A)</option>
               <option value="1:asc">Catégorie (A → Z)</option>
+              <option value="1:desc">Catégorie (Z → A)</option>
+              <option value="2:asc">Fichiers (croissant)</option>
+              <option value="2:desc">Fichiers (décroissant)</option>
+              <option value="3:asc">Volume (croissant)</option>
+              <option value="3:desc">Volume (décroissant)</option>
             </select>
           </div>
         </div>
@@ -2255,6 +2259,13 @@ python pipeline/natif/test_etoiles.py donnees/pc</code></pre>
           } else {
             tbody.appendChild(row);
           }
+        }
+
+        const syncVal = `${colIndex}:${direction === 'descending' ? 'desc' : 'asc'}`;
+        if ([...mobileSortSelect.options].some((opt) => opt.value === syncVal)) {
+          mobileSortSelect.value = syncVal;
+        } else {
+          mobileSortSelect.selectedIndex = -1;
         }
 
         const colLabel = targetTh.textContent.trim();

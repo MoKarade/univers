@@ -6,7 +6,7 @@ Usage : python envoi_tuiles.py <nom> [<nom> ...]"""
 import os, shutil, sqlite3, sys, time
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-D = os.path.join(os.environ.get('UNIVERS_ONDES_DATA') or os.path.join(REPO, 'donnees', 'ondes'), 'tuiles_paquets')
+D = os.path.join(os.environ.get('UNIVERS_ONDES_DATA', '').strip() or os.path.join(REPO, 'donnees', 'ondes'), 'tuiles_paquets')
 DRIVE = r'G:\My Drive\Marc\08 · Perso & projets\Projets\univers\tuiles'
 DB = os.path.expandvars(r'%LOCALAPPDATA%\Google\DriveFS\101439376997532179266\metadata_sqlite_db')
 LOT = 20e9
@@ -67,6 +67,7 @@ def envoyer(nom):
 
 if __name__ == '__main__':
     # un seul envoi à la fois (envoi de fin de relevé et envoi intermédiaire) : verrou par fichier exclusif
+    os.makedirs(D, exist_ok=True)
     verrou = os.path.join(D, '.envoi.lock')
     while True:
         try:

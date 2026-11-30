@@ -10,7 +10,7 @@ Ondes :
 Fond diffus :
 - la texture chargée par la page mesure 2048 × 1024 (carte Planck, la carte WMAP faisait 720 × 360) ;
 - le contrôle de corrélation Planck/WMAP du script de données est embarqué et au-dessus de 0,8 ;
-- capture de la vue « Univers observable » dans /tmp/lot_s_cmb_<mode>.png.
+- capture de la vue « Univers observable » dans <tmp>/lot_s_cmb_<mode>.png.
 
 La page est reconstruite avant le test (pas de page périmée).
 Lancer : python3 app/test/lot_s.py [desk|phone]   (PYTHONIOENCODING=utf-8 sous Windows)
@@ -18,6 +18,7 @@ Lancer : python3 app/test/lot_s.py [desk|phone]   (PYTHONIOENCODING=utf-8 sous W
 import os
 import subprocess
 import sys
+import tempfile
 
 from playwright.sync_api import sync_playwright
 
@@ -125,7 +126,7 @@ def main():
         vis = pg.evaluate("[__U.Rr.lania.visible, [...document.querySelectorAll('.lb')].some(e => e.style.visibility === 'visible' && /Laniakea/.test(e.textContent))]")
         if not vis[1]:
             print('   étiquettes visibles :', pg.evaluate("[...document.querySelectorAll('.lb')].filter(e => e.style.visibility === 'visible').map(e => e.textContent).join(', ')"), '| centre :', pg.evaluate("__U.S.center && __U.S.center.name"), pg.evaluate("__U.S.logR"))
-        pg.screenshot(path='/tmp/lot_s_laniakea_%s.png' % MODE)
+        pg.screenshot(path=os.path.join(tempfile.gettempdir(), 'lot_s_laniakea_%s.png' % MODE))
         prov = pg.evaluate("document.getElementById('prov').textContent")
         check(vis[0] and 'Laniakea' in prov, 'Laniakea visible à 10^24,95 m, expliquée sous le titre : « %s »' % prov)
         # le nom flottant suit l'attracteur ; la règle commune des étiquettes le masque près des bords ou s'il en chevauche une autre
@@ -144,7 +145,7 @@ def main():
         pg.wait_for_function("document.getElementById('prov').textContent.indexOf('Planck') >= 0", timeout=180000)
         f0 = pg.evaluate('__U.frame()')
         pg.wait_for_function(f'__U.frame() > {f0} + 6', timeout=180000)
-        pg.screenshot(path='/tmp/lot_s_cmb_%s.png' % MODE)
+        pg.screenshot(path=os.path.join(tempfile.gettempdir(), 'lot_s_cmb_%s.png' % MODE))
         check(not logs, 'aucune erreur de page (%d)' % len(logs))
         for l in logs[:5]:
             print('   ', l)

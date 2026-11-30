@@ -108,7 +108,9 @@ jobs:
           python-version: "3.12"
       - name: Pipeline (tests Python autonomes)
         shell: bash
-        run: python3 pipeline/sources/test_build_gw.py
+        run: |
+          python3 pipeline/sources/test_build_gw.py
+          python3 -B pipeline/test_hardening_tier5.py
 
   # T1 (revue 18/11) : toute l'appli PC (Vulkan, interface, essais) se compile pour Windows depuis Linux avec MinGW-w64.
   # Ce n'est pas la chaîne de Marc (llvm-mingw) : une erreur de compilation ici en est une là-bas aussi, l'inverse n'est pas garanti.

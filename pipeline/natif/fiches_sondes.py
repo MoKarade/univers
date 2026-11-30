@@ -25,7 +25,7 @@ import sys
 import time
 import urllib.request
 
-_PC_DIR = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR', '').strip() or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
 SONDES_BIN = os.path.join(_PC_DIR, 'sondes.bin')
 SORTIE = r'C:\tmp\fiches\sondes.tsv'
 CACHE = r'C:\tmp\fiches\cache\sondes'
@@ -263,7 +263,7 @@ def main() -> None:
         nasa_science(fi, chemin, t3)
         ordre = ['Identité', 'Physique', 'Mouvement', 'Découverte', 'Autres noms']
         fiches.extend(sorted(fi.lignes, key=lambda r: ordre.index(r[1]) if r[1] in ordre else 99))
-    os.makedirs(os.path.dirname(sortie), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(sortie)), exist_ok=True)
     with open(sortie, 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# fiches_sondes.py, {datetime.date.today().isoformat()} : NSSDCA (nssdc.gsfc.nasa.gov/nmc) et NASA Science (science.nasa.gov)\n')
         f.write('# cle\tgroupe\tlibelle\tvaleur\tincertitude\tunite\tstatut\tsource\n')

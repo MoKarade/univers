@@ -47,7 +47,7 @@ import urllib.parse
 import urllib.request
 from decimal import Decimal
 
-_PC_DIR = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR', '').strip() or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
 LUNES_DEFAUT = os.path.join(_PC_DIR, 'lunes.tsv')
 SORTIE_DEFAUT = r'C:\tmp\fiches\systeme_solaire.tsv'
 CACHE_DEFAUT = r'C:\tmp\fiches\cache\systeme_solaire'
@@ -75,7 +75,7 @@ def fetch(cache: str, url: str, name: str) -> str:
     """Texte d'une page, téléchargée une seule fois (cache disque)."""
     path = os.path.join(cache, name)
     if not os.path.exists(path) or os.path.getsize(path) == 0:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (fiches-univers)'})
         with urllib.request.urlopen(req, timeout=60) as r:
             data = r.read()
@@ -238,7 +238,7 @@ class Fiches:
         return None
 
     def write(self, path: str, ordre: list[str], entete: list[str]):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         n = 0
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             for line in entete:

@@ -34,7 +34,7 @@ Cette forme est au plafond : une page de 16 Mo au plus, des fichiers attachés d
 - Web JS : `for f in app/test/*.test.js; do node "$f" || exit 1; done` : 26 tests de calcul (la CI les lance par 4 en parallèle via `.github/workflows/controles.yml`).
 - Web écran : `python app/test/shots.py desk '<spec JSON>'` : captures d'écran sans carte graphique (Playwright, rendu logiciel). Variables utiles : `U_URL`, `U_INIT`.
 - Natif (`C:\dev\outils-natif`) : `bash natif/controle.sh` (construit dans `/c/tmp/natif/build-controle` contre `donnees/pc`, valide les shaders `glslang -V` et lance 19 contrôles), `cmake -S natif/physique ... -G Ninja`, et essais Vulkan GPU avec `--validation` / `--validation-gpu` (`VK_ADD_LAYER_PATH` vers `VkLayer_khronos_validation.json`, seul sur la carte).
-- Pipeline Python : `pipeline/**/test_*.py` (et appels directs des `test_*()` sur les modules pytest sans pytest).
+- Pipeline Python : `pipeline/**/test_*.py` (dont `python -B pipeline/test_hardening_tier5.py` ; et appels directs des `test_*()` sur les modules pytest sans pytest).
 
 ## Consolidation des 35 dossiers
 - Regroupement dans `c:\dev\univers` sur la base `appli-pc` (`129446e8`) avec intégration dans l'ordre exact de : `main` (`b551bf1`), `interface-accessible` (`f0046f0b`), `carte-partagee` (`fd79a731`), `forme-nuages` (`fac69975`), `depart-contraint` (`388763e1`), `gaz-physique-film-3` (`5cc4576e`) et `film-3-precision` (`dae4d3ca`, résolution des 3 hunks de `pipeline/fusion/gaz_galaxie.py`).

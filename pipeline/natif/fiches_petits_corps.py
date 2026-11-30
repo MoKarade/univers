@@ -28,7 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-APPLI = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
+APPLI = os.environ.get('UNIVERS_PC_DIR', '').strip() or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
 SORTIE = r'C:\tmp\fiches\petits_corps.tsv'
 CACHE = r'C:\tmp\fiches\cache\petits_corps'
 UA = {'User-Agent': 'Univers-fiches/1.0 (usage personnel, educatif)'}
@@ -305,6 +305,7 @@ def main() -> None:
     src_q, src_o = SRC.format(date=jour), SRC_OBJ.format(date=jour)
     trouves, total_base = set(), 0
     tmp = sortie + '.part'
+    os.makedirs(os.path.dirname(os.path.abspath(sortie)), exist_ok=True)
     with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'# fiches_petits_corps.py, {jour} : JPL Small-Body Database (API de requête en masse, pleine précision ;\n')
         f.write('# API objet pour la découverte des numéros 1 à 1000 et des comètes périodiques numérotées). Incertitudes : 1 sigma.\n')

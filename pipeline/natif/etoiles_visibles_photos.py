@@ -52,8 +52,8 @@ SOURCES = ('Sawala et al. 2025 et Wu et al. 2026 (distances, mouvements propres,
 SIG_JEUNES = 10.0      # agitation des étoiles jeunes (km/s) : de l'ordre de celle du gaz [modèle]
 HZ_JEUNES = 0.10       # épaisseur des bras (kpc) ; le grand calcul la recalcule sur son disque de masse [modèle]
 # Tuiles fines des relevés (tuiles_bandes.py) : index sur le PC, paquets (gros) ailleurs. Sans elles, les bras de la photo restent.
-TUILES_INDEX = os.environ.get('UNIVERS_TUILES_INDEX', '')
-TUILES_PAQUETS = os.environ.get('UNIVERS_TUILES_PAQUETS', '')
+TUILES_INDEX = os.environ.get('UNIVERS_TUILES_INDEX', '').strip()
+TUILES_PAQUETS = os.environ.get('UNIVERS_TUILES_PAQUETS', '').strip()
 
 
 def vers_plan(lig_f: np.ndarray, col_f: np.ndarray, g: dict, D: float):

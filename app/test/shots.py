@@ -1,4 +1,4 @@
-import sys, json, time
+import sys, json, tempfile, time
 from playwright.sync_api import sync_playwright
 from PIL import Image
 import os
@@ -32,7 +32,7 @@ with sync_playwright() as p:
         pg.wait_for_function(f'__U.frame() > {f0} + 3', timeout=120000)
         dt = (time.time() - t1) / 4
         pg.wait_for_timeout(350)
-        fn = f'/tmp/shot_{mode}_{k}.png'; pg.screenshot(path=fn); files.append(fn)
+        fn = os.path.join(tempfile.gettempdir(), f'shot_{mode}_{k}.png'); pg.screenshot(path=fn); files.append(fn)
         print(k, kind, str(arg)[:60], '| %.2f s/image |' % dt, pg.evaluate("[document.getElementById('place').textContent, document.getElementById('field').textContent, document.getElementById('date').textContent, document.getElementById('notice').textContent].join(' | ')"), '\n      étiquettes:', pg.evaluate("[...document.querySelectorAll('.lb')].filter(e=>e.style.visibility==='visible').map(e=>e.textContent).slice(0,14).join(', ')"), '| fiche:', pg.evaluate("document.getElementById('card').hidden ? '' : document.getElementById('card').innerText.replace(/\\n/g,' / ').slice(0,330)"))
     b.close()
 cols = 2 if mode == 'desk' else 4
@@ -41,5 +41,5 @@ rows = (len(files) + cols - 1) // cols
 sheet = Image.new('RGB', (cols * tw, rows * th), (30, 30, 30))
 for i, fn in enumerate(files):
     sheet.paste(Image.open(fn).convert('RGB').resize((tw, th), Image.LANCZOS), ((i % cols) * tw, (i // cols) * th))
-sheet.save(f'/tmp/sheet_{mode}.png')
+sheet.save(os.path.join(tempfile.gettempdir(), f'sheet_{mode}.png'))
 print('console:', len(logs)); print('\n'.join(logs[:25]))

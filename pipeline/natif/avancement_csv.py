@@ -5,7 +5,7 @@ Usage : python avancement_csv.py <sortie.csv>
 """
 import csv, glob, os, sys
 
-_PC_DIR = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR', '').strip() or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
 DOSSIER = os.path.join(_PC_DIR, 'avancement')
 CHAMPS = ['tache', 'nom', 'fait', 'total', 'unite', 'debut', 'maj', 'etat', 'detail']
 
