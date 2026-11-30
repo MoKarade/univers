@@ -182,8 +182,31 @@ inline float px(const UiState& ui, float v) { return v * ui.s; }
 
 // ---------------------------------------------------------------- échelle et départ
 
+// Réglages d'accessibilité : lus au départ, écrits à chaque changement (trois lignes « clé valeur »).
+inline std::string accessPath() { return exeDir() + "/accessibilite.txt"; }
+inline void loadAccess() {
+    std::ifstream f(accessPath());
+    std::string k;
+    double v = 0;
+    while (f >> k >> v) {
+        if (k == "texte") gAccess.texte = static_cast<float>(std::clamp(v, 1.0, static_cast<double>(kTexteMax)));
+        else if (k == "contraste") gAccess.contraste = v != 0;
+        else if (k == "mouvements_reduits") gAccess.mouvementsReduits = v != 0;
+    }
+}
+inline void saveAccess() {
+    std::ofstream f(accessPath());
+    f << "texte " << gAccess.texte << "\ncontraste " << (gAccess.contraste ? 1 : 0) << "\nmouvements_reduits " << (gAccess.mouvementsReduits ? 1 : 0) << "\n";
+}
+// Applique les réglages : couleurs, durée des vols. La taille du texte est prise par applyScale à l'image suivante.
+inline void applyAccess(Sim& sim, UiState& ui) {
+    theme::appliquerContraste(gAccess.contraste);
+    sim.flySeconds = gAccess.mouvementsReduits ? 0.4 : Sim::kFlySeconds;
+    ui.s = -1.0f;      // applyScale refait le style (couleurs et tailles) à l'image suivante
+}
+
 inline void applyScale(UiState& ui, float h) {
-    const float s = std::clamp(h / 1000.0f, 1.0f, gFontMaxScale);
+    const float s = std::clamp(h / 1000.0f, 1.0f, gScreenScale) * gAccess.texte;
     ImGui::GetIO().FontGlobalScale = s / gFontMaxScale;
     if (std::fabs(s - ui.s) < 0.01f && ui.started) return;
     ui.s = s;
@@ -293,6 +316,16 @@ inline void firstFrame(Sim& sim, UiState& ui) {
     if (ui.started) return;
     ui.started = true;
     ui.welcome = !sim.touched;
+    // Réglages d'accessibilité de Marc ; en contrôle (sim.touched dès le départ), seulement ceux de UNIVERS_ACCES :
+    // « texte:1.5,contraste,mouvements ».
+    if (!sim.touched) loadAccess();
+    if (const char* a = std::getenv("UNIVERS_ACCES")) {
+        const std::string v = a;
+        if (const size_t t = v.find("texte:"); t != std::string::npos) gAccess.texte = std::clamp(static_cast<float>(std::atof(v.c_str() + t + 6)), 1.0f, kTexteMax);
+        gAccess.contraste = v.find("contraste") != std::string::npos;
+        gAccess.mouvementsReduits = v.find("mouvements") != std::string::npos;
+    }
+    applyAccess(sim, ui);
     const char* env = std::getenv("UNIVERS_ECRAN");
     const std::string e = env ? env : "";
     if (e == "accueil") ui.welcome = true;
@@ -558,6 +591,20 @@ inline void handleKeys(Sim& sim, UiState& ui) {
     ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) ui.help = !ui.help;
     if (io.WantTextInput) return;      // on écrit dans un champ : les touches lui appartiennent
+    // Ctrl et + / Ctrl et − / Ctrl et 0 : taille du texte (menu Accessibilité), gardée d'un lancement à l'autre.
+    if (io.KeyCtrl) {
+        float t = gAccess.texte;
+        if (ImGui::IsKeyPressed(ImGuiKey_Equal, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, false)) t += 0.25f;
+        if (ImGui::IsKeyPressed(ImGuiKey_Minus, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract, false)) t -= 0.25f;
+        if (ImGui::IsKeyPressed(ImGuiKey_0, false) || ImGui::IsKeyPressed(ImGuiKey_Keypad0, false)) t = Accessibilite{}.texte;      // taille par défaut
+        t = std::clamp(t, 1.0f, kTexteMax);
+        if (t != gAccess.texte) {
+            gAccess.texte = t;
+            applyAccess(sim, ui);
+            saveAccess();
+            return;
+        }
+    }
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
         ui.focusSearch = true;
         return;

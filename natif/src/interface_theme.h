@@ -18,23 +18,41 @@ namespace univers {
 // ---------------------------------------------------------------- jetons de couleur
 
 namespace theme {
-constexpr ImU32 kText = IM_COL32(234, 238, 246, 255);
-constexpr ImU32 kMuted = IM_COL32(148, 158, 178, 255);
-constexpr ImU32 kFaint = IM_COL32(98, 108, 130, 255);
-constexpr ImU32 kAccent = IM_COL32(255, 186, 96, 255);      // sélection, « maintenant », bouton actif
-constexpr ImU32 kAccentSoft = IM_COL32(255, 186, 96, 46);
-constexpr ImU32 kWhatIf = IM_COL32(110, 215, 235, 230);      // « et si… »
-constexpr ImU32 kSurface = IM_COL32(11, 15, 26, 214);        // fond des cartes posées sur le ciel
-constexpr ImU32 kSurfaceHi = IM_COL32(20, 26, 42, 245);      // menus, fenêtres au premier plan
-constexpr ImU32 kLine = IM_COL32(255, 255, 255, 20);         // bord fin
-constexpr ImU32 kHover = IM_COL32(255, 255, 255, 16);
-constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 90);
-// Statuts
-constexpr ImU32 kMesure = IM_COL32(96, 212, 156, 255);
-constexpr ImU32 kCalcule = IM_COL32(122, 170, 255, 255);
-constexpr ImU32 kModele = IM_COL32(186, 146, 255, 255);
-constexpr ImU32 kSuppose = IM_COL32(245, 150, 92, 255);
-constexpr ImU32 kInconnu = IM_COL32(140, 148, 166, 255);
+// Jetons modifiables : le contraste renforcé (menu Accessibilité) les éclaircit tous d'un coup (appliquerContraste).
+// Contraste des textes sur le fond des cartes vérifié par essai_interface : au moins 4,5:1 (norme WCAG 2.2 niveau AA)
+// en temps normal, au moins 7:1 (niveau AAA) en contraste renforcé.
+inline ImU32 rgb(ui_outils::Rgb c, int a = 255) { return IM_COL32(c.r, c.g, c.b, a); }
+inline ImU32 kText = rgb(ui_outils::palette::kText);
+inline ImU32 kMuted = rgb(ui_outils::palette::kMuted);
+inline ImU32 kFaint = rgb(ui_outils::palette::kFaint);      // était 98,108,130 : 3,4:1 seulement, sous le seuil de lecture
+inline ImU32 kAccent = IM_COL32(255, 186, 96, 255);      // sélection, « maintenant », bouton actif
+inline ImU32 kAccentSoft = IM_COL32(255, 186, 96, 46);
+inline ImU32 kWhatIf = IM_COL32(110, 215, 235, 230);      // « et si… »
+inline ImU32 kSurface = rgb(ui_outils::palette::kSurface, ui_outils::palette::kSurfaceAlpha);        // fond des cartes posées sur le ciel
+inline ImU32 kSurfaceHi = IM_COL32(20, 26, 42, 245);      // menus, fenêtres au premier plan
+inline ImU32 kLine = IM_COL32(255, 255, 255, 20);         // bord fin
+inline ImU32 kHover = IM_COL32(255, 255, 255, 16);
+inline ImU32 kShadow = IM_COL32(0, 0, 0, 90);
+// Statuts : palette d'Okabe et Ito (2008), conçue pour rester distincte avec un daltonisme, éclaircie pour un fond sombre.
+// Le statut est aussi toujours écrit en mot (pastille, tuile) : la couleur n'est jamais la seule information.
+inline ImU32 kMesure = IM_COL32(86, 200, 170, 255);      // vert bleuté
+inline ImU32 kCalcule = IM_COL32(96, 184, 236, 255);     // bleu ciel
+inline ImU32 kModele = IM_COL32(214, 150, 200, 255);     // pourpre
+inline ImU32 kSuppose = IM_COL32(236, 122, 64, 255);     // vermillon
+inline ImU32 kInconnu = IM_COL32(150, 158, 176, 255);
+
+// Contraste renforcé : textes plus clairs, fonds presque opaques, bords visibles. Réversible.
+inline void appliquerContraste(bool fort) {
+    using namespace ui_outils::palette;
+    kText = fort ? rgb(kTextFort) : rgb(ui_outils::palette::kText);
+    kMuted = fort ? rgb(kMutedFort) : rgb(ui_outils::palette::kMuted);
+    kFaint = fort ? rgb(kFaintFort) : rgb(ui_outils::palette::kFaint);
+    kSurface = fort ? rgb(kSurfaceFort, kSurfaceAlphaFort) : rgb(ui_outils::palette::kSurface, kSurfaceAlpha);
+    kSurfaceHi = fort ? IM_COL32(8, 10, 18, 255) : IM_COL32(20, 26, 42, 245);
+    kLine = fort ? IM_COL32(255, 255, 255, 90) : IM_COL32(255, 255, 255, 20);
+    kHover = fort ? IM_COL32(255, 255, 255, 40) : IM_COL32(255, 255, 255, 16);
+    kInconnu = fort ? IM_COL32(200, 206, 220, 255) : IM_COL32(150, 158, 176, 255);
+}
 
 inline ImVec4 v4(ImU32 c) { return ImGui::ColorConvertU32ToFloat4(c); }
 inline ImU32 alpha(ImU32 c, float a) { return (c & 0x00FFFFFFu) | (static_cast<ImU32>(std::clamp(a, 0.0f, 1.0f) * 255.0f + 0.5f) << 24); }
@@ -53,8 +71,20 @@ inline ImU32 statutCouleur(ui_outils::Statut s) {
 }  // namespace theme
 
 // Anciens noms, encore utilisés par d'autres fichiers (noms posés sur l'image, orbites).
-const ImU32 kInkSoft = theme::kMuted, kAccent = theme::kAccent, kOrbit = IM_COL32(120, 150, 210, 105);
+inline const ImU32& kInkSoft = theme::kMuted;      // références : suivent le contraste renforcé
+inline const ImU32& kAccent = theme::kAccent;
+inline const ImU32 kOrbit = IM_COL32(120, 150, 210, 105);
 const ImU32 kInk = IM_COL32(206, 218, 240, 255);
+
+// ---------------------------------------------------------------- accessibilité (demande de Marc, 28/11/2026)
+
+// Réglages du menu Accessibilité, gardés d'un lancement à l'autre (accessibilite.txt à côté du programme).
+struct Accessibilite {
+    float texte = 1.25f;             // taille du texte : 1 (normal), 1,25 (grand, par défaut : Marc, 28/11), 1,5 (très grand)
+    bool contraste = false;          // contraste renforcé
+    bool mouvementsReduits = false;  // vols courts, pas de rotation automatique pendant les visites
+};
+inline Accessibilite gAccess;
 
 // ---------------------------------------------------------------- icônes (police Segoe Fluent Icons de Windows 11)
 
@@ -73,6 +103,7 @@ constexpr const char* kLayers = "\xEE\xA0\x9E";      // U+E81E
 constexpr const char* kSun = "\xEE\x9C\x86";         // U+E706
 constexpr const char* kGlobe = "\xEE\x9D\xB4";       // U+E774
 constexpr const char* kLocation = "\xEE\xA0\x9D";    // U+E81D
+constexpr const char* kAccess = "\xEE\x9D\xB6";      // U+E776 (accessibilité)
 constexpr const char* kHome = "\xEE\xA0\x8F";        // U+E80F
 constexpr const char* kTour = "\xEE\xA3\xB0";        // U+E8F0 (itinéraire)
 constexpr const char* kRewind = "\xEE\xAE\x9E";      // U+EB9E
@@ -86,7 +117,9 @@ constexpr const char* kZoomIn = "\xEE\xA2\xA3";      // U+E8A3
 // ---------------------------------------------------------------- polices
 
 // Échelle de l'interface : la police est chargée pour le plus grand écran du PC, puis réduite pour une fenêtre plus petite.
-inline float gFontMaxScale = 1.0f;
+inline float gFontMaxScale = 1.0f;      // taille à laquelle les polices sont chargées (écran × plus grand texte permis)
+inline float gScreenScale = 1.0f;       // hauteur de l'écran principal / 1080 lignes
+constexpr float kTexteMax = 1.5f;       // plus grand réglage « taille du texte » (menu Accessibilité)
 inline bool gIcons = false;                 // police d'icônes trouvée et fusionnée
 inline ImFont* gFontSmall = nullptr;        // légendes, statuts, sources
 inline ImFont* gFontBold = nullptr;         // titres de section, valeurs mises en avant
@@ -99,7 +132,8 @@ inline void loadFonts(ImFont*& normal, ImFont*& big) {
     static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x0391, 0x03C9, 0x2000, 0x206F, 0x2190, 0x2193, 0x2212, 0x2212, 0x2318, 0x2318,
                                      0x2600, 0x2600, 0x25CF, 0x25CF, 0};
     static const ImWchar iconRanges[] = {0xE700, 0xF8FF, 0};
-    gFontMaxScale = std::clamp(static_cast<float>(GetSystemMetrics(SM_CYSCREEN)) / 1080.0f, 1.0f, 2.5f);
+    gScreenScale = std::clamp(static_cast<float>(GetSystemMetrics(SM_CYSCREEN)) / 1080.0f, 1.0f, 2.5f);
+    gFontMaxScale = gScreenScale * kTexteMax;      // chargée assez grande pour le plus grand texte : jamais floue
     const char* regular = "C:\\Windows\\Fonts\\segoeui.ttf";
     const char* semibold = std::ifstream("C:\\Windows\\Fonts\\seguisb.ttf").good() ? "C:\\Windows\\Fonts\\seguisb.ttf" : regular;
     const char* icons = std::ifstream("C:\\Windows\\Fonts\\SegoeIcons.ttf").good() ? "C:\\Windows\\Fonts\\SegoeIcons.ttf"
@@ -125,7 +159,7 @@ inline void loadFonts(ImFont*& normal, ImFont*& big) {
         gIcons = icons != nullptr;
     }
     if (!normal) {
-        gFontMaxScale = 1.0f;
+        gFontMaxScale = gScreenScale = 1.0f;
         normal = big = gFontSmall = gFontBold = io.Fonts->AddFontDefault();
         gIcons = false;
     }

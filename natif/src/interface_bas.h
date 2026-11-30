@@ -262,7 +262,7 @@ inline void drawTour(Sim& sim, UiState& ui, float w, float h, ImGuiWindowFlags f
         return;
     }
     ui.tourClock += io.DeltaTime;
-    if (!sim.flying) sim.yaw += 0.05 * io.DeltaTime;      // lent tour autour de l'étape
+    if (!sim.flying && !gAccess.mouvementsReduits) sim.yaw += 0.05 * io.DeltaTime;      // lent tour autour de l'étape (sauf mouvements réduits)
     const double total = Sim::kFlySeconds + kTourHoldSeconds;
     if (ui.tourClock >= total) {
         startTour(sim, ui, ui.tour + 1);
@@ -384,6 +384,8 @@ inline void drawHelp(UiState& ui, float w, float h) {
     helpLine(ui, "Espace", "arrêter ou faire avancer le temps");
     helpLine(ui, "Page préc. / suiv.", "temps plus rapide / plus lent");
     helpLine(ui, "F2  F3", "lumière du ciel précédente / suivante (radio … gamma)");
+    helpLine(ui, "Ctrl +  Ctrl −", "texte plus grand / plus petit (Ctrl 0 : par défaut)");
+    helpLine(ui, "F4", "vue 100 % mesuré / meilleur rendu");
     helpLine(ui, "F1", "afficher ou cacher cette aide");
     helpLine(ui, "Échap", "fermer la recherche ou un menu ; sinon quitter");
     ImGui::Spacing();
