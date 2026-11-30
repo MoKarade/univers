@@ -1025,12 +1025,12 @@
           <!-- Comparaison Avant / Après -->
           <line x1="24" y1="174" x2="896" y2="174" stroke="var(--border)" stroke-dasharray="4 4" />
           <text x="24" y="198" fill="var(--text-primary)" font-size="13.5" font-weight="700">Avant (35 dossiers)</text>
-          <rect x="190" y="184" width="490" height="20" rx="4" fill="var(--chart-6)" />
-          <text x="690" y="199" fill="var(--text-primary)" font-size="13" font-weight="600">21 067 fichiers · 30,86 GiB (33,14 GB)</text>
+          <rect x="185" y="184" width="340" height="20" rx="4" fill="var(--chart-6)" />
+          <text x="536" y="199" fill="var(--text-primary)" font-size="13" font-weight="600">21 067 fichiers · 30,86 GiB (33,14 GB)</text>
 
           <text x="24" y="232" fill="var(--text-primary)" font-size="13.5" font-weight="700">Après (c:\dev\univers)</text>
-          <rect x="190" y="218" width="419.6" height="20" rx="4" fill="var(--chart-2)" />
-          <text x="620" y="233" fill="var(--text-primary)" font-size="13" font-weight="600">2 647 fichiers · 26,43 GiB (−18 420 redondances, −4,44 GiB)</text>
+          <rect x="185" y="218" width="291.2" height="20" rx="4" fill="var(--chart-2)" />
+          <text x="488" y="233" fill="var(--text-primary)" font-size="13" font-weight="600">2 647 fichiers · 26,43 GiB (−18 420 redondances, −4,44 GiB)</text>
         </svg>
         <figcaption>
           Figure 1 : Synthèse vérifiée depuis <a href="docs/INVENTAIRE_CONSOLIDATION.md">docs/INVENTAIRE_CONSOLIDATION.md</a> (état disque post-M2 hors ce fichier de rapport).
@@ -1190,7 +1190,7 @@
       <figure>
         <svg viewBox="0 0 920 260" role="img" aria-labelledby="svg-commits-title svg-commits-desc">
           <title id="svg-commits-title">Activité Git chronologique du 11 au 30 novembre 2026 (827 commits)</title>
-          <desc id="svg-commits-desc">Histogramme des 827 commits répartis sur 15 journées actives, avec un pic de 303 commits le 12 novembre et 126 commits le 20 novembre.</desc>
+          <desc id="svg-commits-desc">Histogramme des 827 commits répartis sur 16 journées actives, avec un pic de 303 commits le 12 novembre et 126 commits le 20 novembre.</desc>
           <rect x="0" y="0" width="920" height="260" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
           <text x="24" y="30" fill="var(--text-primary)" font-size="15" font-weight="700">Commits par journée active (git log --all : 827 commits · branche appli-pc : 688 commits)</text>
 
@@ -1370,18 +1370,18 @@
           <text x="860" y="122" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">HEAD appli-pc</text>
 
           <!-- Note résolution 3 hunks -->
-          <rect x="570" y="135" width="330" height="32" rx="5" fill="var(--bg-surface)" stroke="var(--chart-3)" />
-          <text x="582" y="155" fill="var(--text-secondary)" font-size="11.5">Merge #7 : 3 hunks résolus dans pipeline/fusion/gaz_galaxie.py</text>
+          <rect x="546" y="135" width="354" height="32" rx="5" fill="var(--bg-surface)" stroke="var(--chart-3)" />
+          <text x="558" y="155" fill="var(--text-secondary)" font-size="11.5">Merge #7 : 3 hunks résolus dans pipeline/fusion/gaz_galaxie.py</text>
 
           <!-- Branches préservées sans fusion -->
           <path d="M 110 95 L 155 192 L 420 192" fill="none" stroke="var(--chart-5)" stroke-width="2.5" stroke-dasharray="6 4" />
           <circle cx="420" cy="192" r="6" fill="var(--chart-5)" />
-          <rect x="170" y="176" width="340" height="32" rx="6" fill="var(--bg-surface)" stroke="var(--chart-5)" />
+          <rect x="170" y="176" width="374" height="32" rx="6" fill="var(--bg-surface)" stroke="var(--chart-5)" />
           <text x="182" y="196" fill="var(--text-primary)" font-size="12" font-weight="600">etoiles-vie (c877e36c) · +2 commits, 16 conflits · préservée</text>
 
           <path d="M 110 95 L 155 236 L 420 236" fill="none" stroke="var(--chart-5)" stroke-width="2.5" stroke-dasharray="6 4" />
           <circle cx="420" cy="236" r="6" fill="var(--chart-5)" />
-          <rect x="170" y="220" width="340" height="32" rx="6" fill="var(--bg-surface)" stroke="var(--chart-5)" />
+          <rect x="170" y="220" width="374" height="32" rx="6" fill="var(--bg-surface)" stroke="var(--chart-5)" />
           <text x="182" y="240" fill="var(--text-primary)" font-size="12" font-weight="600">galaxie-entiere (9c7e401b) · +4 commits, 11 conflits · préservée</text>
         </svg>
         <figcaption>Figure 4 : Convergence Git dans <code>c:\dev\univers\.git</code> (69 branches locales, 1 seul worktree actif).</figcaption>
@@ -1529,13 +1529,13 @@
       <h2>4 · Structure : avant et après regroupement (35 → 1)</h2>
 
       <figure>
-        <svg viewBox="0 0 920 290" role="img" aria-labelledby="svg-struct-title svg-struct-desc">
+        <svg viewBox="0 0 920 302" role="img" aria-labelledby="svg-struct-title svg-struct-desc">
           <title id="svg-struct-title">Architecture avant et après consolidation des 35 dossiers dans c:\dev\univers</title>
           <desc id="svg-struct-desc">Comparaison visuelle : à gauche 35 dossiers dispersés (4 clones Git, 8 worktrees univers, 17 worktrees univers-natif, 6 hors-git, 30,86 GiB) ; à droite un unique dossier c:\dev\univers (26,43 GiB, 2 647 fichiers, donnees/ gitignoré avec 256 hardlinks préservés).</desc>
-          <rect x="0" y="0" width="920" height="290" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
+          <rect x="0" y="0" width="920" height="302" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
 
           <!-- Colonne AVANT -->
-          <rect x="20" y="20" width="380" height="250" rx="8" fill="var(--bg-surface)" stroke="var(--chart-6)" stroke-width="1.8" />
+          <rect x="20" y="20" width="380" height="262" rx="8" fill="var(--bg-surface)" stroke="var(--chart-6)" stroke-width="1.8" />
           <text x="36" y="45" fill="var(--text-primary)" font-size="14.5" font-weight="700">AVANT · 35 dossiers dans c:\dev (30,86 GiB)</text>
 
           <rect x="36" y="60" width="348" height="44" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-1)" />
@@ -1550,18 +1550,19 @@
           <text x="48" y="183" fill="var(--text-primary)" font-size="12.5" font-weight="700">17 worktrees liés à univers-natif</text>
           <text x="48" y="200" fill="var(--text-secondary)" font-size="11.5">dont contraint (+36), interface (+2), perf (+1), temps (cassé)</text>
 
-          <rect x="36" y="216" width="348" height="42" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-4)" />
-          <text x="48" y="234" fill="var(--text-primary)" font-size="12.5" font-weight="700">6 dossiers hors-Git (25,08 GiB)</text>
-          <text x="48" y="250" fill="var(--text-secondary)" font-size="11.5">Univers-PC (256 hl), ondes-donnees, mist-dl, captures, 2 instantanés</text>
+          <rect x="36" y="216" width="348" height="56" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-4)" />
+          <text x="48" y="233" fill="var(--text-primary)" font-size="12.5" font-weight="700">6 dossiers hors-Git (25,08 GiB)</text>
+          <text x="48" y="249" fill="var(--text-secondary)" font-size="11.5">Univers-PC (256 hl), ondes-donnees, mist-dl,</text>
+          <text x="48" y="264" fill="var(--text-secondary)" font-size="11.5">revue-captures, 2 instantanés (fige, gravite)</text>
 
           <!-- Flèche centrale -->
-          <path d="M 412 145 L 486 145" stroke="var(--accent)" stroke-width="3" />
-          <polygon points="486,138 498,145 486,152" fill="var(--accent)" />
-          <text x="454" y="132" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-weight="700">21 067 / 21 067</text>
-          <text x="454" y="168" text-anchor="middle" fill="var(--text-secondary)" font-size="11">0 perte</text>
+          <path d="M 412 151 L 486 151" stroke="var(--accent)" stroke-width="3" />
+          <polygon points="486,144 498,151 486,158" fill="var(--accent)" />
+          <text x="454" y="138" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-weight="700">21 067 / 21 067</text>
+          <text x="454" y="174" text-anchor="middle" fill="var(--text-secondary)" font-size="11">0 perte</text>
 
           <!-- Colonne APRÈS -->
-          <rect x="506" y="20" width="394" height="250" rx="8" fill="var(--bg-surface)" stroke="var(--chart-2)" stroke-width="2" />
+          <rect x="506" y="20" width="394" height="262" rx="8" fill="var(--bg-surface)" stroke="var(--chart-2)" stroke-width="2" />
           <text x="522" y="45" fill="var(--text-primary)" font-size="14.5" font-weight="700">APRÈS · c:\dev\univers unique (26,43 GiB)</text>
 
           <rect x="522" y="60" width="175" height="58" rx="6" fill="var(--bg-elevated)" stroke="var(--border)" />
@@ -1584,9 +1585,10 @@
           <text x="718" y="162" fill="var(--text-secondary)" font-size="11">408 + 152 + 82 fichiers</text>
           <text x="718" y="176" fill="var(--text-secondary)" font-size="11">ondes/ + sortie/ + revue-film1/</text>
 
-          <rect x="522" y="194" width="362" height="62" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-4)" stroke-width="1.5" />
-          <text x="532" y="214" fill="var(--text-primary)" font-size="12.5" font-weight="700">donnees/ (1 295 fichiers · 25,60 GiB · gitignoré)</text>
-          <text x="532" y="232" fill="var(--text-secondary)" font-size="11.5">pc/ (280 f., 256/256 hardlinks NTFS) · ondes/ (984 f.) · contraint/ (30 f.) · raw/ (mist.txz)</text>
+          <rect x="522" y="194" width="362" height="68" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-4)" stroke-width="1.5" />
+          <text x="532" y="213" fill="var(--text-primary)" font-size="12.5" font-weight="700">donnees/ (1 295 fichiers · 25,60 GiB · gitignoré)</text>
+          <text x="532" y="232" fill="var(--text-secondary)" font-size="11.5">pc/ (280 f., 256/256 hardlinks NTFS) · ondes/ (984 f.)</text>
+          <text x="532" y="249" fill="var(--text-secondary)" font-size="11.5">contraint/ (30 f.) · raw/ (mist.txz)</text>
         </svg>
         <figcaption>Figure 6 : Passage de 35 dossiers dispersés à une arborescence unique ordonnée dans <code>c:\dev\univers</code>.</figcaption>
       </figure>
@@ -1603,11 +1605,11 @@
         </article>
         <article class="tree-card">
           <div class="tree-card-head"><strong><code>natif/</code></strong><span class="badge badge-ok"><span aria-hidden="true">◆</span> Natif 279 f.</span></div>
-          <p>Application PC C++20/Vulkan/ImGui : <code>src/</code> (103 f., 20 <code>essai_*.cpp</code>), <code>physique/</code> (26 f.), <code>shaders/</code> (41 f. dont 37 shaders), <code>controle.sh</code>.</p>
+          <p>Application PC C++20/Vulkan/ImGui : <code>src/</code> (103 f., 20 <code>essai_*.cpp</code>), <code>physique/</code> (126 f. dont 100 réf. <code>film_v3_essai</code>), <code>shaders/</code> (41 f. dont 37 shaders), <code>controle.sh</code>.</p>
         </article>
         <article class="tree-card">
           <div class="tree-card-head"><strong><code>pipeline/</code></strong><span class="badge badge-warn"><span aria-hidden="true">◈</span> Calcul 408 f.</span></div>
-          <p>14 sous-dossiers dont <code>ondes/</code> (7 scripts migrés), <code>arbitres/</code> (42 f.), <code>contraint/</code> (55 f.), <code>fusion/sortie/</code> (24 f. gitignorés).</p>
+          <p>14 sous-dossiers dont <code>ondes/</code> (7 scripts migrés), <code>arbitres/</code> (42 f.), <code>contraint/</code> (60 f. suivis / 62 sur disque), <code>fusion/sortie/</code> (24 f. gitignorés).</p>
         </article>
         <article class="tree-card">
           <div class="tree-card-head"><strong><code>docs/</code> &amp; <code>captures/</code></strong><span class="badge badge-info"><span aria-hidden="true">◈</span> 152 + 82 f.</span></div>
