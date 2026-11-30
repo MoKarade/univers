@@ -144,6 +144,7 @@ struct Gpu {
     uint32_t family = 0;
     VkQueue queue{};
     VkCommandPool pool{};
+    bool memoryBudget = false;      // VK_EXT_memory_budget allumée (carte_partagee.h)
     bool int64Atomics = false;      // additions atomiques sur 64 bits dans les tampons (gaia_points.comp) : allumées si la carte sait
     VkDebugUtilsMessengerEXT messenger{};      // validation Vulkan (--validation) : nul sinon
 };
@@ -300,11 +301,19 @@ inline Gpu createGpu(bool window = false) {
     dci.queueCreateInfoCount = 1;
     dci.pQueueCreateInfos = &qci;
     dci.pEnabledFeatures = &feats;
-    const char* devExt[] = {"VK_KHR_swapchain"};
-    if (window) {
-        dci.enabledExtensionCount = 1;
-        dci.ppEnabledExtensionNames = devExt;
+    // VK_EXT_memory_budget : mémoire de la carte occupée par l'appli (carte_partagee.h), si le pilote l'offre.
+    std::vector<const char*> devExt;
+    if (window) devExt.push_back("VK_KHR_swapchain");
+    {
+        uint32_t ne = 0;
+        vkEnumerateDeviceExtensionProperties(g.pd, nullptr, &ne, nullptr);
+        std::vector<VkExtensionProperties> ext(ne);
+        vkEnumerateDeviceExtensionProperties(g.pd, nullptr, &ne, ext.data());
+        for (const auto& e : ext)
+            if (std::string(e.extensionName) == "VK_EXT_memory_budget") { devExt.push_back("VK_EXT_memory_budget"); g.memoryBudget = true; }
     }
+    dci.enabledExtensionCount = static_cast<uint32_t>(devExt.size());
+    dci.ppEnabledExtensionNames = devExt.empty() ? nullptr : devExt.data();
     check(vkCreateDevice(g.pd, &dci, nullptr, &g.dev), "périphérique");
     volkLoadDevice(g.dev);
     vkGetDeviceQueue(g.dev, g.family, 0, &g.queue);

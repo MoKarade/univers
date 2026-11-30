@@ -19,6 +19,7 @@
 #include "gaia.h"
 #include "gaia_ciel.h"
 #include "gaia_points.h"
+#include "carte_partagee.h"
 #include "galaxies.h"
 #include "interface.h"
 #include "points_planetes.h"
@@ -292,9 +293,12 @@ int runWindow(const WindowOptions& opt) {
     // là, le dessin d'origine ne garde que le catalogue principal (Gaia en a retiré les doublons).
     ecran.etape(L"Étoiles Gaia : 98 millions, une par une", 0.20f);
     GaiaRenderer gaia;
+    gaia.lazyOrbits = true;      /* états d'orbite réservés au premier calcul d'orbite (gaia_orbites.h) : ~3 Go de moins près d'aujourd'hui */
     const bool gaiaOk = gaia.create(g, dataDir + "/gaia.bin", HdrTarget::kFormat);
     ecran.etape(L"Étoiles Gaia : 94 millions de plus", 0.36f);
-    GaiaRenderer gaiaB;      // 93,9 M étoiles à parallaxe entre 5 et 10 erreurs (gaia_b.bin), si le fichier est là
+    GaiaRenderer gaiaB;
+    gaiaB.lazyOrbits = true;
+    // gaiaB : 93,9 M étoiles à parallaxe entre 5 et 10 erreurs (gaia_b.bin), si le fichier est là
     const bool gaiaBOk = gaiaOk && gaiaB.create(g, dataDir + "/gaia_b.bin", HdrTarget::kFormat, false);
     // Voie lactée faite d'étoiles (Marc, 13/11/2026 : « pas une image ») : 4 M étoiles visibles du modèle
     // (pipeline/natif/etoiles_visibles.py, contrat docs/contrat-etoiles-visibles.md), au format de Gaia : niveaux de
@@ -333,6 +337,19 @@ int runWindow(const WindowOptions& opt) {
     const bool neighbourStarsOk = neighbourStars.create(g, dataDir + "/voisines_etoiles.bin", HdrTarget::kFormat, neighbourFilmWanted, false);
     if (neighbourStarsOk) neighbourStars.enableSubClouds(16);
     if (neighbourStarsOk) neighbourStars.enableCache(g);      /* précalcul par étoile du modèle (gaia_traceur.comp) */
+    // Carte partagée avec un autre calcul (carte_partagee.h) : priorité de l'appli, et « mode léger » tant que d'autres
+    // programmes occupent beaucoup de mémoire de la carte. Mode léger : les étoiles Gaia trop faibles pour être vues une à
+    // une (flux sous 4e-4, là où l'écran commence à montrer) passent dans la lueur de leur feuille, lumière gardée (gaia.h,
+    // addRest) ; les étoiles du modèle sont dessinées en un point par traceur, lumière gardée. Dit à l'écran.
+    CartePartagee partage;
+    partage.init(g);
+    auto applyLight = [&](bool on) {
+        gaia.fluxMin = gaiaB.fluxMin = on ? 4e-4f : 3e-5f;
+        milkyWayStars.forceCollapse = neighbourStars.forceCollapse = on;
+        std::printf("mode leger : %s (autres programmes : %.1f Go sur la carte)\n", on ? "oui" : "non", partage.othersGo);
+    };
+    partage.update();
+    if (partage.light) applyLight(true);
     FilmStars filmNeighbours;
     std::vector<float> filmNeighbourStates;
     const bool filmNeighboursOk = neighbourFilmWanted && neighbourStarsOk && neighbourStars.externalStatesFit() &&
@@ -981,6 +998,9 @@ int runWindow(const WindowOptions& opt) {
             if (sim.cloneCount)
                 sim.calcStates.push_back({"Scénarios du Groupe local", clones.count ? CalcMode::Precomputed : CalcMode::Hidden, 0,
                                           "10 000 routes possibles des galaxies voisines, calculées à l'avance d'après l'incertitude des mesures"});
+            if (partage.light)
+                sim.calcStates.push_back({"Mode léger", CalcMode::Approx, 0,
+                                          "un autre programme occupe la carte graphique (" + frNum(partage.othersGo, 1) + " Go) : les étoiles Gaia trop faibles pour être vues une à une sont montrées par leur lueur, les étoiles du modèle en un point par traceur ; même lumière, moins de détail. Revient seul quand la carte se libère"});
             sim.calcStates.push_back({"Galaxies lointaines", CalcMode::Exact, 0,
                                       "direction et décalage vers le rouge mesurés ; distance calculée d'après le modèle d'univers (réglable), agrandie avec l'expansion"});
         }
@@ -1107,6 +1127,7 @@ int runWindow(const WindowOptions& opt) {
         tasksTimer += dt;
         if (tasksTimer > 2.0) {      // calculs de fond du PC : relus toutes les 2 secondes
             tasksTimer = 0;
+            if (partage.update()) applyLight(partage.light);      // carte partagée : mode léger allumé ou éteint
             sim.tasks = readTasks(dataDir + "/avancement");
         }
         chrono.cpu("couches (preparation)");
