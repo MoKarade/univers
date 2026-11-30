@@ -9,7 +9,7 @@ Contrôles écrits dans le bilan : (1) la vitesse tirée de δ_WF retrouve le ca
 (2) aux positions des groupes, la réalisation reproduit les données au bruit près (χ²/N ~ 1) ;
 (3) le spectre de puissance de la réalisation suit P(k).
 
-Usage : python realisations.py GRAINE [N_GRILLE=256] [COTE=640]  (écrit resultats/rc_<graine>.npz)
+Usage : python realisations.py GRAINE [N_GRILLE=256] [COTE=640]  (écrit donnees/contraint/rc_<graine>.npz ou $UNIVERS_CONTRAINT_RESULTATS)
 Mesuré : une boîte de 320 Mpc/h fausse le filtre (corrélation 0,84-0,95, images périodiques) ; 640 donne 0,999.
 """
 import os
@@ -25,6 +25,12 @@ from cosmo_lineaire import CorrelationVitesses, Spectre, taux_croissance
 
 CZ_MAX = 10000.0
 RZA = os.environ.get('RZA', '1') == '1'
+_ICI = os.path.dirname(os.path.abspath(__file__))
+RESULTATS = (
+    os.environ.get('UNIVERS_CONTRAINT_RESULTATS')
+    or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
+        else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
+)
 
 
 def grille_k(n: int, cote: float):
@@ -150,10 +156,11 @@ def main() -> None:
     pm = spectre_mesure(dcr, filt.kv, cote, n)
     rap = pm[:, 1] / filt.spectre(pm[:, 0])
     print('contrôle 3 (spectre mesuré / P(k)) :', ' '.join(f'{x:.2f}' for x in rap))
-    os.makedirs('resultats', exist_ok=True)
-    np.savez_compressed(f'resultats/rc_{graine}.npz', delta_k=dcr.astype(np.complex64), n=n, cote=cote,
+    os.makedirs(RESULTATS, exist_ok=True)
+    sortie = os.path.join(RESULTATS, f'rc_{graine}.npz')
+    np.savez_compressed(sortie, delta_k=dcr.astype(np.complex64), n=n, cote=cote,
                         graine=graine, rza=RZA)
-    print(f'écrit resultats/rc_{graine}.npz en {time.time() - t0:.0f} s')
+    print(f'écrit {sortie} en {time.time() - t0:.0f} s')
 
 
 if __name__ == '__main__':

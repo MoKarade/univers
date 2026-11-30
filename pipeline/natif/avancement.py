@@ -8,7 +8,7 @@ Usage : python avancement.py   (s'arrête seul quand toutes les tâches sont ter
 """
 import datetime as dt, glob, os, re, sys, time
 
-_PC_DIR = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
 DOSSIER = os.path.join(_PC_DIR, 'avancement')
 NATIF = r'C:\tmp\natif'
 

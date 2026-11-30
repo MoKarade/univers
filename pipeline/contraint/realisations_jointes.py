@@ -12,7 +12,7 @@ Données de densité (modèle signalé) :
   - points tous les PAS_D Mpc/h dans r < R_D, bruit SIGMA_D [Supposition : réglage, mesuré par le contrôle χ²].
 Le champ de CORAS est lui-même une estimation (filtre de Wiener) : l'utiliser comme donnée est une approximation.
 
-Usage : python realisations_jointes.py GRAINE [N_GRILLE=256] [COTE=640]   (écrit resultats/rcj_<graine>.npz)
+Usage : python realisations_jointes.py GRAINE [N_GRILLE=256] [COTE=640]   (écrit donnees/contraint/rcj_<graine>.npz ou $UNIVERS_CONTRAINT_RESULTATS)
 """
 import os
 import sys
@@ -29,6 +29,12 @@ from cosmo_lineaire import PLANCK18, CorrelationDensite
 PAS_D = float(os.environ.get('PAS_D', '8'))
 R_D = float(os.environ.get('R_D', '80'))
 SIGMA_D = float(os.environ.get('SIGMA_D', '0.3'))
+_ICI = os.path.dirname(os.path.abspath(__file__))
+RESULTATS = (
+    os.environ.get('UNIVERS_CONTRAINT_RESULTATS')
+    or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
+        else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
+)
 
 
 def gal_vers_sg(x: np.ndarray) -> np.ndarray:
@@ -140,9 +146,11 @@ def main() -> None:
     print(f'Vierge (Lagrange) : δ_L lissé de la réalisation {r.interpoler(champ, (vierge - vv)[None], cote)[0]:.2f}')
     pm = r.spectre_mesure(dcr, filt.kv, cote, n)
     print('spectre mesuré / P(k) :', ' '.join(f'{x:.2f}' for x in pm[:, 1] / filt.spectre(pm[:, 0])))
-    np.savez_compressed(f'resultats/rcj_{graine}.npz', delta_k=dcr.astype(np.complex64), n=n, cote=cote,
+    os.makedirs(RESULTATS, exist_ok=True)
+    sortie = os.path.join(RESULTATS, f'rcj_{graine}.npz')
+    np.savez_compressed(sortie, delta_k=dcr.astype(np.complex64), n=n, cote=cote,
                         graine=graine, rza=True, sigma_d=SIGMA_D, pas_d=PAS_D, r_d=R_D)
-    print(f'écrit resultats/rcj_{graine}.npz en {time.time() - t0:.0f} s')
+    print(f'écrit {sortie} en {time.time() - t0:.0f} s')
 
 
 if __name__ == '__main__':

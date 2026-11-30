@@ -64,7 +64,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-_PC_DEFAUT = Path(os.environ.get("UNIVERS_PC_DIR", Path(__file__).resolve().parents[2] / "donnees" / "pc"))
+_PC_DEFAUT = Path(os.environ.get("UNIVERS_PC_DIR") or Path(__file__).resolve().parents[2] / "donnees" / "pc")
 DONNEES = Path(sys.argv[1]) if len(sys.argv) > 1 else _PC_DEFAUT
 SORTIE = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(r"C:\tmp\fiches\etoiles.tsv")
 CACHE = Path(r"C:\tmp\fiches\cache\etoiles")

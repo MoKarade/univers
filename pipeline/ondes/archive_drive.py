@@ -7,9 +7,9 @@ ondes-archive-drive.txt (ou $UNIVERS_PC_DIR\avancement\). Usage : python archive
 import datetime, os, shutil, sqlite3, sys, time
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-D = os.environ.get('UNIVERS_ONDES_DATA', os.path.join(REPO, 'donnees', 'ondes'))
+D = os.environ.get('UNIVERS_ONDES_DATA') or os.path.join(REPO, 'donnees', 'ondes')
 DRIVE = r'G:\My Drive\Marc\08 · Perso & projets\Projets\univers\archives'
-PC = os.environ.get('UNIVERS_PC_DIR', os.path.join(REPO, 'donnees', 'pc'))
+PC = os.environ.get('UNIVERS_PC_DIR') or os.path.join(REPO, 'donnees', 'pc')
 AV = os.path.join(PC, 'avancement', 'ondes-archive-drive.txt')
 DB = os.path.expandvars(r'%LOCALAPPDATA%\Google\DriveFS\101439376997532179266\metadata_sqlite_db')
 LOT = 20e9
@@ -52,6 +52,7 @@ DEBUT = maintenant()
 def avancement(fait, total, etat, detail):
     txt = (f"nom=Archive brute sur le Drive\nfait={fait}\ntotal={total}\nunite=sources\ndebut={DEBUT}\nmaj={maintenant()}\n"
            f"etat={etat}\ndetail={detail}\n")
+    os.makedirs(os.path.dirname(AV), exist_ok=True)
     with open(AV[:-4] + '.tmp', 'w', encoding='utf-8') as f:
         f.write(txt)
     os.replace(AV[:-4] + '.tmp', AV)

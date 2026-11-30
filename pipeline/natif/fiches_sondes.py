@@ -25,7 +25,7 @@ import sys
 import time
 import urllib.request
 
-_PC_DIR = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
 SONDES_BIN = os.path.join(_PC_DIR, 'sondes.bin')
 SORTIE = r'C:\tmp\fiches\sondes.tsv'
 CACHE = r'C:\tmp\fiches\cache\sondes'

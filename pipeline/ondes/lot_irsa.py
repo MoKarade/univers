@@ -2,10 +2,10 @@ r"""Lance les 15 relevés restants (au plus 3 à la fois, au plus 2 Planck) et p
 (donnees\pc\avancement\cartes_du_ciel.txt ou $UNIVERS_PC_DIR) toutes les 15 s. Écrit logs\<nom>.log et logs\_lot.txt."""
 import os, subprocess, time, datetime
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-D = os.environ.get('UNIVERS_ONDES_DATA', os.path.join(REPO, 'donnees', 'ondes'))
+D = os.environ.get('UNIVERS_ONDES_DATA') or os.path.join(REPO, 'donnees', 'ondes')
 PY = os.path.join(os.environ['LOCALAPPDATA'], r'univers-gpu-venv\Scripts\python.exe')
 SCRIPT = os.path.join(REPO, 'pipeline', 'natif', 'ciel_bandes.py')
-PC = os.environ.get('UNIVERS_PC_DIR', os.path.join(REPO, 'donnees', 'pc'))
+PC = os.environ.get('UNIVERS_PC_DIR') or os.path.join(REPO, 'donnees', 'pc')
 SORTIE = os.path.join(PC, 'avancement', 'cartes_du_ciel.txt')
 import sys
 # usage : lot_irsa.py [noms séparés par des virgules] [arguments passés à ciel_bandes.py...]
@@ -21,6 +21,7 @@ MAX, MAXP = 3, 2
 def ecrire(etat, fait, detail):
     txt = (f"nom=Cartes du ciel par longueur d'onde\nfait={fait}\ntotal={len(NOMS)}\nunite=cartes\ndebut={DEBUT}\n"
            f"maj={datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S')}\netat={etat}\ndetail={detail}\n")
+    os.makedirs(os.path.dirname(SORTIE), exist_ok=True)
     with open(SORTIE[:-4] + '.tmp', 'w', encoding='utf-8') as f:
         f.write(txt)
     os.replace(SORTIE[:-4] + '.tmp', SORTIE)
@@ -40,6 +41,7 @@ def progres(n):
     return LIB[n]
 
 attente, actifs, fini, reussis = list(NOMS), {}, [], []
+os.makedirs(os.path.join(D, 'logs'), exist_ok=True)
 journal = open(os.path.join(D, 'logs', '_lot.txt'), 'a', encoding='utf-8')
 dernier = 0
 while attente or actifs:

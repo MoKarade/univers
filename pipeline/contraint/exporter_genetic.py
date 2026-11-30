@@ -1,4 +1,4 @@
-"""Exporte une réalisation contrainte (resultats/rc_<graine>.npz) vers genetIC (commande import_level).
+"""Exporte une réalisation contrainte (donnees/contraint/rc_<graine>.npz ou $UNIVERS_CONTRAINT_RESULTATS) vers genetIC (commande import_level).
 
 Convention de genetIC mesurée le 19/11 (essai rc/norm, grille 64³ dans 640 Mpc/h) : la grille importée/exportée
 est le contraste de densité linéaire À z_in, pas à z = 0 (rapport des spectres constant = D(z_in)², 1,62e-4 pour
@@ -15,7 +15,13 @@ from scipy.integrate import quad
 
 from cosmo_lineaire import PLANCK18
 import os
-PREFIXE = os.environ.get('PREFIXE', 'rc')          # rc = vitesses seules ; rcj = vitesses + densité 2MRS
+PREFIXE = os.environ.get('PREFIXE') or 'rc'          # rc = vitesses seules ; rcj = vitesses + densité 2MRS
+_ICI = os.path.dirname(os.path.abspath(__file__))
+RESULTATS = (
+    os.environ.get('UNIVERS_CONTRAINT_RESULTATS')
+    or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
+        else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
+)
 
 
 def croissance(z: float, om: float = PLANCK18['omega_m']) -> float:
@@ -80,13 +86,14 @@ def imposer_moyenne_boule(dk: np.ndarray, m: int, cote: float, q: np.ndarray, ra
 def main() -> None:
     graine, m = int(sys.argv[1]), int(sys.argv[2])
     z_in = float(sys.argv[3]) if len(sys.argv) > 3 else 99.0
-    r = np.load(f'resultats/{PREFIXE}_{graine}.npz')
+    r = np.load(os.path.join(RESULTATS, f'{PREFIXE}_{graine}.npz'))
     n, cote = int(r['n']), float(r['cote'])
     dk = reduire(r['delta_k'].astype(np.complex128), n, m)
     if VIERGE_DL is not None:
         dk = imposer_moyenne_boule(dk, m, cote, VIERGE_Q, VIERGE_R, VIERGE_DL)
     delta =np.fft.irfftn(dk, s=(m,) * 3, axes=(0, 1, 2)) * croissance(z_in)
-    sortie = f'resultats/{PREFIXE}_{graine}_genetic_{m}.npy'
+    os.makedirs(RESULTATS, exist_ok=True)
+    sortie = os.path.join(RESULTATS, f'{PREFIXE}_{graine}_genetic_{m}.npy')
     np.save(sortie, delta.astype(np.float64))
     print(f'{sortie} : boîte {cote:.0f} Mpc/h, {m}³, z_in {z_in:g}, D = {croissance(z_in):.5f}, écart-type {delta.std():.5f}')
 

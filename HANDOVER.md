@@ -24,9 +24,9 @@ Cette forme est au plafond : une page de 16 Mo au plus, des fichiers attachés d
 - `donnees/` (gitignoré) : données lourdes consolidées sur disque :
   - `donnees/pc/` (`UNIVERS_PC_DIR` par défaut) : binaire et données de l'appli PC (ex-`C:\dev\Univers-PC`, dont 256 liens physiques NTFS vers `C:\tmp\natif\*`).
   - `donnees/ondes/` (`UNIVERS_ONDES_DATA` par défaut) : cache HiPS, paquets de tuiles, journaux (ex-`C:\dev\univers-ondes-donnees`).
-  - `donnees/contraint/` : sorties `.npy`/`.npz` consolidées de `pipeline/contraint/resultats/`.
+  - `donnees/contraint/` (`UNIVERS_CONTRAINT_RESULTATS` par défaut) : sorties `.npy`/`.npz` consolidées de `pipeline/contraint/resultats/`.
   - `donnees/raw/` : archives brutes (dont `mist.txz`).
-- `rapport-univers.html` : rapport visuel autonome (prévu au jalon suivant).
+- `rapport-univers.html` : rapport visuel autonome (analyse des 35 dossiers, structure avant/après, règles et direction).
 - Hors dépôt : le dossier `seed/` (135 Mo, 17 fichiers), et `C:\tmp\natif\*` (données brutes/caches liés par liens physiques).
 
 ## Construire et tester

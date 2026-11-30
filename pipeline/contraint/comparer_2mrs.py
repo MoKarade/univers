@@ -4,7 +4,7 @@ Les deux relevés sont indépendants : l'un mesure des distances, l'autre la ré
 Si les deux reconstructions concordent, le champ grande échelle qui servira au départ contraint est solide.
 CORAS : grille 201³, coordonnées galactiques cartésiennes, -200 à +200 Mpc/h par pas de 2, repère du fond diffus,
 lissage gaussien 5 Mpc/h (README de CORAS) [Certain].
-Usage : python comparer_2mrs.py   (après cf4_wiener.py, qui écrit resultats/cf4_wiener_v1.npz)
+Usage : python comparer_2mrs.py   (après cf4_wiener.py, qui écrit donnees/contraint/cf4_wiener_v1.npz ou $UNIVERS_CONTRAINT_RESULTATS)
 """
 import os
 
@@ -13,14 +13,21 @@ from astropy.coordinates import SkyCoord
 from scipy.ndimage import map_coordinates
 
 CORAS = r'\\wsl.localhost\Ubuntu-24.04\home\marcr\contraint\CORAS\data'
+_ICI = os.path.dirname(os.path.abspath(__file__))
+RESULTATS = (
+    os.environ.get('UNIVERS_CONTRAINT_RESULTATS')
+    or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
+        else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
+)
 
 
 def lire_coras(nom: str, ncol: int) -> np.ndarray:
-    cache = os.path.join('resultats', nom + '.npy')
+    cache = os.path.join(RESULTATS, nom + '.npy')
     if os.path.exists(cache):
         return np.load(cache)
     a = np.loadtxt(os.path.join(CORAS, nom + '.dat'), skiprows=1, dtype=np.float32)
     a = a.reshape(201, 201, 201, ncol) if ncol > 1 else a.reshape(201, 201, 201)
+    os.makedirs(RESULTATS, exist_ok=True)
     np.save(cache, a)
     return a
 
@@ -33,7 +40,7 @@ def sg_vers_gal(x: np.ndarray) -> np.ndarray:
 
 
 def main() -> None:
-    r = np.load('resultats/cf4_wiener_v1.npz')
+    r = np.load(os.path.join(RESULTATS, 'cf4_wiener_v1.npz'))
     pts_gal = sg_vers_gal(r['points'])
     v_gal = sg_vers_gal(r['v'])
     v2 = lire_coras('cartesian_grid_velocity_zCMB', 3)

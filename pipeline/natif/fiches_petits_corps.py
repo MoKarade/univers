@@ -28,7 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-APPLI = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+APPLI = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
 SORTIE = r'C:\tmp\fiches\petits_corps.tsv'
 CACHE = r'C:\tmp\fiches\cache\petits_corps'
 UA = {'User-Agent': 'Univers-fiches/1.0 (usage personnel, educatif)'}

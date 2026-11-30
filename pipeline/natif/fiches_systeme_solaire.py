@@ -47,7 +47,7 @@ import urllib.parse
 import urllib.request
 from decimal import Decimal
 
-_PC_DIR = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
 LUNES_DEFAUT = os.path.join(_PC_DIR, 'lunes.tsv')
 SORTIE_DEFAUT = r'C:\tmp\fiches\systeme_solaire.tsv'
 CACHE_DEFAUT = r'C:\tmp\fiches\cache\systeme_solaire'

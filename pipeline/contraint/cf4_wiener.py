@@ -10,7 +10,7 @@ Limites de cette première version, à lever ensuite [Certain qu'elles existent]
   - groupes coupés à cz < CZ_MAX ;
   - P(k) d'Eisenstein & Hu sans oscillations (~5 %).
 
-Sortie : resultats/cf4_wiener_v1.npz (grille 64³ de Courtois, cube de 1000 Mpc/h) + bilan de corrélation.
+Sortie : donnees/contraint/cf4_wiener_v1.npz (ou $UNIVERS_CONTRAINT_RESULTATS) (grille 64³ de Courtois, cube de 1000 Mpc/h) + bilan de corrélation.
 Usage : python cf4_wiener.py [CZ_MAX]
 """
 import os
@@ -32,6 +32,12 @@ SIGMA_NL = 150.0         # agitation non linéaire résiduelle d'un groupe, km/s
 LISSAGE = float(os.environ.get("LISSAGE", "5.0"))            # Mpc/h, coupe les échelles non linéaires du modèle [Supposition]
 COTE, NGRILLE = 1000.0, 64
 RAW = os.path.join(os.environ['LOCALAPPDATA'], 'univers-raw')
+_ICI = os.path.dirname(os.path.abspath(__file__))
+RESULTATS = (
+    os.environ.get('UNIVERS_CONTRAINT_RESULTATS')
+    or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
+        else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
+)
 
 
 def lire_groupes(cz_max: float) -> dict:
@@ -151,8 +157,8 @@ def main() -> None:
     s, perm, comp, cc = meilleur
     print(f'corrélation avec Courtois 2023 (r < 100 Mpc/h) : SGX {cc[0]:+.3f}  SGY {cc[1]:+.3f}  SGZ {cc[2]:+.3f}')
     print(f'  axes de grille {perm}, composantes {comp}')
-    os.makedirs('resultats', exist_ok=True)
-    np.savez_compressed('resultats/cf4_wiener_v1.npz', points=pts[dedans], v=v, w=w, cz_max=cz_max,
+    os.makedirs(RESULTATS, exist_ok=True)
+    np.savez_compressed(os.path.join(RESULTATS, 'cf4_wiener_v1.npz'), points=pts[dedans], v=v, w=w, cz_max=cz_max,
                         correlation=np.array(cc), perm=np.array(perm), comp=np.array(comp))
 
 

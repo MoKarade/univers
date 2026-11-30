@@ -954,7 +954,7 @@ def sexa(s, heures):
 
 
 def main():
-    _pc_defaut = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+    _pc_defaut = os.environ.get('UNIVERS_PC_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc')
     donnees = sys.argv[1] if len(sys.argv) > 1 else _pc_defaut
     sortie = sys.argv[2] if len(sys.argv) > 2 else r'C:\tmp\fiches'
     os.makedirs(CACHE, exist_ok=True)
