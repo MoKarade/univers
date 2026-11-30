@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>Univers — Rapport de consolidation (35 dossiers → c:\dev\univers)</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+
+      /* Palette sombre par défaut (contraste WCAG AA/AAA vérifié) */
+      --bg-canvas-dark: #0b101b;
+      --bg-surface-dark: #121a2b;
+      --bg-elevated-dark: #19243b;
+      --bg-code-dark: #090d16;
+      --border-dark: #334361;
+      --border-strong-dark: #5b739c;
+      --text-primary-dark: #f1f5f9;
+      --text-secondary-dark: #cbd5e1;
+      --text-muted-dark: #94a3b8;
+      --accent-dark: #60a5fa;
+      --accent-ink-dark: #081226;
+      --ok-bg-dark: #0f2f24;
+      --ok-border-dark: #34d399;
+      --ok-text-dark: #6ee7b7;
+      --warn-bg-dark: #33240d;
+      --warn-border-dark: #fbbf24;
+      --warn-text-dark: #fcd34d;
+      --info-bg-dark: #122845;
+      --info-border-dark: #60a5fa;
+      --info-text-dark: #93c5fd;
+      --purple-bg-dark: #281b42;
+      --purple-border-dark: #c084fc;
+      --purple-text-dark: #e9d5ff;
+      --muted-bg-dark: #1e293b;
+      --muted-border-dark: #94a3b8;
+      --muted-text-dark: #e2e8f0;
+
+      /* Palette claire */
+      --bg-canvas-light: #f4f6fb;
+      --bg-surface-light: #ffffff;
+      --bg-elevated-light: #e8eef7;
+      --bg-code-light: #0f172a;
+      --border-light: #94a3b8;
+      --border-strong-light: #475569;
+      --text-primary-light: #0f172a;
+      --text-secondary-light: #1e293b;
+      --text-muted-light: #475569;
+      --accent-light: #1d4ed8;
+      --accent-ink-light: #ffffff;
+      --ok-bg-light: #dcfce7;
+      --ok-border-light: #15803d;
+      --ok-text-light: #14532d;
+      --warn-bg-light: #fef3c7;
+      --warn-border-light: #b45309;
+      --warn-text-light: #78350f;
+      --info-bg-light: #dbeafe;
+      --info-border-light: #1d4ed8;
+      --info-text-light: #1e3a8a;
+      --purple-bg-light: #f3e8ff;
+      --purple-border-light: #7e22ce;
+      --purple-text-light: #581c87;
+      --muted-bg-light: #e2e8f0;
+      --muted-border-light: #475569;
+      --muted-text-light: #1e293b;
+
+      /* Tokens actifs (sombre par défaut) */
+      --bg-canvas: var(--bg-canvas-dark);
+      --bg-surface: var(--bg-surface-dark);
+      --bg-elevated: var(--bg-elevated-dark);
+      --bg-code: var(--bg-code-dark);
+      --border: var(--border-dark);
+      --border-strong: var(--border-strong-dark);
+      --text-primary: var(--text-primary-dark);
+      --text-secondary: var(--text-secondary-dark);
+      --text-muted: var(--text-muted-dark);
+      --accent: var(--accent-dark);
+      --accent-ink: var(--accent-ink-dark);
+      --ok-bg: var(--ok-bg-dark);
+      --ok-border: var(--ok-border-dark);
+      --ok-text: var(--ok-text-dark);
+      --warn-bg: var(--warn-bg-dark);
+      --warn-border: var(--warn-border-dark);
+      --warn-text: var(--warn-text-dark);
+      --info-bg: var(--info-bg-dark);
+      --info-border: var(--info-border-dark);
+      --info-text: var(--info-text-dark);
+      --purple-bg: var(--purple-bg-dark);
+      --purple-border: var(--purple-border-dark);
+      --purple-text: var(--purple-text-dark);
+      --muted-bg: var(--muted-bg-dark);
+      --muted-border: var(--muted-border-dark);
+      --muted-text: var(--muted-text-dark);
+
+      --chart-1: #60a5fa;
+      --chart-2: #34d399;
+      --chart-3: #fbbf24;
+      --chart-4: #c084fc;
+      --chart-5: #f472b6;
+      --chart-6: #94a3b8;
+
+      --radius: 10px;
+      --radius-sm: 6px;
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+      --font-mono: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        --bg-canvas: var(--bg-canvas-light);
+        --bg-surface: var(--bg-surface-light);
+        --bg-elevated: var(--bg-elevated-light);
+        --border: var(--border-light);
+        --border-strong: var(--border-strong-light);
+        --text-primary: var(--text-primary-light);
+        --text-secondary: var(--text-secondary-light);
+        --text-muted: var(--text-muted-light);
+        --accent: var(--accent-light);
+        --accent-ink: var(--accent-ink-light);
+        --ok-bg: var(--ok-bg-light);
+        --ok-border: var(--ok-border-light);
+        --ok-text: var(--ok-text-light);
+        --warn-bg: var(--warn-bg-light);
+        --warn-border: var(--warn-border-light);
+        --warn-text: var(--warn-text-light);
+        --info-bg: var(--info-bg-light);
+        --info-border: var(--info-border-light);
+        --info-text: var(--info-text-light);
+        --purple-bg: var(--purple-bg-light);
+        --purple-border: var(--purple-border-light);
+        --purple-text: var(--purple-text-light);
+        --muted-bg: var(--muted-bg-light);
+        --muted-border: var(--muted-border-light);
+        --muted-text: var(--muted-text-light);
+        --chart-1: #1d4ed8;
+        --chart-2: #15803d;
+        --chart-3: #b45309;
+        --chart-4: #7e22ce;
+        --chart-5: #be185d;
+        --chart-6: #475569;
+      }
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-canvas: var(--bg-canvas-light);
+      --bg-surface: var(--bg-surface-light);
+      --bg-elevated: var(--bg-elevated-light);
+      --border: var(--border-light);
+      --border-strong: var(--border-strong-light);
+      --text-primary: var(--text-primary-light);
+      --text-secondary: var(--text-secondary-light);
+      --text-muted: var(--text-muted-light);
+      --accent: var(--accent-light);
+      --accent-ink: var(--accent-ink-light);
+      --ok-bg: var(--ok-bg-light);
+      --ok-border: var(--ok-border-light);
+      --ok-text: var(--ok-text-light);
+      --warn-bg: var(--warn-bg-light);
+      --warn-border: var(--warn-border-light);
+      --warn-text: var(--warn-text-light);
+      --info-bg: var(--info-bg-light);
+      --info-border: var(--info-border-light);
+      --info-text: var(--info-text-light);
+      --purple-bg: var(--purple-bg-light);
+      --purple-border: var(--purple-border-light);
+      --purple-text: var(--purple-text-light);
+      --muted-bg: var(--muted-bg-light);
+      --muted-border: var(--muted-border-light);
+      --muted-text: var(--muted-text-light);
+      --chart-1: #1d4ed8;
+      --chart-2: #15803d;
+      --chart-3: #b45309;
+      --chart-4: #7e22ce;
+      --chart-5: #be185d;
+      --chart-6: #475569;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
+        --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+        --bg-elevated: light-dark(var(--bg-elevated-light), var(--bg-elevated-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+        --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
+        --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+        --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+        --ok-bg: light-dark(var(--ok-bg-light), var(--ok-bg-dark));
+        --ok-border: light-dark(var(--ok-border-light), var(--ok-border-dark));
+        --ok-text: light-dark(var(--ok-text-light), var(--ok-text-dark));
+        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+        --warn-border: light-dark(var(--warn-border-light), var(--warn-border-dark));
+        --warn-text: light-dark(var(--warn-text-light), var(--warn-text-dark));
+        --info-bg: light-dark(var(--info-bg-light), var(--info-bg-dark));
+        --info-border: light-dark(var(--info-border-light), var(--info-border-dark));
+        --info-text: light-dark(var(--info-text-light), var(--info-text-dark));
+        --purple-bg: light-dark(var(--purple-bg-light), var(--purple-bg-dark));
+        --purple-border: light-dark(var(--purple-border-light), var(--purple-border-dark));
+        --purple-text: light-dark(var(--purple-text-light), var(--purple-text-dark));
+        --muted-bg: light-dark(var(--muted-bg-light), var(--muted-bg-dark));
+        --muted-border: light-dark(var(--muted-border-light), var(--muted-border-dark));
+        --muted-text: light-dark(var(--muted-text-light), var(--muted-text-dark));
+        --chart-1: light-dark(#1d4ed8, #60a5fa);
+        --chart-2: light-dark(#15803d, #34d399);
+        --chart-3: light-dark(#b45309, #fbbf24);
+        --chart-4: light-dark(#7e22ce, #c084fc);
+        --chart-5: light-dark(#be185d, #f472b6);
+        --chart-6: light-dark(#475569, #94a3b8);
+      }
+    }
+
+    @media (forced-colors: active) {
+      :root {
+        --bg-canvas: Canvas;
+        --bg-surface: Canvas;
+        --bg-elevated: Canvas;
+        --bg-code: Canvas;
+        --border: ButtonBorder;
+        --border-strong: CanvasText;
+        --text-primary: CanvasText;
+        --text-secondary: CanvasText;
+        --text-muted: GrayText;
+        --accent: Highlight;
+        --accent-ink: HighlightText;
+        --ok-bg: Canvas;
+        --ok-border: CanvasText;
+        --ok-text: CanvasText;
+        --warn-bg: Canvas;
+        --warn-border: CanvasText;
+        --warn-text: CanvasText;
+        --info-bg: Canvas;
+        --info-border: Highlight;
+        --info-text: CanvasText;
+        --purple-bg: Canvas;
+        --purple-border: CanvasText;
+        --purple-text: CanvasText;
+        --muted-bg: Canvas;
+        --muted-border: GrayText;
+        --muted-text: CanvasText;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.55;
+      overflow-x: clip;
+    }
+
+    body {
+      margin: 0;
+      min-block-size: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: clip;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: absolute;
+      inset-block-start: -999px;
+      inset-inline-start: 0.75rem;
+      z-index: 100;
+      padding: 0.6rem 1rem;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 700;
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+    }
+    .skip-link:focus {
+      inset-block-start: 0.75rem;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .container {
+      inline-size: min(1240px, 100% - 2rem);
+      margin-inline: auto;
+    }
+
+    /* En-tête */
+    .site-header {
+      background: var(--bg-surface);
+      border-block-end: 1px solid var(--border);
+      padding-block: 1.25rem;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand-eyebrow {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin: 0;
+    }
+
+    .brand-sub {
+      color: var(--text-secondary);
+      margin: 0.2rem 0 0;
+      font-size: 0.95rem;
+    }
+
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-block-size: 40px;
+      padding: 0.45rem 0.9rem;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .theme-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 0.75rem;
+      margin-block-start: 1rem;
+    }
+
+    .kpi-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 0.95rem;
+    }
+
+    .kpi-label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .kpi-value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: block;
+      margin-block: 0.15rem;
+    }
+
+    .kpi-detail {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    /* Barre d'onglets (une seule rangée horizontale défilante) */
+    .tabs-nav {
+      background: var(--bg-surface);
+      border-block-end: 1px solid var(--border);
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 20;
+    }
+
+    [role="tablist"] {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 0.25rem;
+      scrollbar-width: thin;
+      scroll-snap-type: inline proximity;
+      padding-block: 0.25rem 0;
+    }
+
+    [role="tab"] {
+      position: relative;
+      flex: none;
+      scroll-snap-align: start;
+      min-block-size: 44px;
+      padding: 0.65rem 1rem;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    [role="tab"]:hover {
+      color: var(--text-primary);
+      background: var(--bg-elevated);
+    }
+
+    [role="tab"][aria-selected="true"] {
+      color: var(--accent);
+    }
+
+    [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0.25rem 0;
+      border-block-end: 3px solid currentColor;
+    }
+
+    /* Main */
+    main {
+      flex: 1;
+      padding-block: 1.5rem 2.5rem;
+    }
+
+    h1 {
+      font-size: clamp(1.45rem, 2.5vw, 2rem);
+      line-height: 1.2;
+      margin: 0 0 0.5rem;
+    }
+
+    .lead {
+      color: var(--text-secondary);
+      margin: 0 0 1.25rem;
+      max-inline-size: 80ch;
+    }
+
+    [role="tabpanel"][hidden] {
+      display: none;
+    }
+
+    h2 {
+      font-size: clamp(1.2rem, 2vw, 1.55rem);
+      margin: 0 0 0.75rem;
+      padding-block-end: 0.35rem;
+      border-block-end: 1px solid var(--border);
+    }
+
+    h3 {
+      font-size: 1.05rem;
+      margin: 1.25rem 0 0.5rem;
+      color: var(--text-primary);
+    }
+
+    p {
+      margin: 0 0 0.75rem;
+    }
+
+    ul, ol {
+      margin: 0 0 0.85rem;
+      padding-inline-start: 1.35rem;
+    }
+
+    li + li {
+      margin-block-start: 0.3rem;
+    }
+
+    a {
+      color: var(--accent);
+      text-underline-offset: 3px;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      padding: 0.1em 0.35em;
+      border-radius: 4px;
+      overflow-wrap: anywhere;
+    }
+
+    pre {
+      background: var(--bg-code);
+      color: #e2e8f0;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+      overflow-x: auto;
+      margin: 0 0 1rem;
+      font-size: 0.86rem;
+      line-height: 1.45;
+    }
+
+    pre code {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+      overflow-wrap: normal;
+    }
+
+    /* Grilles & Cartes */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: 1rem;
+      margin-block-end: 1.25rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+      gap: 0.9rem;
+      margin-block-end: 1.25rem;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+    }
+
+    .card > h3:first-child {
+      margin-block-start: 0;
+    }
+
+    /* Badges accessibles (couleur + symbole + texte) */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      border: 1px solid;
+      font-size: 0.8rem;
+      font-weight: 600;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+    .badge-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+    .badge-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
+    .badge-purple { background: var(--purple-bg); border-color: var(--purple-border); color: var(--purple-text); }
+    .badge-muted { background: var(--muted-bg); border-color: var(--muted-border); color: var(--muted-text); }
+
+    /* Figures & SVG */
+    figure {
+      margin: 0 0 1.25rem;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.9rem;
+    }
+
+    figure svg {
+      display: block;
+      inline-size: 100%;
+      max-inline-size: 100%;
+      block-size: auto;
+    }
+
+    figcaption {
+      margin-block-start: 0.6rem;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    /* Frise et filtres */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      margin-block-end: 0.9rem;
+    }
+
+    .pill-btn {
+      min-block-size: 36px;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .timeline-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 1.25rem;
+      display: grid;
+      gap: 0.6rem;
+    }
+
+    .timeline-item {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-inline-start: 4px solid var(--accent);
+      border-radius: var(--radius-sm);
+      padding: 0.7rem 0.95rem;
+    }
+    .timeline-item[data-phase="web"] { border-inline-start-color: var(--chart-1); }
+    .timeline-item[data-phase="natif"] { border-inline-start-color: var(--chart-2); }
+    .timeline-item[data-phase="pipelines"] { border-inline-start-color: var(--chart-3); }
+    .timeline-item[data-phase="consolidation"] { border-inline-start-color: var(--chart-4); }
+    .timeline-item[hidden] { display: none; }
+
+    .timeline-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-block-end: 0.25rem;
+      font-weight: 700;
+    }
+
+    /* Zone de recherche et tableau des 35 dossiers */
+    search {
+      display: block;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+      margin-block-end: 1rem;
+    }
+
+    .search-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: 0.75rem;
+      margin-block-end: 0.75rem;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .field-group label {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .field-group input,
+    .field-group select {
+      min-block-size: 40px;
+      padding: 0.45rem 0.7rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.92rem;
+    }
+
+    .status-line {
+      margin: 0;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(680px, 78vh);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-surface);
+      container-type: inline-size;
+      margin-block-end: 1.25rem;
+    }
+
+    .simple-table-wrap {
+      overflow-x: auto;
+      max-inline-size: 100%;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-surface);
+      margin-block-end: 1.25rem;
+    }
+
+    table {
+      inline-size: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.9rem;
+    }
+
+    caption {
+      text-align: start;
+      font-weight: 700;
+      padding: 0.75rem 0.9rem;
+      background: var(--bg-elevated);
+      border-block-end: 1px solid var(--border);
+      color: var(--text-primary);
+    }
+
+    th, td {
+      padding: 0.55rem 0.75rem;
+      border-block-end: 1px solid var(--border);
+      text-align: start;
+      vertical-align: top;
+    }
+
+    thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    thead th:has(> button) {
+      padding: 0;
+    }
+
+    thead th > button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      inline-size: 100%;
+      min-block-size: 40px;
+      padding: 0.55rem 0.75rem;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-weight: 700;
+      text-align: start;
+      cursor: pointer;
+    }
+
+    thead th > button:hover {
+      color: var(--accent);
+    }
+
+    .sort-icon {
+      font-size: 0.8em;
+      opacity: 0.65;
+    }
+    th[aria-sort="ascending"] .sort-icon::before { content: "▲"; opacity: 1; }
+    th[aria-sort="descending"] .sort-icon::before { content: "▼"; opacity: 1; }
+    th:not([aria-sort]) .sort-icon::before { content: "⇅"; }
+
+    #table-35 tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--bg-surface);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    #table-35 tbody tr:hover td,
+    #table-35 tbody tr:hover th {
+      background: var(--bg-elevated);
+    }
+
+    #table-35 tbody tr[hidden] {
+      display: none;
+    }
+
+    .num {
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    @container (width < 640px) {
+      .table-wrapper {
+        max-block-size: none;
+        overflow: visible;
+        border: 0;
+        background: transparent;
+      }
+
+      #table-35,
+      #table-35 thead,
+      #table-35 tbody,
+      #table-35 tr,
+      #table-35 th,
+      #table-35 td {
+        display: block;
+      }
+
+      #table-35 thead {
+        display: none;
+      }
+
+      #table-35 tbody tr {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        margin-block-end: 0.85rem;
+        padding: 0.25rem 0;
+      }
+
+      #table-35 tbody th {
+        position: sticky;
+        inset-block-start: 44px;
+        z-index: 2;
+        background: var(--bg-elevated);
+        border-block-end: 1px solid var(--border);
+      }
+
+      #table-35 tbody td {
+        display: grid;
+        grid-template-columns: minmax(110px, 38%) 1fr;
+        gap: 0.4rem;
+        border-block-end: 1px solid var(--border);
+        text-align: start;
+        white-space: normal;
+      }
+
+      #table-35 tbody td:last-child {
+        border-block-end: 0;
+      }
+
+      #table-35 tbody td::before {
+        content: attr(data-label);
+        font-weight: 700;
+        color: var(--text-muted);
+      }
+    }
+
+    /* Arborescence cible */
+    .tree-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      gap: 0.85rem;
+      margin-block-end: 1.25rem;
+    }
+
+    .tree-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.9rem 1rem;
+    }
+
+    .tree-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      margin-block-end: 0.4rem;
+    }
+
+    /* Pied de page */
+    .site-footer {
+      background: var(--bg-surface);
+      border-block-start: 1px solid var(--border);
+      padding-block: 1.1rem;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+      list-style: none;
+      padding: 0;
+      margin: 0.4rem 0 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.001ms !important;
+        animation-duration: 0.001ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="#contenu-principal" class="skip-link">Aller au contenu principal</a>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="header-top">
+        <div>
+          <p class="brand-eyebrow">MoKarade/univers · Branche active appli-pc (410e2b0)</p>
+          <p class="brand-sub">Analyse des 35 dossiers, consolidation vérifiée sans perte et feuille de route technique</p>
+        </div>
+        <button type="button" id="theme-toggle" class="theme-btn" aria-pressed="false">
+          <span aria-hidden="true">◐</span>
+          <span id="theme-label">Thème : Auto (sombre/clair)</span>
+        </button>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <span class="kpi-label">Dossiers dans c:\dev</span>
+          <strong class="kpi-value">35 → 1</strong>
+          <span class="kpi-detail">0 des 34 autres dossiers ne subsiste</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Traçabilité programmatique</span>
+          <strong class="kpi-value">21 067 / 21 067</strong>
+          <span class="kpi-detail">0 entrée non tracée (untraced_count = 0)</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Liens physiques NTFS (donnees/pc/)</span>
+          <strong class="kpi-value">256 / 256</strong>
+          <span class="kpi-detail">24,94 Go préservés vers C:\tmp\natif\*</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Volume disque réel (post-M2)</span>
+          <strong class="kpi-value">26,43 GiB</strong>
+          <span class="kpi-detail">2 647 fichiers (−18 420 redondances, −4,44 GiB)</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-nav" aria-label="Dimensions du rapport">
+    <div class="container">
+      <div role="tablist" aria-label="Sections du rapport">
+        <button type="button" role="tab" id="tab-overview" aria-selected="true" tabindex="0">Vue d'ensemble</button>
+        <button type="button" role="tab" id="tab-projet" aria-selected="false" tabindex="-1">1 · Projet</button>
+        <button type="button" role="tab" id="tab-travail" aria-selected="false" tabindex="-1">2 · Travail effectué</button>
+        <button type="button" role="tab" id="tab-regles" aria-selected="false" tabindex="-1">3 · Règles en place</button>
+        <button type="button" role="tab" id="tab-structure" aria-selected="false" tabindex="-1">4 · Structure (35 → 1)</button>
+        <button type="button" role="tab" id="tab-direction" aria-selected="false" tabindex="-1">5 · Direction</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h1 id="contenu-principal" tabindex="-1">Rapport consolidé du projet « Univers »</h1>
+    <p class="lead">
+      État vérifié sur disque et dans Git au 30 novembre 2026 après regroupement des 35 dossiers de <code>c:\dev</code>
+      dans l'espace actif unique <code>c:\dev\univers</code> (<code>appli-pc</code> @ <code>410e2b0</code>, <code>688</code> commits sur la branche active, <code>827</code> commits toutes branches confondues).
+    </p>
+
+    <!-- PANNEAU 0 : VUE D'ENSEMBLE -->
+    <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+      <h2>Vue d'ensemble exécutive</h2>
+
+      <div class="grid-3">
+        <article class="card">
+          <h3><span class="badge badge-ok"><span aria-hidden="true">✓</span> Consolidé sans perte</span></h3>
+          <p>
+            Les <strong>21 067 entrées</strong> recensées avant déplacement dans <code>baseline_35_manifest.json</code> (30,86 GiB) sont toutes comptabilisées dans <code>consolidation_traceability_report.json</code> avec <strong>0 fichier non tracé</strong>.
+          </p>
+        </article>
+        <article class="card">
+          <h3><span class="badge badge-info"><span aria-hidden="true">⎇</span> Historique Git unifié</span></h3>
+          <p>
+            <strong>69 branches locales</strong> conservées dans <code>c:\dev\univers\.git</code> (<code>git fsck --full</code> sans erreur), <strong>7 branches</strong> intégrées dans <code>appli-pc</code> et <strong>2 branches conflictuelles</strong> préservées nommément (<code>etoiles-vie</code>, <code>galaxie-entiere</code>).
+          </p>
+        </article>
+        <article class="card">
+          <h3><span class="badge badge-warn"><span aria-hidden="true">⚑</span> État réel des vérifications</span></h3>
+          <p>
+            Web <strong>26/26 JS PASS</strong>, Natif <code>controle.sh</code> <strong>19/19 PASS</strong>, Vulkan <code>--validation</code> <strong>0 erreur</strong> ; réserves documentées sur <code>test_gaia_unitaire.py</code> (<strong>16/18</strong> amont) et FITS/<code>p*.bin</code> absents.
+          </p>
+        </article>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 920 265" role="img" aria-labelledby="svg-ov-title svg-ov-desc">
+          <title id="svg-ov-title">Traçabilité exacte des 21 067 entrées et réduction de redondance</title>
+          <desc id="svg-ov-desc">Diagramme en barres horizontales montrant la répartition des 21 067 entrées avant consolidation et la réduction de 21 067 fichiers (30,86 GiB) à 2 647 fichiers (26,43 GiB).</desc>
+          <rect x="0" y="0" width="920" height="265" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
+          <text x="24" y="34" fill="var(--text-primary)" font-size="16" font-weight="700">Bilan quantitatif de la consolidation (21 067 / 21 067 entrées tracées, 0 perte)</text>
+
+          <!-- Barre empilée des 21 067 entrées (largeur utile 872px) -->
+          <text x="24" y="64" fill="var(--text-secondary)" font-size="13" font-weight="600">Répartition des 21 067 entrées initiales :</text>
+          <rect x="24" y="76" width="672.5" height="32" fill="var(--chart-2)" />
+          <rect x="696.5" y="76" width="143.9" height="32" fill="var(--chart-1)" />
+          <rect x="840.4" y="76" width="52.6" height="32" fill="var(--chart-4)" />
+          <rect x="893.0" y="76" width="3.0" height="32" fill="var(--chart-3)" />
+          <rect x="24" y="76" width="872" height="32" fill="none" stroke="var(--border-strong)" stroke-width="1.2" />
+
+          <!-- Légende des 8 dispositions -->
+          <rect x="24" y="122" width="12" height="12" fill="var(--chart-2)" />
+          <text x="42" y="133" fill="var(--text-primary)" font-size="12.5">Arbre de travail &amp; données (16 250 · 77,1 %)</text>
+          <rect x="330" y="122" width="12" height="12" fill="var(--chart-1)" />
+          <text x="348" y="133" fill="var(--text-primary)" font-size="12.5">Historique Git préservé (3 476 · 16,5 %)</text>
+          <rect x="615" y="122" width="12" height="12" fill="var(--chart-4)" />
+          <text x="633" y="133" fill="var(--text-primary)" font-size="12.5">Objets .git/ unifiés (1 272 · 6,0 %)</text>
+          <rect x="24" y="144" width="12" height="12" fill="var(--chart-3)" />
+          <text x="42" y="155" fill="var(--text-secondary)" font-size="12">Dispositions explicites (69 · 0,3 %) : 39 .pyc + 25 pointeurs worktree + 2 dist/index.html + 2 essai.ppm + 1 doublon MIST dédupliqué</text>
+
+          <!-- Comparaison Avant / Après -->
+          <line x1="24" y1="174" x2="896" y2="174" stroke="var(--border)" stroke-dasharray="4 4" />
+          <text x="24" y="198" fill="var(--text-primary)" font-size="13.5" font-weight="700">Avant (35 dossiers)</text>
+          <rect x="190" y="184" width="490" height="20" rx="4" fill="var(--chart-6)" />
+          <text x="690" y="199" fill="var(--text-primary)" font-size="13" font-weight="600">21 067 fichiers · 30,86 GiB (33,14 GB)</text>
+
+          <text x="24" y="232" fill="var(--text-primary)" font-size="13.5" font-weight="700">Après (c:\dev\univers)</text>
+          <rect x="190" y="218" width="419.6" height="20" rx="4" fill="var(--chart-2)" />
+          <text x="620" y="233" fill="var(--text-primary)" font-size="13" font-weight="600">2 647 fichiers · 26,43 GiB (−18 420 redondances, −4,44 GiB)</text>
+        </svg>
+        <figcaption>
+          Figure 1 : Synthèse vérifiée depuis <a href="docs/INVENTAIRE_CONSOLIDATION.md">docs/INVENTAIRE_CONSOLIDATION.md</a> (état disque post-M2 hors ce fichier de rapport).
+        </figcaption>
+      </figure>
+
+      <h3>Accès direct aux documents de référence du dépôt</h3>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Documentation &amp; gouvernance</h3>
+          <ul>
+            <li><a href="CLAUDE.md">CLAUDE.md</a> — Règles unifiées v2, validation Vulkan et <code>donnees/</code></li>
+            <li><a href="HANDOVER.md">HANDOVER.md</a> — Passation technique complète, sources et dettes connues</li>
+            <li><a href="docs/ANALYSE_35_DOSSIERS.md">docs/ANALYSE_35_DOSSIERS.md</a> — Audit détaillé des 35 dossiers et 8 couches de test</li>
+            <li><a href="docs/INVENTAIRE_CONSOLIDATION.md">docs/INVENTAIRE_CONSOLIDATION.md</a> — Journal de traçabilité 21 067 / 21 067</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Contrats techniques &amp; captures</h3>
+          <ul>
+            <li><a href="docs/contrat-etoiles-visibles.md">docs/contrat-etoiles-visibles.md</a> — Plafond 8,5 M traceurs et format film</li>
+            <li><a href="natif/README.md">natif/README.md</a> — Outils C++20/Vulkan et règle <code>--validation</code></li>
+            <li><a href="captures/interface-minimaliste.png">captures/interface-minimaliste.png</a> — Capture interface rapatriée de <code>univers-natif</code></li>
+            <li><a href="captures/revue-film1/f1_auj.png">captures/revue-film1/f1_auj.png</a> — Capture unique rapatriée de <code>univers-revue-captures</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANNEAU 1 : DIMENSION 1 — PROJET -->
+    <section role="tabpanel" id="panel-projet" aria-labelledby="tab-projet" hidden>
+      <h2>1 · Projet : finalité, règle de vérité et trajectoire technique</h2>
+      <p>
+        <strong>Univers</strong> (<code>MoKarade/univers.git</code>, piloté par Marc avec Claude Code) est un simulateur 3D scientifique et interactif de l'univers observable, couvrant les échelles du Système solaire et des sondes spatiales (jusqu'à l'infiniment petit à <code>10⁻²⁰ m</code> sur Terre) jusqu'aux structures cosmologiques (Laniakea, vides, fond diffus cosmologique), sur une plage temporelle allant du <strong>Big Bang à +100 milliards d'années</strong>.
+      </p>
+
+      <div class="card" style="margin-block-end: 1.25rem;">
+        <h3>Règle cardinale : zéro donnée inventée</h3>
+        <p>
+          Toute grandeur affichée à l'écran ou dans les fiches conserve sa source et son statut explicite :
+          <span class="badge badge-ok"><span aria-hidden="true">●</span> Mesuré</span>,
+          <span class="badge badge-info"><span aria-hidden="true">◈</span> Calculé ici</span> ou
+          <span class="badge badge-warn"><span aria-hidden="true">?</span> Inconnu / Supposé</span>.
+          Un fondu visuel ne remplace jamais un phénomène physique manquant (<code>CLAUDE.md</code>, <code>HANDOVER.md</code>).
+        </p>
+      </div>
+
+      <figure>
+        <svg viewBox="0 0 920 270" role="img" aria-labelledby="svg-proj-title svg-proj-desc">
+          <title id="svg-proj-title">Trajectoire en 3 phases du projet Univers et catalogues sourcés</title>
+          <desc id="svg-proj-desc">Schéma des trois phases d'évolution : Genèse Web Three.js (11-13 nov.), Application PC native C++20/Vulkan/ImGui (12-28 nov.) et Pipelines astrophysiques Python/GPU/WSL2 (13-26 nov.).</desc>
+          <rect x="0" y="0" width="920" height="270" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
+
+          <!-- Phase 1 -->
+          <rect x="20" y="24" width="275" height="145" rx="8" fill="var(--bg-surface)" stroke="var(--chart-1)" stroke-width="2" />
+          <text x="36" y="48" fill="var(--chart-1)" font-size="13" font-weight="700">PHASE 1 · 11–13 NOV. 2026</text>
+          <text x="36" y="70" fill="var(--text-primary)" font-size="15" font-weight="700">Simulateur Web Three.js</text>
+          <text x="36" y="92" fill="var(--text-secondary)" font-size="12">• three.js r128 → 0.149.0 (app/src/)</text>
+          <text x="36" y="110" fill="var(--text-secondary)" font-size="12">• Build unique dist/index.html (~16 Mo)</text>
+          <text x="36" y="128" fill="var(--text-secondary)" font-size="12">• Firebase Hosting + Storage privé</text>
+          <text x="36" y="146" fill="var(--text-secondary)" font-size="12">• 26 tests JS + 21 scripts Playwright</text>
+
+          <!-- Flèche 1->2 -->
+          <path d="M 299 96 L 319 96" stroke="var(--border-strong)" stroke-width="2.5" />
+          <polygon points="319,90 328,96 319,102" fill="var(--border-strong)" />
+
+          <!-- Phase 2 -->
+          <rect x="330" y="24" width="275" height="145" rx="8" fill="var(--bg-surface)" stroke="var(--chart-2)" stroke-width="2" />
+          <text x="346" y="48" fill="var(--chart-2)" font-size="13" font-weight="700">PHASE 2 · 12–28 NOV. 2026</text>
+          <text x="346" y="70" fill="var(--text-primary)" font-size="15" font-weight="700">Appli PC C++20 / Vulkan / ImGui</text>
+          <text x="346" y="92" fill="var(--text-secondary)" font-size="12">• UniversPC.exe / univers.exe (natif/)</text>
+          <text x="346" y="110" fill="var(--text-secondary)" font-size="12">• 37 shaders GLSL→SPIR-V (clang 23)</text>
+          <text x="346" y="128" fill="var(--text-secondary)" font-size="12">• 523 / 514 ips mesurés sur RTX 5080</text>
+          <text x="346" y="146" fill="var(--text-secondary)" font-size="12">• 20 essais C++ + 9 essais physique</text>
+
+          <!-- Flèche 2->3 -->
+          <path d="M 609 96 L 629 96" stroke="var(--border-strong)" stroke-width="2.5" />
+          <polygon points="629,90 638,96 629,102" fill="var(--border-strong)" />
+
+          <!-- Phase 3 -->
+          <rect x="640" y="24" width="260" height="145" rx="8" fill="var(--bg-surface)" stroke="var(--chart-3)" stroke-width="2" />
+          <text x="656" y="48" fill="var(--chart-3)" font-size="13" font-weight="700">PHASE 3 · 13–26 NOV. 2026</text>
+          <text x="656" y="70" fill="var(--text-primary)" font-size="15" font-weight="700">Pipelines Python / GPU / WSL2</text>
+          <text x="656" y="92" fill="var(--text-secondary)" font-size="12">• N-corps + gaz SPH (CuPy / AGAMA)</text>
+          <text x="656" y="110" fill="var(--text-secondary)" font-size="12">• Arbitres REBOUND, GADGET-4, GIZMO</text>
+          <text x="656" y="128" fill="var(--text-secondary)" font-size="12">• Contraintes z=99 + Nuages OGLE-IV</text>
+          <text x="656" y="146" fill="var(--text-secondary)" font-size="12">• Format film v3 multi-cadence P/C/M/L</text>
+
+          <!-- Bandeau catalogues -->
+          <rect x="20" y="188" width="880" height="62" rx="8" fill="var(--bg-surface)" stroke="var(--border)" />
+          <text x="36" y="212" fill="var(--text-primary)" font-size="13.5" font-weight="700">Données réelles embarquées et en flux (HANDOVER.md)</text>
+          <text x="36" y="234" fill="var(--text-secondary)" font-size="12.5">6,15 M étoiles (Gaia DR3 + 58 967 HYG) · 5,57 M galaxies/quasars (DESI, SDSS, 2MRS, 6dFGS, 2dFGRS) · 123 530 astéroïdes (JPL) · 6 436 exoplanètes</text>
+        </svg>
+        <figcaption>
+          Figure 2 : Évolution en trois phases complémentaires désormais réunies dans <code>c:\dev\univers</code>.
+        </figcaption>
+      </figure>
+
+      <h3>Volumes de données scientifiques sourcés</h3>
+      <div class="simple-table-wrap">
+        <table>
+          <caption>Catalogues astrophysiques vérifiés dans HANDOVER.md</caption>
+          <thead>
+            <tr>
+              <th scope="col">Famille</th>
+              <th scope="col">Volume</th>
+              <th scope="col">Source scientifique</th>
+              <th scope="col">Intégration</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Étoiles</th>
+              <td>6,15 millions</td>
+              <td>Gaia DR3 (G ≤ 12,85) + 58 967 HYG</td>
+              <td>Page Web (flux <code>s1</code>–<code>s6</code>) + <code>gaia.bin</code> / <code>etoiles.bin</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Galaxies &amp; quasars</th>
+              <td>5,57 millions</td>
+              <td>DESI DR1, SDSS DR16Q, 2MRS, 6dFGS, 2dFGRS</td>
+              <td>Page Web (flux <code>g1</code>–<code>g3</code>) + <code>galaxies.bin</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Galaxies proches &amp; photos</th>
+              <td>788 + 101 · 943 photos</td>
+              <td>Karachentsev 2013, McConnachie 2012, Legacy DR10, DSS2</td>
+              <td>Page Web + flux <code>p0</code>–<code>p2</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Système solaire &amp; sondes</th>
+              <td>123 530 astéroïdes · 30 lunes · 5 sondes</td>
+              <td>JPL Small-Body Database &amp; JPL Horizons (11 survols, DE440)</td>
+              <td>Flux <code>a1</code>/<code>a1n</code> + 18 noyaux SPICE <code>.bsp</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Exoplanètes, trous noirs, pulsars</th>
+              <td>6 436 exoplanètes · 245+37 TN · 2 475 pulsars</td>
+              <td>NASA Exoplanet Archive, van den Bosch 2016, BlackCAT, ATNF</td>
+              <td><code>app/gen/</code> + fiches TSV <code>donnees/pc/fiches/</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Rencontres stellaires &amp; poussière 3D</th>
+              <td>27–42 passages · grille 1,25 kpc</td>
+              <td>Bailer-Jones 2022, Dupuy 2019, Edenhofer et al. 2024</td>
+              <td><code>data13.js</code> + <code>data20.js</code> (1,8 Mo)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PANNEAU 2 : DIMENSION 2 — TRAVAIL EFFECTUÉ -->
+    <section role="tabpanel" id="panel-travail" aria-labelledby="tab-travail" hidden>
+      <h2>2 · Travail effectué : chronologie, branches Git et vérifications</h2>
+
+      <figure>
+        <svg viewBox="0 0 920 260" role="img" aria-labelledby="svg-commits-title svg-commits-desc">
+          <title id="svg-commits-title">Activité Git chronologique du 11 au 30 novembre 2026 (827 commits)</title>
+          <desc id="svg-commits-desc">Histogramme des 827 commits répartis sur 15 journées actives, avec un pic de 303 commits le 12 novembre et 126 commits le 20 novembre.</desc>
+          <rect x="0" y="0" width="920" height="260" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
+          <text x="24" y="30" fill="var(--text-primary)" font-size="15" font-weight="700">Commits par journée active (git log --all : 827 commits · branche appli-pc : 688 commits)</text>
+
+          <!-- Axe horizontal base y=206, hauteur max 150px pour 303 commits -->
+          <line x1="32" y1="206" x2="896" y2="206" stroke="var(--border-strong)" stroke-width="1.5" />
+          <!-- 15 barres espacées régulièrement (x=42 + i*57, largeur 34) -->
+          <!-- 11 nov: 96 (47.5px) -->
+          <rect x="42" y="158.5" width="34" height="47.5" rx="3" fill="var(--chart-1)" />
+          <text x="59" y="152" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">96</text>
+          <text x="59" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">11/11</text>
+
+          <!-- 12 nov: 303 (150px) -->
+          <rect x="99" y="56" width="34" height="150" rx="3" fill="var(--chart-2)" />
+          <text x="116" y="49" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">303</text>
+          <text x="116" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">12/11</text>
+
+          <!-- 13 nov: 92 (45.5px) -->
+          <rect x="156" y="160.5" width="34" height="45.5" rx="3" fill="var(--chart-3)" />
+          <text x="173" y="154" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">92</text>
+          <text x="173" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">13/11</text>
+
+          <!-- 14 nov: 2 -->
+          <rect x="213" y="201" width="34" height="5" rx="2" fill="var(--chart-3)" />
+          <text x="230" y="195" text-anchor="middle" fill="var(--text-secondary)" font-size="11">2</text>
+          <text x="230" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">14/11</text>
+
+          <!-- 16 nov: 12 -->
+          <rect x="270" y="198" width="34" height="8" rx="2" fill="var(--chart-2)" />
+          <text x="287" y="192" text-anchor="middle" fill="var(--text-secondary)" font-size="11">12</text>
+          <text x="287" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">16/11</text>
+
+          <!-- 18 nov: 65 (32.2px) -->
+          <rect x="327" y="173.8" width="34" height="32.2" rx="3" fill="var(--chart-2)" />
+          <text x="344" y="167" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">65</text>
+          <text x="344" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">18/11</text>
+
+          <!-- 19 nov: 47 (23.3px) -->
+          <rect x="384" y="182.7" width="34" height="23.3" rx="3" fill="var(--chart-3)" />
+          <text x="401" y="176" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">47</text>
+          <text x="401" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">19/11</text>
+
+          <!-- 20 nov: 126 (62.4px) -->
+          <rect x="441" y="143.6" width="34" height="62.4" rx="3" fill="var(--chart-2)" />
+          <text x="458" y="137" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">126</text>
+          <text x="458" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">20/11</text>
+
+          <!-- 21 nov: 1 -->
+          <rect x="498" y="202" width="34" height="4" rx="2" fill="var(--chart-3)" />
+          <text x="515" y="196" text-anchor="middle" fill="var(--text-secondary)" font-size="11">1</text>
+          <text x="515" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">21/11</text>
+
+          <!-- 22 nov: 17 -->
+          <rect x="555" y="196" width="34" height="10" rx="2" fill="var(--chart-2)" />
+          <text x="572" y="190" text-anchor="middle" fill="var(--text-secondary)" font-size="11">17</text>
+          <text x="572" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">22/11</text>
+
+          <!-- 23 nov: 2 -->
+          <rect x="612" y="201" width="34" height="5" rx="2" fill="var(--chart-3)" />
+          <text x="629" y="195" text-anchor="middle" fill="var(--text-secondary)" font-size="11">2</text>
+          <text x="629" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">23/11</text>
+
+          <!-- 24 nov: 20 -->
+          <rect x="669" y="194" width="34" height="12" rx="2" fill="var(--chart-3)" />
+          <text x="686" y="188" text-anchor="middle" fill="var(--text-secondary)" font-size="11">20</text>
+          <text x="686" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">24/11</text>
+
+          <!-- 25 nov: 1 -->
+          <rect x="726" y="202" width="34" height="4" rx="2" fill="var(--chart-3)" />
+          <text x="743" y="196" text-anchor="middle" fill="var(--text-secondary)" font-size="11">1</text>
+          <text x="743" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">25/11</text>
+
+          <!-- 26 nov: 32 -->
+          <rect x="783" y="190" width="34" height="16" rx="2" fill="var(--chart-2)" />
+          <text x="800" y="184" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">32</text>
+          <text x="800" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="11">26/11</text>
+
+          <!-- 28 nov: 3 -->
+          <rect x="840" y="200" width="22" height="6" rx="2" fill="var(--chart-2)" />
+          <text x="851" y="194" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">3</text>
+          <text x="851" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">28</text>
+
+          <!-- 30 nov: 8 -->
+          <rect x="870" y="198" width="24" height="8" rx="2" fill="var(--chart-4)" />
+          <text x="882" y="192" text-anchor="middle" fill="var(--text-primary)" font-size="10.5" font-weight="700">8</text>
+          <text x="882" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">30</text>
+
+          <!-- Légende -->
+          <rect x="32" y="238" width="11" height="11" fill="var(--chart-1)" /><text x="48" y="248" fill="var(--text-secondary)" font-size="11.5">Genèse Web</text>
+          <rect x="160" y="238" width="11" height="11" fill="var(--chart-2)" /><text x="176" y="248" fill="var(--text-secondary)" font-size="11.5">Appli PC Vulkan</text>
+          <rect x="310" y="238" width="11" height="11" fill="var(--chart-3)" /><text x="326" y="248" fill="var(--text-secondary)" font-size="11.5">Pipelines &amp; Film v3</text>
+          <rect x="480" y="238" width="11" height="11" fill="var(--chart-4)" /><text x="496" y="248" fill="var(--text-secondary)" font-size="11.5">Consolidation (30/11)</text>
+        </svg>
+        <figcaption>Figure 3 : Activité mesurée sur les 16 dates de l'historique unifié (<code>git log --all --date=short</code>).</figcaption>
+      </figure>
+
+      <h3>Frise chronologique filtrable (11–30 novembre 2026)</h3>
+      <div class="filter-bar" role="group" aria-label="Filtrer la frise chronologique par phase">
+        <button type="button" class="pill-btn timeline-filter" data-phase="all" aria-pressed="true">Toutes les phases (16 dates)</button>
+        <button type="button" class="pill-btn timeline-filter" data-phase="web" aria-pressed="false">Genèse Web</button>
+        <button type="button" class="pill-btn timeline-filter" data-phase="natif" aria-pressed="false">Appli PC Vulkan</button>
+        <button type="button" class="pill-btn timeline-filter" data-phase="pipelines" aria-pressed="false">Pipelines &amp; Film v3</button>
+        <button type="button" class="pill-btn timeline-filter" data-phase="consolidation" aria-pressed="false">Consolidation</button>
+      </div>
+
+      <ol class="timeline-list" id="timeline-list">
+        <li class="timeline-item" data-phase="web">
+          <div class="timeline-head"><span>2026-11-11</span><span class="badge badge-info"><span aria-hidden="true">◎</span> Genèse Web</span><span>96 commits</span></div>
+          <p>Import initial Three.js (<code>app/build.py</code>, <code>infra/</code>), décisions de Marc (Firebase Blaze 10 $/mois, accès privé), 42 passages d'étoiles, infiniment petit <code>10⁻²⁰ m</code>, orbites naines, rotation des 4 disques du Groupe local, Lot S recherche NGC/IC.</p>
+        </li>
+        <li class="timeline-item" data-phase="natif">
+          <div class="timeline-head"><span>2026-11-12</span><span class="badge badge-ok"><span aria-hidden="true">◆</span> Pic d'activité</span><span>303 commits</span></div>
+          <p>PR #28 (<code>univers-sources</code> @ <code>89a7cc31</code>), PR #34 créant <code>appli-pc</code> (<code>univers</code> <code>main</code> @ <code>8ae3cc8d</code>), bascule vers C++20/Vulkan (<code>natif/</code>), essai N0 RTX 5080 (523 ips hors écran / 514 ips cachée pour 6,15 M étoiles), tuiles HiPS.</p>
+        </li>
+        <li class="timeline-item" data-phase="pipelines">
+          <div class="timeline-head"><span>2026-11-13</span><span class="badge badge-warn"><span aria-hidden="true">◈</span> Contrats &amp; Pipelines</span><span>92 commits</span></div>
+          <p>Signature du contrat <code>docs/contrat-etoiles-visibles.md</code> (plafond 8,5 M traceurs), prototypes <code>etoiles-vie</code> (lentille Schwarzschild), <code>galaxie-entiere</code> et <code>longueurs-onde</code>.</p>
+        </li>
+        <li class="timeline-item" data-phase="pipelines">
+          <div class="timeline-head"><span>2026-11-14 → 16</span><span class="badge badge-warn"><span aria-hidden="true">◈</span> Calculs &amp; Écarts</span><span>14 commits</span></div>
+          <p>PR #100 (<code>modeles-depart</code>), partage GPU pour fusion (14 nov.) ; affichage explicite des écarts connus (<code>ecarts.txt</code>) et alignement disque Voie lactée (16 nov.).</p>
+        </li>
+        <li class="timeline-item" data-phase="natif">
+          <div class="timeline-head"><span>2026-11-18</span><span class="badge badge-ok"><span aria-hidden="true">◆</span> Branches parallèles</span><span>65 commits</span></div>
+          <p>PR #106/#108 (<code>gaia-eclat</code>), PR #109 (<code>temps-fluide</code> <code>d56a884</code>), PR #113 (<code>spirales</code>), PR #114 (<code>bac-a-sable-2</code>), arbitrage barre sous <code>GADGET-4</code>, captures <code>revue-film1</code>.</p>
+        </li>
+        <li class="timeline-item" data-phase="pipelines">
+          <div class="timeline-head"><span>2026-11-19</span><span class="badge badge-warn"><span aria-hidden="true">◈</span> Structures &amp; z=99</span><span>47 commits</span></div>
+          <p><code>structures-cosmiques</code> (Laniakea, vides, Oort), arbitrage Andromède avec bulbe sous <code>GADGET-4</code>, conditions initiales contraintes à <code>z=99</code> (<code>histoire_paire</code>).</p>
+        </li>
+        <li class="timeline-item" data-phase="natif">
+          <div class="timeline-head"><span>2026-11-20</span><span class="badge badge-ok"><span aria-hidden="true">◆</span> Binaire UniversPC</span><span>126 commits</span></div>
+          <p>PR #120 (<code>credits-donnees</code>), PR #130 (<code>fiche-complete</code>), PR #142/#143 (<code>exposition-stable</code>), <code>cycle-etoiles</code>, <code>espace-peuple</code>, <code>M77</code>, <code>depart-contraint</code>, binaire <code>UniversPC.exe</code> compilé (22:40:56Z).</p>
+        </li>
+        <li class="timeline-item" data-phase="natif">
+          <div class="timeline-head"><span>2026-11-21 → 25</span><span class="badge badge-warn"><span aria-hidden="true">◈</span> Gaz SPH &amp; Film v3</span><span>41 commits</span></div>
+          <p>PR #147 (lecteur C++ <code>film_v3.h</code>), <code>chaine-resolution.md</code>, PR #119 (<code>audit-bugs-visibles</code>), PR #149 (<code>physique-gaz</code>), PR #150 (naines rouges Pecaut &amp; Mamajek), <code>forme-nuages</code>, <code>gaz-physique-film-3</code>, journalisation Courant gaz.</p>
+        </li>
+        <li class="timeline-item" data-phase="natif">
+          <div class="timeline-head"><span>2026-11-26</span><span class="badge badge-ok"><span aria-hidden="true">◆</span> Incident nvlddmkm &amp; PR #156/#161</span><span>32 commits</span></div>
+          <p>Faute mémoire GPU <code>nvlddmkm</code> ID 13 (06:00, 8 h de blocage) → règle impérative <code>--validation</code> / <code>--validation-gpu</code> ; PR #151, PR #156 (<code>validation-vulkan</code> @ <code>129446e8</code>), PR #161 (<code>film-3-precision</code> @ <code>dae4d3ca</code>).</p>
+        </li>
+        <li class="timeline-item" data-phase="natif">
+          <div class="timeline-head"><span>2026-11-28</span><span class="badge badge-ok"><span aria-hidden="true">◆</span> Accessibilité &amp; Carte partagée</span><span>3 commits</span></div>
+          <p><code>interface-accessible</code> (<code>f0046f0b</code> : Okabe-Ito, contraste WCAG, texte agrandi) et <code>carte-partagee</code> (<code>fd79a731</code> : priorité GPU &amp; mode léger sur RTX 5080).</p>
+        </li>
+        <li class="timeline-item" data-phase="consolidation">
+          <div class="timeline-head"><span>2026-11-30</span><span class="badge badge-purple"><span aria-hidden="true">★</span> Consolidation 35 → 1</span><span>8 commits</span></div>
+          <p>7 merges ordonnés sur <code>origin/appli-pc</code>, préservation de <code>etoiles-vie</code> et <code>galaxie-entiere</code>, refactorisation des chemins vers <code>donnees/</code>, commit unifié <code>410e2b0</code> vérifié sans perte.</p>
+        </li>
+      </ol>
+
+      <h3>Convergence Git dans <code>c:\dev\univers\.git</code></h3>
+      <figure>
+        <svg viewBox="0 0 920 270" role="img" aria-labelledby="svg-git-title svg-git-desc">
+          <title id="svg-git-title">Graphe de convergence Git des 7 branches fusionnées et 2 branches préservées</title>
+          <desc id="svg-git-desc">Schéma montrant origin/appli-pc (129446e8) recevant 7 merges ordonnés jusqu'à 410e2b0, et deux branches nommées conservées sans fusion : etoiles-vie (16 conflits) et galaxie-entiere (11 conflits).</desc>
+          <rect x="0" y="0" width="920" height="270" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
+
+          <!-- Ligne principale appli-pc -->
+          <line x1="60" y1="95" x2="860" y2="95" stroke="var(--chart-2)" stroke-width="4" />
+          <circle cx="65" cy="95" r="8" fill="var(--chart-2)" />
+          <text x="65" y="72" text-anchor="middle" fill="var(--text-primary)" font-size="11.5" font-weight="700">129446e8</text>
+          <text x="65" y="122" text-anchor="middle" fill="var(--text-secondary)" font-size="11">origin/appli-pc</text>
+
+          <!-- 7 nœuds de merge -->
+          <circle cx="170" cy="95" r="6" fill="var(--chart-1)" /><text x="170" y="74" text-anchor="middle" fill="var(--text-primary)" font-size="10.5">1. main</text><text x="170" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="10">7bdbbab</text>
+          <circle cx="275" cy="95" r="6" fill="var(--chart-1)" /><text x="275" y="74" text-anchor="middle" fill="var(--text-primary)" font-size="10.5">2. interface</text><text x="275" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="10">fc5b799</text>
+          <circle cx="380" cy="95" r="6" fill="var(--chart-1)" /><text x="380" y="74" text-anchor="middle" fill="var(--text-primary)" font-size="10.5">3. carte-part.</text><text x="380" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="10">a4145c3</text>
+          <circle cx="485" cy="95" r="6" fill="var(--chart-1)" /><text x="485" y="74" text-anchor="middle" fill="var(--text-primary)" font-size="10.5">4. nuages</text><text x="485" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="10">7abdfc1</text>
+          <circle cx="590" cy="95" r="6" fill="var(--chart-3)" /><text x="590" y="74" text-anchor="middle" fill="var(--text-primary)" font-size="10.5">5. contraint</text><text x="590" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="10">ab6ed77</text>
+          <circle cx="695" cy="95" r="6" fill="var(--chart-3)" /><text x="695" y="74" text-anchor="middle" fill="var(--text-primary)" font-size="10.5">6. gaz-film3</text><text x="695" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="10">0fe5dbf</text>
+          <circle cx="790" cy="95" r="6" fill="var(--chart-3)" /><text x="790" y="74" text-anchor="middle" fill="var(--text-primary)" font-size="10.5">7. precision</text><text x="790" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="10">43b4fa7</text>
+
+          <!-- HEAD final appli-pc -->
+          <circle cx="860" cy="95" r="9" fill="var(--chart-4)" stroke="var(--text-primary)" stroke-width="2" />
+          <text x="860" y="70" text-anchor="middle" fill="var(--text-primary)" font-size="12" font-weight="700">410e2b0</text>
+          <text x="860" y="122" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">HEAD appli-pc</text>
+
+          <!-- Note résolution 3 hunks -->
+          <rect x="570" y="135" width="330" height="32" rx="5" fill="var(--bg-surface)" stroke="var(--chart-3)" />
+          <text x="582" y="155" fill="var(--text-secondary)" font-size="11.5">Merge #7 : 3 hunks résolus dans pipeline/fusion/gaz_galaxie.py</text>
+
+          <!-- Branches préservées sans fusion -->
+          <path d="M 110 95 L 155 192 L 420 192" fill="none" stroke="var(--chart-5)" stroke-width="2.5" stroke-dasharray="6 4" />
+          <circle cx="420" cy="192" r="6" fill="var(--chart-5)" />
+          <rect x="170" y="176" width="340" height="32" rx="6" fill="var(--bg-surface)" stroke="var(--chart-5)" />
+          <text x="182" y="196" fill="var(--text-primary)" font-size="12" font-weight="600">etoiles-vie (c877e36c) · +2 commits, 16 conflits · préservée</text>
+
+          <path d="M 110 95 L 155 236 L 420 236" fill="none" stroke="var(--chart-5)" stroke-width="2.5" stroke-dasharray="6 4" />
+          <circle cx="420" cy="236" r="6" fill="var(--chart-5)" />
+          <rect x="170" y="220" width="340" height="32" rx="6" fill="var(--bg-surface)" stroke="var(--chart-5)" />
+          <text x="182" y="240" fill="var(--text-primary)" font-size="12" font-weight="600">galaxie-entiere (9c7e401b) · +4 commits, 11 conflits · préservée</text>
+        </svg>
+        <figcaption>Figure 4 : Convergence Git dans <code>c:\dev\univers\.git</code> (69 branches locales, 1 seul worktree actif).</figcaption>
+      </figure>
+
+      <h3>Les 8 couches de vérification &amp; résultats réels post-consolidation (M2)</h3>
+      <p>
+        Sur la branche active <code>appli-pc</code>, le dépôt compte <strong>20 cibles</strong> <code>natif/src/essai_*.cpp</code> et <strong>15 scripts</strong> <code>pipeline/**/test_*.py</code>
+        (la branche préservée <code>etoiles-vie</code> porte en plus <code>essai_lentille.cpp</code> et <code>test_vie_etoiles.py</code>, soit 21 et 16 sur l'ensemble des branches).
+      </p>
+      <div class="simple-table-wrap">
+        <table>
+          <caption>Résultats vérifiés des 8 couches de contrôle après consolidation dans c:\dev\univers</caption>
+          <thead>
+            <tr>
+              <th scope="col">Couche</th>
+              <th scope="col">Périmètre &amp; commande</th>
+              <th scope="col">Statut</th>
+              <th scope="col">Résultat exact vérifié</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">L1 · Build Web &amp; R7</th>
+              <td><code>python app/build.py</code> + absence de <code>FATE_P</code></td>
+              <td><span class="badge badge-ok"><span aria-hidden="true">✓</span> PASS</span></td>
+              <td><code>dist/index.html</code> = <code>16 255 ko</code>, <code>0</code> occurrence <code>FATE_P</code>, code <code>0</code>.</td>
+            </tr>
+            <tr>
+              <th scope="row">L2 · Tests unitaires JS</th>
+              <td><code>node app/test/*.test.js</code> (26 fichiers)</td>
+              <td><span class="badge badge-ok"><span aria-hidden="true">✓</span> 26 / 26</span></td>
+              <td>26/26 PASS sans erreur (<code>bary</code> à <code>zcol</code>).</td>
+            </tr>
+            <tr>
+              <th scope="row">L3 · Visuels Playwright</th>
+              <td><code>python app/test/shots.py</code> (21 scripts)</td>
+              <td><span class="badge badge-muted"><span aria-hidden="true">○</span> Prêt</span></td>
+              <td>Non rejoué en M2 ; Playwright Chromium 1.65.0 vérifié opérationnel sur l'hôte.</td>
+            </tr>
+            <tr>
+              <th scope="row">L4 · GitHub Actions</th>
+              <td><code>.github/workflows/controles.yml</code> (+ 6 calcul)</td>
+              <td><span class="badge badge-info"><span aria-hidden="true">◈</span> Conforme</span></td>
+              <td>3 jobs définis (Web, Linux natif <code>-DCMAKE_COMPILE_WARNING_AS_ERROR=ON</code>, MinGW-w64) ; non lancé sur runner local.</td>
+            </tr>
+            <tr>
+              <th scope="row">L5 · C++20 &amp; Vulkan</th>
+              <td><code>natif/src/</code> (20 <code>essai_*.cpp</code> sur <code>appli-pc</code>, 37 shaders)</td>
+              <td><span class="badge badge-ok"><span aria-hidden="true">✓</span> PASS</span></td>
+              <td>37/37 shaders SPIR-V via <code>glslang</code> ; <code>essai_fiches</code>/<code>epicycles</code>/<code>cycle</code> PASS ; <code>univers.exe --fenetre-test 20 --validation</code> = <strong>0 erreur</strong>, 9 avertissements (0,625 s).</td>
+            </tr>
+            <tr>
+              <th scope="row">L6 · Physique C++</th>
+              <td><code>natif/physique/essais/</code> (9 fichiers)</td>
+              <td><span class="badge badge-warn"><span aria-hidden="true">!</span> PASS partiel</span></td>
+              <td><code>essai_robustesse</code>, <code>essai_galaxie</code>, <code>essai_film_v3</code> et <code>essai_fusion</code> sur <code>fusion-3m</code> = PASS ; <code>essai_fusion</code> échoue sur <code>fusion-toutes</code> (plafond 512 MiB dans <code>groupe_local.h:72</code>).</td>
+            </tr>
+            <tr>
+              <th scope="row">L7 · Suite locale PC</th>
+              <td><code>bash natif/controle.sh</code></td>
+              <td><span class="badge badge-ok"><span aria-hidden="true">✓</span> 19 / 19</span></td>
+              <td>19/19 PASS contre <code>donnees/pc</code> (<code>28</code> cassures ≤ <code>29</code>).</td>
+            </tr>
+            <tr>
+              <th scope="row">L8 · Pipelines Python</th>
+              <td><code>pipeline/**/test_*.py</code> (15 sur <code>appli-pc</code>)</td>
+              <td><span class="badge badge-warn"><span aria-hidden="true">!</span> Réserves</span></td>
+              <td>7/7 scripts autonomes PASS, 16/16 fonctions pytest PASS, <code>test_build_cf4.py</code> PASS, <code>test_etoiles.py donnees/pc</code> 8/8 PASS, <code>test_gravite_gpu.py</code> 3/3 PASS ; <strong><code>test_gaia_unitaire.py</code> : 16/18 PASS (2 échecs amont inchangés depuis <code>129446e8</code>)</strong> ; <code>test_gaia.py</code> et <code>test_gaia_tuiles.py</code> ignorés sans FITS/<code>p*.bin</code> bruts.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PANNEAU 3 : DIMENSION 3 — RÈGLES EN PLACE -->
+    <section role="tabpanel" id="panel-regles" aria-labelledby="tab-regles" hidden>
+      <h2>3 · Règles en place : 3 strates de gouvernance &amp; sûreté GPU</h2>
+
+      <figure>
+        <svg viewBox="0 0 920 250" role="img" aria-labelledby="svg-rules-title svg-rules-desc">
+          <title id="svg-rules-title">Architecture des 3 strates de règles et boucle de validation Vulkan</title>
+          <desc id="svg-rules-desc">Trois strates hiérarchiques : c:\dev\CLAUDE.md, c:\dev\univers\CLAUDE.md v2 et HANDOVER.md v2, puis les contrats techniques contrat-etoiles-visibles.md et natif/README.md avec validation Vulkan obligatoire.</desc>
+          <rect x="0" y="0" width="920" height="250" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
+
+          <!-- Strate 1 -->
+          <rect x="20" y="22" width="275" height="205" rx="8" fill="var(--bg-surface)" stroke="var(--chart-1)" stroke-width="2" />
+          <text x="36" y="46" fill="var(--chart-1)" font-size="12.5" font-weight="700">STRATE 1 · GLOBAL C:\DEV</text>
+          <text x="36" y="68" fill="var(--text-primary)" font-size="14.5" font-weight="700">c:\dev\CLAUDE.md (19 lignes)</text>
+          <text x="36" y="94" fill="var(--text-secondary)" font-size="12">• Marc pilote, Claude produit tout le code</text>
+          <text x="36" y="114" fill="var(--text-secondary)" font-size="12">• Tests d'abord → PR (0 contournement rouge)</text>
+          <text x="36" y="134" fill="var(--text-secondary)" font-size="12">• Script d'abord, gratuit, 0 donnée inventée</text>
+          <text x="36" y="154" fill="var(--text-secondary)" font-size="12">• Aucune fenêtre au 1er plan sur le PC</text>
+          <text x="36" y="174" fill="var(--text-secondary)" font-size="12">• Calculs &gt; 30 min détachés (réveil ≤ 45 min)</text>
+          <text x="36" y="194" fill="var(--text-secondary)" font-size="12">• Français court + [Certain/Probable/À vérifier]</text>
+
+          <!-- Strate 2 -->
+          <rect x="322" y="22" width="276" height="205" rx="8" fill="var(--bg-surface)" stroke="var(--chart-2)" stroke-width="2" />
+          <text x="338" y="46" fill="var(--chart-2)" font-size="12.5" font-weight="700">STRATE 2 · DÉPÔT UNIFIÉ</text>
+          <text x="338" y="68" fill="var(--text-primary)" font-size="14.5" font-weight="700">CLAUDE.md v2 &amp; HANDOVER.md v2</text>
+          <text x="338" y="94" fill="var(--text-secondary)" font-size="12">• CI Linux + MinGW avant session PC</text>
+          <text x="338" y="114" fill="var(--text-secondary)" font-size="12">• Budget Firebase Blaze 10 $/mois (privé)</text>
+          <text x="338" y="134" fill="var(--text-secondary)" font-size="12">• Règle de vérité : mesuré/calculé/inconnu</text>
+          <text x="338" y="154" fill="var(--text-secondary)" font-size="12">• app/gen/ généré (jamais édité à la main)</text>
+          <text x="338" y="174" fill="var(--text-secondary)" font-size="12">• Interdiction // en milieu de ligne (/* */)</text>
+          <text x="338" y="194" fill="var(--text-secondary)" font-size="12">• 256 liens NTFS donnees/pc/ préservés</text>
+
+          <!-- Strate 3 -->
+          <rect x="624" y="22" width="276" height="205" rx="8" fill="var(--bg-surface)" stroke="var(--chart-3)" stroke-width="2" />
+          <text x="640" y="46" fill="var(--chart-3)" font-size="12.5" font-weight="700">STRATE 3 · CONTRATS TECHNIQUES</text>
+          <text x="640" y="68" fill="var(--text-primary)" font-size="14.5" font-weight="700">Contrat étoiles &amp; Vulkan</text>
+          <text x="640" y="94" fill="var(--text-secondary)" font-size="12">• Plafond 8,5 M traceurs (4M VL, 3M M31,</text>
+          <text x="640" y="112" fill="var(--text-secondary)" font-size="12">  0,5M Triangle/LMC/SMC, ordre figé)</text>
+          <text x="640" y="134" fill="var(--text-secondary)" font-size="12">• Suite incident nvlddmkm (26/11, 8 h) :</text>
+          <text x="640" y="154" fill="var(--text-secondary)" font-size="12">  --validation (code 3) &amp; --validation-gpu</text>
+          <text x="640" y="174" fill="var(--text-secondary)" font-size="12">• Exécution seul sur la carte graphique</text>
+          <text x="640" y="194" fill="var(--text-secondary)" font-size="12">• readBack obligatoire AVANT release</text>
+        </svg>
+        <figcaption>Figure 5 : Articulation des trois strates de gouvernance vérifiées dans le dépôt unifié.</figcaption>
+      </figure>
+
+      <div class="grid-2">
+        <article class="card">
+          <h3>Règles critiques de qualité et de code</h3>
+          <ul>
+            <li><strong>Règle de vérité :</strong> aucune donnée inventée ; un fondu ne remplace jamais un phénomène (<code>CLAUDE.md</code>).</li>
+            <li><strong>Règle <code>//</code> :</strong> ne jamais insérer de commentaire <code>//</code> sur une ligne qui continue (utiliser <code>/* */</code>) ; une erreur de ce type avait rendu les étoiles Gaia noires en production.</li>
+            <li><strong><code>app/gen/</code> :</strong> produit par <code>pipeline/</code> ; seule exception documentée si sources brutes absentes : script versionné (ex. <code>pipeline/data2_sans_cles_mortes.py</code>).</li>
+            <li><strong>Boucle d'orchestration :</strong> 4 critiques séquentiels (<code>critique-reel</code>, <code>critique-rendu</code>, <code>critique-usage</code>, <code>critique-preuves</code>).</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Contrat Vulkan &amp; stockage NTFS</h3>
+          <ul>
+            <li><strong>Validation Khronos obligatoire :</strong> <code>--validation</code> (<code>UNIVERS_VALIDATION=1</code>, sortie <code>3</code> si erreur) et <code>--validation-gpu</code> si shader modifié, avec <code>VK_ADD_LAYER_PATH</code> pointant vers <code>VkLayer_khronos_validation.json</code>.</li>
+            <li><strong>Contrat étoiles visibles :</strong> repère <code>phys::galaxie</code> (Soleil à <code>−R₀ ≈ (-8,2; 0; 0) kpc</code>), ordre strict des lignes pour éviter les sauts à <code>t=0</code>, plafond <code>8,5 M</code> traceurs (~60 Go pour 600 images).</li>
+            <li><strong>Conservation NTFS :</strong> les <strong>256 liens physiques</strong> de <code>donnees/pc/</code> vers <code>C:\tmp\natif\*</code> imposent de ne jamais déplacer <code>donnees/pc/</code> hors du volume <code>C:\</code>.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- PANNEAU 4 : DIMENSION 4 — STRUCTURE AVANT / APRÈS -->
+    <section role="tabpanel" id="panel-structure" aria-labelledby="tab-structure" hidden>
+      <h2>4 · Structure : avant et après regroupement (35 → 1)</h2>
+
+      <figure>
+        <svg viewBox="0 0 920 290" role="img" aria-labelledby="svg-struct-title svg-struct-desc">
+          <title id="svg-struct-title">Architecture avant et après consolidation des 35 dossiers dans c:\dev\univers</title>
+          <desc id="svg-struct-desc">Comparaison visuelle : à gauche 35 dossiers dispersés (4 clones Git, 8 worktrees univers, 17 worktrees univers-natif, 6 hors-git, 30,86 GiB) ; à droite un unique dossier c:\dev\univers (26,43 GiB, 2 647 fichiers, donnees/ gitignoré avec 256 hardlinks préservés).</desc>
+          <rect x="0" y="0" width="920" height="290" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
+
+          <!-- Colonne AVANT -->
+          <rect x="20" y="20" width="380" height="250" rx="8" fill="var(--bg-surface)" stroke="var(--chart-6)" stroke-width="1.8" />
+          <text x="36" y="45" fill="var(--text-primary)" font-size="14.5" font-weight="700">AVANT · 35 dossiers dans c:\dev (30,86 GiB)</text>
+
+          <rect x="36" y="60" width="348" height="44" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-1)" />
+          <text x="48" y="79" fill="var(--text-primary)" font-size="12.5" font-weight="700">4 clones Git autonomes</text>
+          <text x="48" y="96" fill="var(--text-secondary)" font-size="11.5">univers, univers-natif, univers-etoiles, univers-sources</text>
+
+          <rect x="36" y="112" width="348" height="44" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-2)" />
+          <text x="48" y="131" fill="var(--text-primary)" font-size="12.5" font-weight="700">8 worktrees liés à univers</text>
+          <text x="48" y="148" fill="var(--text-secondary)" font-size="11.5">dont gaz-film3 (+55), nuages (+4), precision (+59 détaché)</text>
+
+          <rect x="36" y="164" width="348" height="44" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-3)" />
+          <text x="48" y="183" fill="var(--text-primary)" font-size="12.5" font-weight="700">17 worktrees liés à univers-natif</text>
+          <text x="48" y="200" fill="var(--text-secondary)" font-size="11.5">dont contraint (+36), interface (+2), perf (+1), temps (cassé)</text>
+
+          <rect x="36" y="216" width="348" height="42" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-4)" />
+          <text x="48" y="234" fill="var(--text-primary)" font-size="12.5" font-weight="700">6 dossiers hors-Git (25,08 GiB)</text>
+          <text x="48" y="250" fill="var(--text-secondary)" font-size="11.5">Univers-PC (256 hl), ondes-donnees, mist-dl, captures, 2 instantanés</text>
+
+          <!-- Flèche centrale -->
+          <path d="M 412 145 L 486 145" stroke="var(--accent)" stroke-width="3" />
+          <polygon points="486,138 498,145 486,152" fill="var(--accent)" />
+          <text x="454" y="132" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-weight="700">21 067 / 21 067</text>
+          <text x="454" y="168" text-anchor="middle" fill="var(--text-secondary)" font-size="11">0 perte</text>
+
+          <!-- Colonne APRÈS -->
+          <rect x="506" y="20" width="394" height="250" rx="8" fill="var(--bg-surface)" stroke="var(--chart-2)" stroke-width="2" />
+          <text x="522" y="45" fill="var(--text-primary)" font-size="14.5" font-weight="700">APRÈS · c:\dev\univers unique (26,43 GiB)</text>
+
+          <rect x="522" y="60" width="175" height="58" rx="6" fill="var(--bg-elevated)" stroke="var(--border)" />
+          <text x="532" y="79" fill="var(--text-primary)" font-size="12" font-weight="700">.git/ · .github/</text>
+          <text x="532" y="96" fill="var(--text-secondary)" font-size="11">69 branches · 7 workflows</text>
+          <text x="532" y="110" fill="var(--text-secondary)" font-size="11">1 worktree [appli-pc]</text>
+
+          <rect x="708" y="60" width="176" height="58" rx="6" fill="var(--bg-elevated)" stroke="var(--border)" />
+          <text x="718" y="79" fill="var(--text-primary)" font-size="12" font-weight="700">app/ · infra/</text>
+          <text x="718" y="96" fill="var(--text-secondary)" font-size="11">106 + 5 fichiers</text>
+          <text x="718" y="110" fill="var(--text-secondary)" font-size="11">dist/ régénéré (gitignoré)</text>
+
+          <rect x="522" y="126" width="175" height="58" rx="6" fill="var(--bg-elevated)" stroke="var(--border)" />
+          <text x="532" y="145" fill="var(--text-primary)" font-size="12" font-weight="700">natif/</text>
+          <text x="532" y="162" fill="var(--text-secondary)" font-size="11">279 f. (20 essais + 37 spv)</text>
+          <text x="532" y="176" fill="var(--text-secondary)" font-size="11">C++20 / Vulkan / ImGui</text>
+
+          <rect x="708" y="126" width="176" height="58" rx="6" fill="var(--bg-elevated)" stroke="var(--border)" />
+          <text x="718" y="145" fill="var(--text-primary)" font-size="12" font-weight="700">pipeline/ · docs/ · captures/</text>
+          <text x="718" y="162" fill="var(--text-secondary)" font-size="11">408 + 152 + 82 fichiers</text>
+          <text x="718" y="176" fill="var(--text-secondary)" font-size="11">ondes/ + sortie/ + revue-film1/</text>
+
+          <rect x="522" y="194" width="362" height="62" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-4)" stroke-width="1.5" />
+          <text x="532" y="214" fill="var(--text-primary)" font-size="12.5" font-weight="700">donnees/ (1 295 fichiers · 25,60 GiB · gitignoré)</text>
+          <text x="532" y="232" fill="var(--text-secondary)" font-size="11.5">pc/ (280 f., 256/256 hardlinks NTFS) · ondes/ (984 f.) · contraint/ (30 f.) · raw/ (mist.txz)</text>
+        </svg>
+        <figcaption>Figure 6 : Passage de 35 dossiers dispersés à une arborescence unique ordonnée dans <code>c:\dev\univers</code>.</figcaption>
+      </figure>
+
+      <h3>Arborescence consolidée active dans <code>c:\dev\univers</code></h3>
+      <div class="tree-grid">
+        <article class="tree-card">
+          <div class="tree-card-head"><strong>Racine &amp; <code>.github/</code></strong><span class="badge badge-ok"><span aria-hidden="true">✓</span> Suivi Git</span></div>
+          <p><code>CLAUDE.md</code>, <code>HANDOVER.md</code>, <code>CREDITS.md</code>, <code>README.md</code>, <code>rapport-univers.html</code>, <code>.gitignore</code>, 7 workflows CI.</p>
+        </article>
+        <article class="tree-card">
+          <div class="tree-card-head"><strong><code>app/</code> &amp; <code>dist/</code></strong><span class="badge badge-info"><span aria-hidden="true">◈</span> Web 106+1 f.</span></div>
+          <p>Simulateur Three.js <code>0.149.0</code> (<code>src/</code> 14 f., <code>gen/</code> 29 f., <code>test/</code> 62 f., <code>build.py</code>) et <code>dist/index.html</code> (16,25 Mo, gitignoré).</p>
+        </article>
+        <article class="tree-card">
+          <div class="tree-card-head"><strong><code>natif/</code></strong><span class="badge badge-ok"><span aria-hidden="true">◆</span> Natif 279 f.</span></div>
+          <p>Application PC C++20/Vulkan/ImGui : <code>src/</code> (103 f., 20 <code>essai_*.cpp</code>), <code>physique/</code> (26 f.), <code>shaders/</code> (41 f. dont 37 shaders), <code>controle.sh</code>.</p>
+        </article>
+        <article class="tree-card">
+          <div class="tree-card-head"><strong><code>pipeline/</code></strong><span class="badge badge-warn"><span aria-hidden="true">◈</span> Calcul 408 f.</span></div>
+          <p>14 sous-dossiers dont <code>ondes/</code> (7 scripts migrés), <code>arbitres/</code> (42 f.), <code>contraint/</code> (55 f.), <code>fusion/sortie/</code> (24 f. gitignorés).</p>
+        </article>
+        <article class="tree-card">
+          <div class="tree-card-head"><strong><code>docs/</code> &amp; <code>captures/</code></strong><span class="badge badge-info"><span aria-hidden="true">◈</span> 152 + 82 f.</span></div>
+          <p>Spécifications, <code>ANALYSE_35_DOSSIERS.md</code>, <code>INVENTAIRE_CONSOLIDATION.md</code>, <code>captures/revue-film1/</code> (7 PNG), <code>interface-minimaliste.png</code>.</p>
+        </article>
+        <article class="tree-card">
+          <div class="tree-card-head"><strong><code>donnees/</code> &amp; <code>infra/</code></strong><span class="badge badge-purple"><span aria-hidden="true">★</span> 25,60 GiB</span></div>
+          <p><code>donnees/pc/</code> (280 f., 256 hardlinks), <code>donnees/ondes/</code> (984 f.), <code>donnees/contraint/</code> (30 f.), <code>donnees/raw/mist.txz</code> (gitignoré) + <code>infra/</code> (5 f.).</p>
+        </article>
+      </div>
+
+      <h3>Inventaire interactif des 35 dossiers d'origine</h3>
+      <search aria-label="Filtrer les 35 dossiers">
+        <div class="search-controls">
+          <div class="field-group">
+            <label for="filtre-texte">Rechercher (nom, branche, SHA, destination)</label>
+            <input id="filtre-texte" type="search" placeholder="Ex. precision, hardlinks, etoiles-vie…">
+          </div>
+          <div class="field-group">
+            <label for="filtre-sort">Filtrer par sort final</label>
+            <select id="filtre-sort">
+              <option value="all">Tous les sorts (35)</option>
+              <option value="target_merged">Cible &amp; branches fusionnées (7)</option>
+              <option value="already_merged">Déjà fusionnés / historique unifié (20)</option>
+              <option value="preserved">Branches préservées sans fusion (2)</option>
+              <option value="data_moved">Données déplacées vers univers (4)</option>
+              <option value="dedup_deleted">Instantanés redondants supprimés (2)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="tri-mobile">Trier le tableau</label>
+            <select id="tri-mobile">
+              <option value="0:asc">Dossier (A → Z)</option>
+              <option value="2:desc">Fichiers (décroissant)</option>
+              <option value="3:desc">Volume (décroissant)</option>
+              <option value="1:asc">Catégorie (A → Z)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-bar" role="group" aria-label="Filtrer par catégorie d'origine">
+          <button type="button" class="pill-btn cat-filter" data-cat="all" aria-pressed="true">Tous (35)</button>
+          <button type="button" class="pill-btn cat-filter" data-cat="clone" aria-pressed="false">Clones Git (4)</button>
+          <button type="button" class="pill-btn cat-filter" data-cat="wt_univers" aria-pressed="false">Worktrees univers (8)</button>
+          <button type="button" class="pill-btn cat-filter" data-cat="wt_natif" aria-pressed="false">Worktrees univers-natif (17)</button>
+          <button type="button" class="pill-btn cat-filter" data-cat="data" aria-pressed="false">Données / Snapshots (6)</button>
+        </div>
+
+        <p id="statut-35" class="status-line" role="status" aria-live="polite">35 dossiers affichés sur 35 · 21 067 entrées · 30,86 GiB pré-consolidation</p>
+      </search>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-35" class="table-wrapper">
+        <table id="table-35">
+          <caption id="cap-35">Inventaire et devenir vérifié des 35 dossiers d'origine (tous tracés à 100 %)</caption>
+          <thead>
+            <tr>
+              <th scope="col" data-type="text" aria-sort="ascending"><button type="button" aria-description="Triable"><span>Dossier</span><span class="sort-icon" aria-hidden="true"></span></button></th>
+              <th scope="col" data-type="text"><button type="button" aria-description="Triable"><span>Catégorie</span><span class="sort-icon" aria-hidden="true"></span></button></th>
+              <th scope="col" data-type="number"><button type="button" aria-description="Triable"><span>Fichiers</span><span class="sort-icon" aria-hidden="true"></span></button></th>
+              <th scope="col" data-type="number"><button type="button" aria-description="Triable"><span>Volume</span><span class="sort-icon" aria-hidden="true"></span></button></th>
+              <th scope="col" data-type="text"><button type="button" aria-description="Triable"><span>Branche / État Git</span><span class="sort-icon" aria-hidden="true"></span></button></th>
+              <th scope="col" data-type="text"><button type="button" aria-description="Triable"><span>Sort &amp; destination dans c:\dev\univers</span><span class="sort-icon" aria-hidden="true"></span></button></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-cat="data" data-fate="data_moved">
+              <th scope="row">Univers-PC</th>
+              <td data-label="Catégorie">Données / Hors-Git</td>
+              <td class="num" data-label="Fichiers" data-value="280">280</td>
+              <td class="num" data-label="Volume" data-value="25900283024">24,12 GiB</td>
+              <td data-label="Branche / État Git">Hors-Git · 256 hardlinks vers <code>C:\tmp\natif\*</code></td>
+              <td data-label="Sort & destination"><span class="badge badge-info"><span aria-hidden="true">→</span> Déplacé</span> Atomique → <code>donnees/pc/</code> (256/256 hardlinks intacts)</td>
+            </tr>
+            <tr data-cat="clone" data-fate="target_merged">
+              <th scope="row">univers</th>
+              <td data-label="Catégorie">Clone Git principal</td>
+              <td class="num" data-label="Fichiers" data-value="725">725</td>
+              <td class="num" data-label="Volume" data-value="295628791">281,93 MiB</td>
+              <td data-label="Branche / État Git"><code>main</code> @ <code>8ae3cc8d</code> (82 commits, propre)</td>
+              <td data-label="Sort & destination"><span class="badge badge-purple"><span aria-hidden="true">★</span> Cible unique</span> Dépôt consolidé sur <code>appli-pc</code> (<code>410e2b0</code>)</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-arbitres</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="601">601</td>
+              <td class="num" data-label="Volume" data-value="163113607">155,56 MiB</td>
+              <td data-label="Branche / État Git"><code>arbitrage-barre</code> @ <code>33d93858</code> (410 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Worktree démonté ; <code>pipeline/arbitres/</code> refactoré</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-audit</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="864">864</td>
+              <td class="num" data-label="Volume" data-value="177472123">169,25 MiB</td>
+              <td data-label="Branche / État Git"><code>naines-rouges</code> @ <code>9dde03df</code> (544 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> PR #119/#149 dans <code>appli-pc</code> ; démonté</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-audit-doc</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="864">864</td>
+              <td class="num" data-label="Volume" data-value="177469480">169,25 MiB</td>
+              <td data-label="Branche / État Git"><code>audit-bugs-visibles</code> @ <code>7d41cfb0</code> (542 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> PR #119 dans <code>appli-pc</code> ; démonté</td>
+            </tr>
+            <tr data-cat="wt_univers" data-fate="already_merged">
+              <th scope="row">univers-bac-a-sable</th>
+              <td data-label="Catégorie">Worktree univers</td>
+              <td class="num" data-label="Fichiers" data-value="569">569</td>
+              <td class="num" data-label="Volume" data-value="162961051">155,41 MiB</td>
+              <td data-label="Branche / État Git"><code>bac-a-sable-2</code> @ <code>5623e873</code> (dirty: <code>essai.ppm</code>)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> <code>essai.ppm</code> jetable dédupliqué ; démonté</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="target_merged">
+              <th scope="row">univers-contraint</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="670">670</td>
+              <td class="num" data-label="Volume" data-value="772731315">736,93 MiB</td>
+              <td data-label="Branche / État Git"><code>depart-contraint</code> @ <code>388763e1</code> (+36 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-ok"><span aria-hidden="true">⎇</span> Fusionné</span> Merge <code>ab6ed77</code> + 30 résultats → <code>donnees/contraint/</code></td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-cycle</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="701">701</td>
+              <td class="num" data-label="Volume" data-value="172274086">164,29 MiB</td>
+              <td data-label="Branche / État Git"><code>cycle-etoiles</code> @ <code>9d1cc013</code> (495 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Code dans <code>appli-pc</code> ; worktree démonté</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-espace</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="713">713</td>
+              <td class="num" data-label="Volume" data-value="172971925">164,96 MiB</td>
+              <td data-label="Branche / État Git"><code>espace-peuple</code> @ <code>466f0b1d</code> (519 commits, 1 hl)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Code dans <code>appli-pc</code> ; worktree démonté</td>
+            </tr>
+            <tr data-cat="clone" data-fate="preserved">
+              <th scope="row">univers-etoiles</th>
+              <td data-label="Catégorie">Clone Git principal</td>
+              <td class="num" data-label="Fichiers" data-value="552">552</td>
+              <td class="num" data-label="Volume" data-value="158403629">151,07 MiB</td>
+              <td data-label="Branche / État Git"><code>etoiles-vie</code> @ <code>c877e36c</code> (+2 commits, 16 conflits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-warn"><span aria-hidden="true">⚑</span> Préservé</span> Branche nommée <code>etoiles-vie</code> conservée dans <code>.git</code></td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-expo</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="723">723</td>
+              <td class="num" data-label="Volume" data-value="173963495">165,90 MiB</td>
+              <td data-label="Branche / État Git"><code>exposition-stable</code> @ <code>60e67c9b</code> (527 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> PR #142/#143 dans <code>appli-pc</code> ; démonté</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-fiche</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="684">684</td>
+              <td class="num" data-label="Volume" data-value="170692879">162,79 MiB</td>
+              <td data-label="Branche / État Git"><code>fiche-complete</code> @ <code>ccbab08f</code> (470 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> PR #130 dans <code>appli-pc</code> ; démonté</td>
+            </tr>
+            <tr data-cat="data" data-fate="dedup_deleted">
+              <th scope="row">univers-fige</th>
+              <td data-label="Catégorie">Données / Hors-Git</td>
+              <td class="num" data-label="Fichiers" data-value="109">109</td>
+              <td class="num" data-label="Volume" data-value="22798678">21,74 MiB</td>
+              <td data-label="Branche / État Git">Hors-Git · instantané Web 12–13 nov. (0 unique)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✕</span> Supprimé</span> 100 % couvert (104 actifs + 5 en historique Git)</td>
+            </tr>
+            <tr data-cat="wt_univers" data-fate="already_merged">
+              <th scope="row">univers-gaia-eclat</th>
+              <td data-label="Catégorie">Worktree univers</td>
+              <td class="num" data-label="Fichiers" data-value="552">552</td>
+              <td class="num" data-label="Volume" data-value="161865367">154,37 MiB</td>
+              <td data-label="Branche / État Git"><code>gaia-eclat</code> @ <code>2b51cbe9</code> (394 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> PR #106/#108 dans <code>appli-pc</code> ; démonté</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="preserved">
+              <th scope="row">univers-galaxie</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="465">465</td>
+              <td class="num" data-label="Volume" data-value="157974512">150,66 MiB</td>
+              <td data-label="Branche / État Git"><code>galaxie-entiere</code> @ <code>9c7e401b</code> (+4 commits, 11 conflits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-warn"><span aria-hidden="true">⚑</span> Préservé</span> Branche nommée <code>galaxie-entiere</code> conservée dans <code>.git</code></td>
+            </tr>
+            <tr data-cat="wt_univers" data-fate="already_merged">
+              <th scope="row">univers-gaz</th>
+              <td data-label="Catégorie">Worktree univers</td>
+              <td class="num" data-label="Fichiers" data-value="830">830</td>
+              <td class="num" data-label="Volume" data-value="174442131">166,36 MiB</td>
+              <td data-label="Branche / État Git"><code>physique-gaz</code> @ <code>9b5f05be</code> (538 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Équivalent PR #149 (<code>ff4cab4</code>) ; démonté</td>
+            </tr>
+            <tr data-cat="wt_univers" data-fate="target_merged">
+              <th scope="row">univers-gaz-film3</th>
+              <td data-label="Catégorie">Worktree univers</td>
+              <td class="num" data-label="Fichiers" data-value="555">555</td>
+              <td class="num" data-label="Volume" data-value="161051505">153,59 MiB</td>
+              <td data-label="Branche / État Git"><code>gaz-physique-film-3</code> @ <code>5cc4576e</code> (+55 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-ok"><span aria-hidden="true">⎇</span> Fusionné</span> Merge <code>0fe5dbf</code> ; <code>chaine-resolution.md</code> mis à jour</td>
+            </tr>
+            <tr data-cat="data" data-fate="dedup_deleted">
+              <th scope="row">univers-gravite</th>
+              <td data-label="Catégorie">Données / Hors-Git</td>
+              <td class="num" data-label="Fichiers" data-value="111">111</td>
+              <td class="num" data-label="Volume" data-value="22857661">21,80 MiB</td>
+              <td data-label="Branche / État Git">Hors-Git · instantané Web 12–13 nov. (4 CRLF identiques)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✕</span> Supprimé</span> 100 % couvert (102 actifs + 9 en historique Git)</td>
+            </tr>
+            <tr data-cat="wt_univers" data-fate="already_merged">
+              <th scope="row">univers-hors-galaxies</th>
+              <td data-label="Catégorie">Worktree univers</td>
+              <td class="num" data-label="Fichiers" data-value="555">555</td>
+              <td class="num" data-label="Volume" data-value="162103366">154,59 MiB</td>
+              <td data-label="Branche / État Git"><code>etoiles-hors-galaxies</code> @ <code>a4b626c9</code> (392 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Code dans <code>appli-pc</code> ; worktree démonté</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="target_merged">
+              <th scope="row">univers-interface</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="880">880</td>
+              <td class="num" data-label="Volume" data-value="177023605">168,82 MiB</td>
+              <td data-label="Branche / État Git"><code>interface-accessible</code> @ <code>f0046f0b</code> (+2 commits, CLAUDE v2)</td>
+              <td data-label="Sort & destination"><span class="badge badge-ok"><span aria-hidden="true">⎇</span> Fusionné</span> Merge <code>fc5b799</code> + socle <code>CLAUDE.md</code> / <code>HANDOVER.md</code> v2</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-m77</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="710">710</td>
+              <td class="num" data-label="Volume" data-value="172366047">164,38 MiB</td>
+              <td data-label="Branche / État Git"><code>selection-gaia-nebuleuses</code> @ <code>9c79d43f</code> (515 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Code dans <code>appli-pc</code> ; worktree démonté</td>
+            </tr>
+            <tr data-cat="data" data-fate="data_moved">
+              <th scope="row">univers-mist-dl</th>
+              <td data-label="Catégorie">Données / Hors-Git</td>
+              <td class="num" data-label="Fichiers" data-value="2">2</td>
+              <td class="num" data-label="Volume" data-value="104273184">99,44 MiB</td>
+              <td data-label="Branche / État Git">Hors-Git · <code>mist.txz</code> + <code>00100M.track.eep</code></td>
+              <td data-label="Sort & destination"><span class="badge badge-info"><span aria-hidden="true">→</span> Déplacé</span> <code>mist.txz</code> → <code>donnees/raw/</code> ; track dédupliqué</td>
+            </tr>
+            <tr data-cat="clone" data-fate="already_merged">
+              <th scope="row">univers-natif</th>
+              <td data-label="Catégorie">Clone Git principal</td>
+              <td class="num" data-label="Fichiers" data-value="1030">1 030</td>
+              <td class="num" data-label="Volume" data-value="858347515">818,58 MiB</td>
+              <td data-label="Branche / État Git"><code>appli-pc</code> @ <code>d56a8842</code> + <code>origin/appli-pc</code> <code>129446e8</code></td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Unifié</span> Objets Git + <code>fusion/sortie/</code> (24 f.) + capture rapatriés</td>
+            </tr>
+            <tr data-cat="wt_univers" data-fate="target_merged">
+              <th scope="row">univers-nuages</th>
+              <td data-label="Catégorie">Worktree univers</td>
+              <td class="num" data-label="Fichiers" data-value="836">836</td>
+              <td class="num" data-label="Volume" data-value="174619683">166,53 MiB</td>
+              <td data-label="Branche / État Git"><code>forme-nuages</code> @ <code>fac69975</code> (+4 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-ok"><span aria-hidden="true">⎇</span> Fusionné</span> Merge <code>7abdfc1</code> (calibration 3D LMC/SMC)</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-ondes</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="408">408</td>
+              <td class="num" data-label="Volume" data-value="153566469">146,45 MiB</td>
+              <td data-label="Branche / État Git"><code>longueurs-onde</code> @ <code>9c041412</code> (198 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Chemins <code>pipeline/ondes/</code> refactorés</td>
+            </tr>
+            <tr data-cat="data" data-fate="data_moved">
+              <th scope="row">univers-ondes-donnees</th>
+              <td data-label="Catégorie">Données / Hors-Git</td>
+              <td class="num" data-label="Fichiers" data-value="991">991</td>
+              <td class="num" data-label="Volume" data-value="876810964">836,19 MiB</td>
+              <td data-label="Branche / État Git">Hors-Git · 7 scripts + cache HiPS + paquets + journaux</td>
+              <td data-label="Sort & destination"><span class="badge badge-info"><span aria-hidden="true">→</span> Déplacé</span> 7 scripts → <code>pipeline/ondes/</code> ; 984 f. → <code>donnees/ondes/</code></td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="target_merged">
+              <th scope="row">univers-perf</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="872">872</td>
+              <td class="num" data-label="Volume" data-value="176195545">168,03 MiB</td>
+              <td data-label="Branche / État Git"><code>carte-partagee</code> @ <code>fd79a731</code> (+1 commit, CLAUDE v2)</td>
+              <td data-label="Sort & destination"><span class="badge badge-ok"><span aria-hidden="true">⎇</span> Fusionné</span> Merge <code>a4145c3</code> (<code>carte_partagee.h</code> RTX 5080)</td>
+            </tr>
+            <tr data-cat="wt_univers" data-fate="target_merged">
+              <th scope="row">univers-precision</th>
+              <td data-label="Catégorie">Worktree univers</td>
+              <td class="num" data-label="Fichiers" data-value="560">560</td>
+              <td class="num" data-label="Volume" data-value="161155290">153,69 MiB</td>
+              <td data-label="Branche / État Git"><code>DETACHED</code> @ <code>dae4d3ca</code> (PR #161, +59 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-ok"><span aria-hidden="true">⎇</span> Fusionné</span> Branche <code>film-3-precision</code> créée puis fusionnée (<code>43b4fa7</code>)</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-revue</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="811">811</td>
+              <td class="num" data-label="Volume" data-value="174275084">166,20 MiB</td>
+              <td data-label="Branche / État Git"><code>DETACHED</code> @ <code>ec1c67a4</code> (530 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Lecteur <code>film_v3.h</code> dans <code>appli-pc</code> ; démonté</td>
+            </tr>
+            <tr data-cat="data" data-fate="data_moved">
+              <th scope="row">univers-revue-captures</th>
+              <td data-label="Catégorie">Données / Hors-Git</td>
+              <td class="num" data-label="Fichiers" data-value="7">7</td>
+              <td class="num" data-label="Volume" data-value="12087008">11,53 MiB</td>
+              <td data-label="Branche / État Git">Hors-Git · 7 captures PNG uniques <code>f1_*.png</code></td>
+              <td data-label="Sort & destination"><span class="badge badge-info"><span aria-hidden="true">→</span> Déplacé</span> 7 PNG → <code>captures/revue-film1/</code></td>
+            </tr>
+            <tr data-cat="clone" data-fate="already_merged">
+              <th scope="row">univers-sources</th>
+              <td data-label="Catégorie">Clone Git principal</td>
+              <td class="num" data-label="Fichiers" data-value="508">508</td>
+              <td class="num" data-label="Volume" data-value="83486844">79,62 MiB</td>
+              <td data-label="Branche / État Git"><code>main</code> @ <code>89a7cc31</code> (29 commits, 12 nov.)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Historique Web couvert par <code>.git</code> ; supprimé</td>
+            </tr>
+            <tr data-cat="wt_univers" data-fate="already_merged">
+              <th scope="row">univers-spirales</th>
+              <td data-label="Catégorie">Worktree univers</td>
+              <td class="num" data-label="Fichiers" data-value="553">553</td>
+              <td class="num" data-label="Volume" data-value="161874767">154,38 MiB</td>
+              <td data-label="Branche / État Git"><code>spirales</code> @ <code>ed16ffe3</code> (394 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> PR #113 dans <code>appli-pc</code> ; démonté</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-structures</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="581">581</td>
+              <td class="num" data-label="Volume" data-value="162366298">154,84 MiB</td>
+              <td data-label="Branche / État Git"><code>structures-cosmiques</code> @ <code>d4264685</code> (dirty: 15 CRLF)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Dérive CRLF pure écartée ; démonté</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-temps</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="567">567</td>
+              <td class="num" data-label="Volume" data-value="162252821">154,74 MiB</td>
+              <td data-label="Branche / État Git"><code>temps-fluide</code> @ <code>9cf8a873</code> (pointeur <code>.git</code> cassé)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Purgé via <code>worktree prune</code> (PR #109)</td>
+            </tr>
+            <tr data-cat="wt_natif" data-fate="already_merged">
+              <th scope="row">univers-vue</th>
+              <td data-label="Catégorie">Worktree univers-natif</td>
+              <td class="num" data-label="Fichiers" data-value="628">628</td>
+              <td class="num" data-label="Volume" data-value="166042962">158,35 MiB</td>
+              <td data-label="Branche / État Git"><code>corrections-vue</code> @ <code>453eda2c</code> (438 commits)</td>
+              <td data-label="Sort & destination"><span class="badge badge-muted"><span aria-hidden="true">✓</span> Déjà fusionné</span> Code dans <code>appli-pc</code> ; worktree démonté</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PANNEAU 5 : DIMENSION 5 — DIRECTION -->
+    <section role="tabpanel" id="panel-direction" aria-labelledby="tab-direction" hidden>
+      <h2>5 · Direction : commandes actives, variables d'environnement &amp; feuille de route</h2>
+
+      <figure>
+        <svg viewBox="0 0 920 190" role="img" aria-labelledby="svg-dir-title svg-dir-desc">
+          <title id="svg-dir-title">Feuille de route de développement (Missions 1 à 3 et suite appli PC)</title>
+          <desc id="svg-dir-desc">Trois paliers stratégiques issus de HANDOVER.md : Mission 1 (chargement Firebase par zone), Mission 2 (100 à 500 millions d'étoiles et calculs cloud), Mission 3 (toutes étoiles Gaia à distance estimée et 10 000 photos HD), plus finalisation du lecteur film v3.</desc>
+          <rect x="0" y="0" width="920" height="190" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
+
+          <rect x="20" y="24" width="275" height="140" rx="8" fill="var(--bg-surface)" stroke="var(--chart-2)" stroke-width="2" />
+          <text x="36" y="48" fill="var(--chart-2)" font-size="12.5" font-weight="700">MISSION 1 · PRIORITAIRE</text>
+          <text x="36" y="70" fill="var(--text-primary)" font-size="14.5" font-weight="700">Chargement par zone (Firebase)</text>
+          <text x="36" y="95" fill="var(--text-secondary)" font-size="12">• Remplacer le chargement d'un bloc</text>
+          <text x="36" y="114" fill="var(--text-secondary)" font-size="12">• Tuiles spatiales + suivi budget Blaze</text>
+          <text x="36" y="133" fill="var(--text-secondary)" font-size="12">• Détail : docs/mission-lot1.md</text>
+
+          <path d="M 299 94 L 319 94" stroke="var(--border-strong)" stroke-width="2.5" />
+          <polygon points="319,88 328,94 319,100" fill="var(--border-strong)" />
+
+          <rect x="330" y="24" width="275" height="140" rx="8" fill="var(--bg-surface)" stroke="var(--chart-1)" stroke-width="2" />
+          <text x="346" y="48" fill="var(--chart-1)" font-size="12.5" font-weight="700">MISSION 2 · PASSAGE À L'ÉCHELLE</text>
+          <text x="346" y="70" fill="var(--text-primary)" font-size="14.5" font-weight="700">100 → 500 M d'étoiles</text>
+          <text x="346" y="95" fill="var(--text-secondary)" font-size="12">• ~20 M galaxies + tous les astéroïdes</text>
+          <text x="346" y="114" fill="var(--text-secondary)" font-size="12">• Traitements cloud par lots (workflows)</text>
+          <text x="346" y="133" fill="var(--text-secondary)" font-size="12">• Contrat film v3 (8,5 M traceurs max)</text>
+
+          <path d="M 609 94 L 629 94" stroke="var(--border-strong)" stroke-width="2.5" />
+          <polygon points="629,88 638,94 629,100" fill="var(--border-strong)" />
+
+          <rect x="640" y="24" width="260" height="140" rx="8" fill="var(--bg-surface)" stroke="var(--chart-4)" stroke-width="2" />
+          <text x="656" y="48" fill="var(--chart-4)" font-size="12.5" font-weight="700">MISSION 3 · HAUTE DÉFINITION</text>
+          <text x="656" y="70" fill="var(--text-primary)" font-size="14.5" font-weight="700">Catalogue complet &amp; 10 000 HD</text>
+          <text x="656" y="95" fill="var(--text-secondary)" font-size="12">• Toutes étoiles Gaia à distance estimée</text>
+          <text x="656" y="114" fill="var(--text-secondary)" font-size="12">• 10 000 photos de galaxies HD</text>
+          <text x="656" y="133" fill="var(--text-secondary)" font-size="12">• Surfaces planétaires plus fines</text>
+        </svg>
+        <figcaption>Figure 7 : Trajectoire produit issue de <a href="HANDOVER.md">HANDOVER.md</a>.</figcaption>
+      </figure>
+
+      <h3>Commandes actives prêtes à l'emploi dans <code>c:\dev\univers</code></h3>
+      <pre role="region" aria-label="Commandes Web et Natif prêtes à l'emploi" tabindex="0"><code># 1. Web — construction et 26 tests unitaires JS
+python app/build.py
+for f in app/test/*.test.js; do node "$f" || exit 1; done
+python app/test/shots.py desk '{"t":0}'
+
+# 2. Natif — suite complète PC contre donnees/pc (19 contrôles + shaders)
+bash natif/controle.sh
+
+# 3. Natif — compilation CMake/Ninja/Clang 23 + shaders SPIR-V + validation Vulkan
+T=/c/dev/outils-natif
+export PATH="$T/llvm-mingw-20261104-ucrt-x86_64/bin:$T/cmake-4.4.5-windows-x86_64/bin:$T:$T/glslang/bin:$PATH"
+export VK_ADD_LAYER_PATH=/c/VulkanSDK/1.4.363.1/Bin
+cmake -S natif -B /c/tmp/natif/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build /c/tmp/natif/build
+/c/tmp/natif/build/univers.exe donnees/pc/etoiles.bin --fenetre-test 20 --validation
+
+# 4. Pipelines Python
+python pipeline/champ/test_champ.py
+python pipeline/natif/test_etoiles.py donnees/pc</code></pre>
+
+      <h3>Variables d'environnement paramétrées (post-consolidation)</h3>
+      <div class="simple-table-wrap">
+        <table>
+          <caption>Variables paramétrées remplaçant les anciens chemins codés en dur</caption>
+          <thead>
+            <tr>
+              <th scope="col">Variable</th>
+              <th scope="col">Valeur par défaut dans <code>c:\dev\univers</code></th>
+              <th scope="col">Usage</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>UNIVERS_PC_DIR</code></th>
+              <td><code>donnees/pc</code></td>
+              <td>Remplace <code>C:\dev\Univers-PC</code> dans <code>controle.sh</code>, <code>installer.ps1</code>, <code>pipeline/ondes/</code>, fiches.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>UNIVERS_ONDES_DATA</code></th>
+              <td><code>donnees/ondes</code></td>
+              <td>Cache HiPS, <code>tuiles_paquets/</code> et <code>logs/</code> pour les 7 scripts de <code>pipeline/ondes/</code>.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>UNIVERS_CONTRAINT_RESULTATS</code></th>
+              <td><code>donnees/contraint</code></td>
+              <td>Sorties <code>.npy</code>/<code>.npz</code> des conditions initiales à <code>z=99</code>.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>UNIVERS_VALIDATION</code> &amp; <code>VK_ADD_LAYER_PATH</code></th>
+              <td><code>1</code> / <code>gpu</code> · dossier <code>Bin</code> Khronos</td>
+              <td>Active la couche <code>VK_LAYER_KHRONOS_validation</code> sur les essais GPU natifs.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>UNIVERS_ECRAN</code>, <code>UNIVERS_PANNEAU</code>, <code>GAIA_BANDES</code></th>
+              <td>Optionnels</td>
+              <td>Modes de capture/test sans fenêtre de <code>univers.exe</code> et bandes Gaia pour <code>test_gaia_unitaire.py</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <h3>Branches Git retenues</h3>
+          <ul>
+            <li><strong><code>appli-pc</code> (active, <code>410e2b0</code>) :</strong> intègre <code>main</code>, <code>interface-accessible</code>, <code>carte-partagee</code>, <code>forme-nuages</code>, <code>depart-contraint</code>, <code>gaz-physique-film-3</code>, <code>film-3-precision</code> et la consolidation <code>35 → 1</code>.</li>
+            <li><strong><code>etoiles-vie</code> (<code>c877e36c</code>) :</strong> conservée sans fusion (16 conflits) — prototype lentille gravitationnelle Schwarzschild (<code>essai_lentille.cpp</code>, <code>test_vie_etoiles.py</code>) à porter ultérieurement si souhaité.</li>
+            <li><strong><code>galaxie-entiere</code> (<code>9c7e401b</code>) :</strong> conservée sans fusion (11 conflits) — <code>depart_passe.py</code> et <code>masse_liee.py</code>.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Points d'attention &amp; dettes connues</h3>
+          <ul>
+            <li><strong><code>test_gaia_unitaire.py</code> :</strong> <strong>16/18 PASS</strong> (2 échecs amont <code>bras 3-kpc</code> / <code>bras Local</code> préexistants depuis <code>129446e8</code>).</li>
+            <li><strong>Dépendances optionnelles :</strong> <code>test_gaia.py</code> et <code>test_gaia_tuiles.py</code> ignorés sans fichiers bruts <code>part_*.fits</code> / <code>p*.bin</code> ; GPU <code>CuPy</code> (<code>C:\tmp\venv-cupy</code>) et arbitres <code>GADGET-4</code>/<code>GIZMO</code>/<code>REBOUND</code> sous WSL2.</li>
+            <li><strong>Binaire <code>donnees/pc/UniversPC.exe</code> :</strong> date du 20 nov. 2026 (préservation des 256 hardlinks) jusqu'à reconstruction complète + exécution de <code>natif/installer.ps1</code>.</li>
+            <li><strong><code>essai_fusion.cpp</code> :</strong> échoue sur <code>fusion-toutes</code> en raison du plafond 512 MiB dans <code>groupe_local.h:72</code> (passe sur <code>fusion-3m</code>).</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>
+        Rapport autonome généré pour <code>c:\dev\univers</code> (branche <code>appli-pc</code>) — fonctionne intégralement hors ligne en <code>file://</code> sans requête réseau externe.
+      </p>
+      <ul class="footer-links">
+        <li><a href="CLAUDE.md">CLAUDE.md</a></li>
+        <li><a href="HANDOVER.md">HANDOVER.md</a></li>
+        <li><a href="docs/ANALYSE_35_DOSSIERS.md">docs/ANALYSE_35_DOSSIERS.md</a></li>
+        <li><a href="docs/INVENTAIRE_CONSOLIDATION.md">docs/INVENTAIRE_CONSOLIDATION.md</a></li>
+        <li><a href="docs/contrat-etoiles-visibles.md">docs/contrat-etoiles-visibles.md</a></li>
+        <li><a href="natif/README.md">natif/README.md</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // 1. Bascule de thème accessible (respecte le système par défaut)
+      const root = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle');
+      const themeLabel = document.getElementById('theme-label');
+      const mqlLight = window.matchMedia('(prefers-color-scheme: light)');
+
+      function syncThemeButton() {
+        const forced = root.dataset.theme;
+        const isLight = forced ? forced === 'light' : mqlLight.matches;
+        themeBtn.setAttribute('aria-pressed', String(isLight));
+        if (!forced) {
+          themeLabel.textContent = isLight ? 'Thème : Auto (clair)' : 'Thème : Auto (sombre)';
+        } else {
+          themeLabel.textContent = isLight ? 'Thème : Clair forcé' : 'Thème : Sombre forcé';
+        }
+      }
+
+      themeBtn.addEventListener('click', () => {
+        const currentLight = root.dataset.theme ? root.dataset.theme === 'light' : mqlLight.matches;
+        root.dataset.theme = currentLight ? 'dark' : 'light';
+        syncThemeButton();
+      });
+      mqlLight.addEventListener('change', syncThemeButton);
+      syncThemeButton();
+
+      // 2. Navigation par onglets WAI-ARIA (clavier + roving tabindex + scrollIntoView)
+      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      const panels = [...document.querySelectorAll('[role="tabpanel"]')];
+
+      function activateTab(nextTab, moveFocus = false) {
+        const targetId = nextTab.getAttribute('id');
+        for (const tab of tabs) {
+          const selected = tab === nextTab;
+          tab.setAttribute('aria-selected', String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+        }
+        for (const panel of panels) {
+          const isMatch = panel.getAttribute('aria-labelledby') === targetId;
+          panel.hidden = !isMatch;
+        }
+        nextTab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (moveFocus) {
+          nextTab.focus();
+        }
+      }
+
+      for (const tab of tabs) {
+        tab.addEventListener('click', () => activateTab(tab, false));
+        tab.addEventListener('keydown', (event) => {
+          const idx = tabs.indexOf(tab);
+          let nextIdx = null;
+          if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+          else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+          else if (event.key === 'Home') nextIdx = 0;
+          else if (event.key === 'End') nextIdx = tabs.length - 1;
+          if (nextIdx !== null) {
+            event.preventDefault();
+            activateTab(tabs[nextIdx], true);
+          }
+        });
+      }
+
+      // 3. Filtres de la frise chronologique (Onglet 2)
+      const tlButtons = [...document.querySelectorAll('.timeline-filter')];
+      const tlItems = [...document.querySelectorAll('#timeline-list .timeline-item')];
+      for (const btn of tlButtons) {
+        btn.addEventListener('click', () => {
+          const phase = btn.dataset.phase;
+          for (const b of tlButtons) b.setAttribute('aria-pressed', String(b === btn));
+          for (const item of tlItems) {
+            item.hidden = phase !== 'all' && item.dataset.phase !== phase;
+          }
+        });
+      }
+
+      // 4. Recherche, filtres et tri DOM sans reconstruction pour les 35 dossiers (Onglet 4)
+      const table = document.getElementById('table-35');
+      const tbody = table.tBodies[0];
+      const rows = [...tbody.rows];
+      const headerButtons = [...table.tHead.querySelectorAll('th > button')];
+      const searchInput = document.getElementById('filtre-texte');
+      const fateSelect = document.getElementById('filtre-sort');
+      const mobileSortSelect = document.getElementById('tri-mobile');
+      const catButtons = [...document.querySelectorAll('.cat-filter')];
+      const statusEl = document.getElementById('statut-35');
+      const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
+
+      let activeCat = 'all';
+      let currentSortDesc = '';
+
+      function normalize(str) {
+        return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      }
+
+      const rowTextCache = new Map(rows.map((row) => [row, normalize(row.textContent)]));
+
+      function formatGiB(bytes) {
+        const gib = bytes / (1024 ** 3);
+        if (gib >= 1) return `${gib.toFixed(2).replace('.', ',')} GiB`;
+        const mib = bytes / (1024 ** 2);
+        return `${mib.toFixed(2).replace('.', ',')} MiB`;
+      }
+
+      function applyFilters() {
+        const q = normalize(searchInput.value.trim());
+        const fate = fateSelect.value;
+        let visibleCount = 0;
+        let filesSum = 0;
+        let bytesSum = 0;
+
+        for (const row of rows) {
+          const catOk = activeCat === 'all' || row.dataset.cat === activeCat;
+          const fateOk = fate === 'all' || row.dataset.fate === fate;
+          const textOk = !q || rowTextCache.get(row).includes(q);
+          const show = catOk && fateOk && textOk;
+          row.hidden = !show;
+          if (show) {
+            visibleCount += 1;
+            filesSum += Number(row.cells[2].dataset.value || 0);
+            bytesSum += Number(row.cells[3].dataset.value || 0);
+          }
+        }
+
+        const base = `${visibleCount} dossier${visibleCount > 1 ? 's' : ''} affiché${visibleCount > 1 ? 's' : ''} sur ${rows.length} · ${filesSum.toLocaleString('fr-FR')} entrées · ${formatGiB(bytesSum)}`;
+        statusEl.textContent = currentSortDesc ? `${base} (${currentSortDesc})` : base;
+      }
+
+      function sortByColumn(colIndex, direction) {
+        const headers = [...table.tHead.rows[0].cells];
+        const targetTh = headers[colIndex];
+        const type = targetTh.dataset.type || 'text';
+        const factor = direction === 'ascending' ? 1 : -1;
+
+        for (const th of headers) th.removeAttribute('aria-sort');
+        targetTh.setAttribute('aria-sort', direction);
+
+        const currentRows = [...tbody.rows];
+        const keyed = currentRows.map((row) => {
+          const cell = row.cells[colIndex];
+          const raw = cell.dataset.value !== undefined ? Number(cell.dataset.value) : cell.textContent.trim();
+          return { row, raw };
+        });
+
+        keyed.sort((a, b) => factor * (type === 'number' ? a.raw - b.raw : collator.compare(String(a.raw), String(b.raw))));
+
+        for (const { row } of keyed) {
+          if (typeof tbody.moveBefore === 'function') {
+            tbody.moveBefore(row, null);
+          } else {
+            tbody.appendChild(row);
+          }
+        }
+
+        const colLabel = targetTh.textContent.trim();
+        currentSortDesc = `trié par ${colLabel}, ${direction === 'ascending' ? 'croissant' : 'décroissant'}`;
+        applyFilters();
+      }
+
+      for (const btn of headerButtons) {
+        btn.addEventListener('click', () => {
+          const th = btn.closest('th');
+          const nextDir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+          sortByColumn(th.cellIndex, nextDir);
+        });
+      }
+
+      mobileSortSelect.addEventListener('change', () => {
+        const [idxStr, dir] = mobileSortSelect.value.split(':');
+        sortByColumn(Number(idxStr), dir === 'desc' ? 'descending' : 'ascending');
+      });
+
+      for (const btn of catButtons) {
+        btn.addEventListener('click', () => {
+          activeCat = btn.dataset.cat;
+          for (const b of catButtons) b.setAttribute('aria-pressed', String(b === btn));
+          applyFilters();
+        });
+      }
+
+      searchInput.addEventListener('input', applyFilters);
+      fateSelect.addEventListener('change', applyFilters);
+      applyFilters();
+    })();
+  </script>
+</body>
+</html>
