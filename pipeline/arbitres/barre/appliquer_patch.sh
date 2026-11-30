@@ -1,12 +1,13 @@
 # Ajoute la barre guide à GADGET-4 (src/gravity/grav_external.cc) et déclare l'option. Repart des fichiers d origine (git checkout), donc relançable.
 set -e
+B="$(cd "$(dirname "$0")" && pwd)"
 cd ~/arbitres/gadget4
 git checkout -- src/gravity/grav_external.cc Template-Config.sh documentation/04_config-options.md
-python3 - <<'PY'
+BARRE_DIR="$B" python3 - <<'PY'
 import os
 p = 'src/gravity/grav_external.cc'
 s = open(p).read()
-bloc = open(os.path.expanduser('/mnt/c/dev/univers-arbitres/pipeline/arbitres/barre/guide_barre.patch.cc')).read()
+bloc = open(os.path.join(os.environ['BARRE_DIR'], 'guide_barre.patch.cc')).read()
 ancre = '#endif\n    }\n}\n'
 assert s.count(ancre) == 1
 s = s.replace(ancre, '#endif\n' + bloc + '    }\n}\n')

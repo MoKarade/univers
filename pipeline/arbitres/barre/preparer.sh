@@ -3,7 +3,7 @@
 # CFG : Config.sh (barre guide de la Voie lactée, par défaut) ou Config_m31.sh (barre guide d'Andromède).
 set -eo pipefail
 D=$1; NPZ=$2; DUREE=$3; TLIM=$4; shift 4; OPT="$*"
-B=/mnt/c/dev/univers-arbitres/pipeline/arbitres/barre
+B="$(cd "$(dirname "$0")" && pwd)"
 CFG=${CFG:-Config.sh}; EXE=Gadget4-${CFG%.sh}
 export PATH=~/arbitres/bin:$PATH
 cd ~/arbitres/gadget4

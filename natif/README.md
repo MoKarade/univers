@@ -59,7 +59,7 @@ double précision dans les shaders : tous disponibles. Pixel du centre 255 127 0
 - `src/fenetre.cpp` : fenêtre interactive. Glisser la souris pour tourner la tête ; W A S D ou les flèches pour
   se déplacer ; E / Q pour monter et descendre ; molette pour la vitesse ; Origine pour revenir au Soleil ;
   Échap pour quitter. Le titre donne la cadence, la distance au Soleil et la vitesse.
-- `installer.ps1` : range le programme, ses shaders et `etoiles.bin` dans `C:\dev\Univers-PC` et pose le raccourci
+- `installer.ps1` : range le programme, ses shaders et `etoiles.bin` dans `donnees\pc` (ou `$env:UNIVERS_PC_DIR`) et pose le raccourci
   « Univers PC » sur le Bureau.
 
 Contrôles (PC seulement, aucune fenêtre visible) :

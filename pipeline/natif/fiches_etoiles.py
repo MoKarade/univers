@@ -45,7 +45,7 @@ Sources (requêtes TAP/ADQL en lots, réponses brutes gardées dans C:\\tmp\\fic
   Grandeur déduite par ce script : distance d'après la parallaxe SIMBAD, d (al) = 3,2615638 / parallaxe (″),
   incertitude dissymétrique 1/(p-σ), 1/(p+σ) ; non écrite si la parallaxe vaut moins de 3 fois son incertitude.
 
-Usage : python fiches_etoiles.py [dossier des données de l'appli (défaut C:\\dev\\Univers-PC)] [sortie (défaut
+Usage : python fiches_etoiles.py [dossier des données de l'appli (défaut donnees\\pc ou $UNIVERS_PC_DIR)] [sortie (défaut
         C:\\tmp\\fiches\\etoiles.tsv)]. Relancer réutilise le cache (supprimer C:\\tmp\\fiches\\cache\\etoiles pour
         tout redemander).
 """
@@ -55,6 +55,7 @@ import hashlib
 import html
 import io
 import math
+import os
 import re
 import sys
 import time
@@ -63,7 +64,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-DONNEES = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(r"C:\dev\Univers-PC")
+_PC_DEFAUT = Path(os.environ.get("UNIVERS_PC_DIR", Path(__file__).resolve().parents[2] / "donnees" / "pc"))
+DONNEES = Path(sys.argv[1]) if len(sys.argv) > 1 else _PC_DEFAUT
 SORTIE = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(r"C:\tmp\fiches\etoiles.tsv")
 CACHE = Path(r"C:\tmp\fiches\cache\etoiles")
 

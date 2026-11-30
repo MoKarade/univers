@@ -33,7 +33,7 @@ vitesse de libération = sqrt(2GM/R), incertitudes propagées. Valeurs données 
 
 Usage :
     python fiches_systeme_solaire.py [lunes.tsv] [sortie.tsv] [dossier cache]
-Défauts : C:\\dev\\Univers-PC\\lunes.tsv, C:\\tmp\\fiches\\systeme_solaire.tsv,
+Défauts : donnees\\pc\\lunes.tsv (ou $UNIVERS_PC_DIR\\lunes.tsv), C:\\tmp\\fiches\\systeme_solaire.tsv,
           C:\\tmp\\fiches\\cache\\systeme_solaire
 """
 import datetime
@@ -47,7 +47,8 @@ import urllib.parse
 import urllib.request
 from decimal import Decimal
 
-LUNES_DEFAUT = r'C:\dev\Univers-PC\lunes.tsv'
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+LUNES_DEFAUT = os.path.join(_PC_DIR, 'lunes.tsv')
 SORTIE_DEFAUT = r'C:\tmp\fiches\systeme_solaire.tsv'
 CACHE_DEFAUT = r'C:\tmp\fiches\cache\systeme_solaire'
 SSD = 'https://ssd.jpl.nasa.gov/'

@@ -10,12 +10,16 @@ Simulation 3D de l'univers dans le navigateur (three.js 0.149.0), du système so
 - Pas de faux contrôle. Ce qui n'a pas été vu ou mesuré est dit tel quel.
 - Toute donnée affichée garde sa source et son statut : mesuré, calculé ici, ou supposé. Ne jamais présenter une supposition comme une mesure.
 - `app/gen/` est généré. On ne l'édite pas à la main : on régénère avec `pipeline/`. Seule exception, quand les sources brutes manquent : un script versionné qui applique au fichier la même modification qu'au générateur (ex. `pipeline/data2_sans_cles_mortes.py`).
+- **Validation Vulkan obligatoire** (`natif/README.md`) : tout essai ou code qui touche la carte graphique (shader, tampon, libération, relecture) passe d'abord avec `--validation` (`VK_LAYER_KHRONOS_validation`, `UNIVERS_VALIDATION=1`, code de sortie `3` en cas d'erreur), et `--validation-gpu` (`UNIVERS_VALIDATION=gpu`) si un shader est neuf ou modifié. Toujours exécuté **seul sur la carte** (`readBack` avant `release`). Hors SDK installé, pointer `VK_ADD_LAYER_PATH` vers le dossier `Bin` contenant `VkLayer_khronos_validation.json`.
+- **Données consolidées (`donnees/`, gitignoré)** : `donnees/pc/` (`UNIVERS_PC_DIR`), `donnees/ondes/` (`UNIVERS_ONDES_DATA`), `donnees/contraint/`, `donnees/raw/`. Préserver les liens physiques NTFS de `donnees/pc/` vers `C:\tmp\natif\*` (jamais de copie inter-volumes).
 
 ## Construire et tester
-- Construire : `python3 app/build.py` écrit `dist/index.html` (page autonome).
-- Tests de calcul : `for f in app/test/*.test.js; do node "$f" || exit 1; done`
-- Tests à l'écran : `python3 app/test/shots.py desk '<spec JSON>'` (Playwright, rendu logiciel, pas de carte graphique).
-- Crochets de test dans la page : `window.__U` (état `S`, image `F`, rendu `Rr`, `goName`, `evGo`, `parseWhen`, `eclipseScan`…).
+- Web — Construire : `python app/build.py` écrit `dist/index.html` (page autonome).
+- Web — Tests de calcul : `for f in app/test/*.test.js; do node "$f" || exit 1; done` (26 tests).
+- Web — Tests à l'écran : `python app/test/shots.py desk '<spec JSON>'` (Playwright, rendu logiciel, pas de carte graphique).
+- Web — Crochets de test dans la page : `window.__U` (état `S`, image `F`, rendu `Rr`, `goName`, `evGo`, `parseWhen`, `eclipseScan`…).
+- Natif (`C:\dev\outils-natif`) : `bash natif/controle.sh` (défauts `/c/tmp/natif/build-controle` et `donnees/pc`), `cmake -S natif ... -G Ninja`, `glslang -V --quiet -Inatif/shaders`.
+- Pipeline Python : `pipeline/**/test_*.py` (les modules pytest sans `__main__` s'exécutent via leurs fonctions `test_*()`).
 
 ## Pièges déjà rencontrés
 - Une ligne porte souvent plusieurs instructions : un commentaire `//` ajouté en fin d'instruction efface la suite de la ligne.
@@ -26,6 +30,9 @@ Simulation 3D de l'univers dans le navigateur (three.js 0.149.0), du système so
 
 ## Où lire
 - `HANDOVER.md` : état, architecture, sources, vérifié ou non.
+- `natif/README.md` : outils natifs, règle `--validation` / `--validation-gpu`, essais PC.
+- `docs/ANALYSE_35_DOSSIERS.md` & `docs/INVENTAIRE_CONSOLIDATION.md` : analyse des 35 dossiers et journal de consolidation.
+- `docs/contrat-etoiles-visibles.md` : contrat des catalogues d'étoiles visibles.
 - `docs/mission-lot1.md` : la mission en cours et ses tâches.
 - `docs/gestes-marc.md` : ce que seul Marc peut faire.
 

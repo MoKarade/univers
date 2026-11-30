@@ -82,4 +82,4 @@ Univers lointain
 ## Mettre à jour
 
 Changer une valeur de référence : la constante dans `completude.h`, avec sa source et sa date, puis ce fichier.
-Contrôle : `essai_completude C:\dev\Univers-PC` (les valeurs attendues sont relevées à part, avec numpy et Python).
+Contrôle : `essai_completude donnees\pc` (les valeurs attendues sont relevées à part, avec numpy et Python).

@@ -4,16 +4,24 @@
 # Usage : setsid nohup bash balayage_wsl.sh PREMIERE DERNIERE [FILS=8] &
 set -uo pipefail
 PREMIERE=$1; DERNIERE=$2; FILS=${3:-8}
-DEPOT=/mnt/c/dev/univers-contraint/pipeline/contraint
+DEPOT="$(cd "$(dirname "$0")/.." && pwd)"
+RACINE="$(cd "$DEPOT/../.." && pwd)"
+if [ -n "${UNIVERS_CONTRAINT_RESULTATS:-}" ]; then
+  RES="$UNIVERS_CONTRAINT_RESULTATS"
+elif [ -d "$DEPOT/resultats" ]; then
+  RES="$DEPOT/resultats"
+else
+  RES="$RACINE/donnees/contraint"
+fi
 JOURNAL=$HOME/contraint/rc/balayage.log
 for g in $(seq "$PREMIERE" "$DERNIERE"); do
   [ -f "$HOME/contraint/rc/rcj$g/bilan.txt" ] && continue
-  until [ -f "$DEPOT/resultats/rcj_${g}_genetic_128.npy" ]; do sleep 30; done
+  until [ -f "$RES/rcj_${g}_genetic_128.npy" ]; do sleep 30; done
   sleep 5                                                     # laisse finir l'écriture
-  while [ -f "$DEPOT/resultats/pause.txt" ]; do sleep 60; done
+  while [ -f "$RES/pause.txt" ]; do sleep 60; done
   echo "$(date -Is) début graine $g" >> "$JOURNAL"
-  bash "$DEPOT/calcul/lancer_graine.sh" rcj "$g" "$FILS" >> "$JOURNAL" 2>&1
-  rm -f "$DEPOT/resultats/rcj_${g}_genetic_128.npy"
+  UNIVERS_CONTRAINT_RESULTATS="$RES" bash "$DEPOT/calcul/lancer_graine.sh" rcj "$g" "$FILS" >> "$JOURNAL" 2>&1
+  rm -f "$RES/rcj_${g}_genetic_128.npy"
   python3 - "$HOME/contraint/rc/rcj$g/bilan.txt" >> "$JOURNAL" <<'EOF'
 import json, sys
 t = open(sys.argv[1]).read(); b = json.loads(t[t.index('{'):])

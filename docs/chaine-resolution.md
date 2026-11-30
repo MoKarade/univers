@@ -13,7 +13,7 @@ Tout le code est sur la branche `film-3`, dossier `pipeline/fusion`. Les command
 - un dossier de données `$D` rangé comme `C:/tmp/natif` : `gaia/gaia.bin`, `gaia/gaia_b.bin`, `gaia/gaia_agrege.bin`,
   `donnees/etoiles.bin`, `donnees/etoiles-visibles/` (contrats des étoiles visibles, dont
   `etoiles_visibles_voie_lactee.npz.film1`), `spirales-sortie/` (contrats des voisines) ;
-- la marée : `maree_ciel_reel.csv` (`C:/dev/univers-contraint/pipeline/contraint/tables_raccord/ciel_reel/`) ;
+- la marée : `maree_ciel_reel.csv` (`pipeline/contraint/tables_raccord/ciel_reel/`) ;
 - les traceurs, qui ne dépendent pas de la résolution : `C:/tmp/natif/groupe-local-3/traceurs/gaia.npz` et `naines.npz` ;
 - l'état de départ des orbites déjà réglé : `C:/tmp/analyse-architecture/galaxies/v25/tir11/etat_corrige.json`.
 

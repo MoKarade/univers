@@ -7,7 +7,7 @@
 // 2. Mouvement de M77 : nom et forme suivent le même facteur d'échelle, sans saut à ±3 Ma.
 // 3. Inventaire : chaque galaxie nommée et placée, vue de face à 8 fois son rayon dessiné (Soleil suivi), doit se choisir
 //    d'un clic sur son centre ET à mi-rayon. Les échecs sont comptés par famille et les premiers sont nommés.
-// Usage : essai_selection <dossier des données de l'appli, par ex. C:\dev\Univers-PC>
+// Usage : essai_selection <dossier des données de l'appli, par ex. donnees\pc>
 #include <chrono>
 #include <cstdio>
 #include <map>

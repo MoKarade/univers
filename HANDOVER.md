@@ -15,17 +15,31 @@ Cette forme est au plafond : une page de 16 Mo au plus, des fichiers attachés d
 - Construction : Claude Code sur ce dépôt. Aucune commande sur le PC de Marc.
 
 ## Arborescence
-- `app/src/` : le code de la page. `app/gen/` : données générées, embarquées dans la page. `app/build.py` : assemble le tout en un seul fichier HTML. `app/test/` : tests.
-- `pipeline/` : scripts qui ont produit les données. Écrits au fil de l'eau, voir `pipeline/README.md`.
-- `infra/` : brouillons de configuration Firebase. Non testés.
-- `docs/` : la mission en cours, les gestes de Marc, le format de tuiles proposé.
-- Hors dépôt : le dossier `seed/` (135 Mo, 17 fichiers), remis à part. Ce sont les fichiers aujourd'hui attachés à l'artefact.
+- `app/src/` : le code de la page. `app/gen/` : données générées, embarquées dans la page. `app/build.py` : assemble le tout en `dist/index.html` (gitignoré). `app/test/` : 26 tests JS et scripts Playwright.
+- `natif/` : application PC C++20 / Vulkan / ImGui (`src/`, `physique/`, `shaders/`, `CMakeLists.txt`, `controle.sh`, `installer.ps1`, `mesure_cadence.sh`, `README.md`).
+- `pipeline/` : scripts Python/GPU/WSL de données et de simulation (`sources/`, `natif/`, `fusion/`, `contraint/`, `arbitres/`, `ondes/`, `champ/`, `constantes/`, `etoiles/`, `gravite/`, `quantique/`, `tex/`, `raw/`).
+- `infra/` : configuration Firebase Hosting + Storage.
+- `docs/` : spécifications, contrat étoiles visibles, audits, `ANALYSE_35_DOSSIERS.md`, `INVENTAIRE_CONSOLIDATION.md`.
+- `captures/` : captures visuelles (`revue-film1/`, `interface-minimaliste.png`, etc.).
+- `donnees/` (gitignoré) : données lourdes consolidées sur disque :
+  - `donnees/pc/` (`UNIVERS_PC_DIR` par défaut) : binaire et données de l'appli PC (ex-`C:\dev\Univers-PC`, dont 256 liens physiques NTFS vers `C:\tmp\natif\*`).
+  - `donnees/ondes/` (`UNIVERS_ONDES_DATA` par défaut) : cache HiPS, paquets de tuiles, journaux (ex-`C:\dev\univers-ondes-donnees`).
+  - `donnees/contraint/` : sorties `.npy`/`.npz` consolidées de `pipeline/contraint/resultats/`.
+  - `donnees/raw/` : archives brutes (dont `mist.txz`).
+- `rapport-univers.html` : rapport visuel autonome (prévu au jalon suivant).
+- Hors dépôt : le dossier `seed/` (135 Mo, 17 fichiers), et `C:\tmp\natif\*` (données brutes/caches liés par liens physiques).
 
 ## Construire et tester
-- `python3 app/build.py` écrit `dist/index.html`. Vérifié : ce fichier est identique, octet pour octet, à la page publiée le 11 novembre 2026.
-- `for f in app/test/*.test.js; do node "$f" || exit 1; done` : 26 tests de calcul (au 26/11/2026). La CI les lance par 4 en parallèle (`.github/workflows/controles.yml`).
-- `python3 app/test/shots.py desk '<spec JSON>'` : captures d'écran sans carte graphique (Playwright, rendu logiciel). La spec est une liste de pas `["js", "<code>", null]` ; le code dispose de `window.__U`.
-- Variables utiles : `U_URL` (adresse de la page), `U_INIT` (script lancé avant la page, par exemple `window.__TILES=[]; window.__PHOTOS=[];` pour tester sans fichiers en flux).
+- Web : `python app/build.py` écrit `dist/index.html`.
+- Web JS : `for f in app/test/*.test.js; do node "$f" || exit 1; done` : 26 tests de calcul (la CI les lance par 4 en parallèle via `.github/workflows/controles.yml`).
+- Web écran : `python app/test/shots.py desk '<spec JSON>'` : captures d'écran sans carte graphique (Playwright, rendu logiciel). Variables utiles : `U_URL`, `U_INIT`.
+- Natif (`C:\dev\outils-natif`) : `bash natif/controle.sh` (construit dans `/c/tmp/natif/build-controle` contre `donnees/pc`, valide les shaders `glslang -V` et lance 19 contrôles), `cmake -S natif/physique ... -G Ninja`, et essais Vulkan GPU avec `--validation` / `--validation-gpu` (`VK_ADD_LAYER_PATH` vers `VkLayer_khronos_validation.json`, seul sur la carte).
+- Pipeline Python : `pipeline/**/test_*.py` (et appels directs des `test_*()` sur les modules pytest sans pytest).
+
+## Consolidation des 35 dossiers
+- Regroupement dans `c:\dev\univers` sur la base `appli-pc` (`129446e8`) avec intégration dans l'ordre exact de : `main` (`b551bf1`), `interface-accessible` (`f0046f0b`), `carte-partagee` (`fd79a731`), `forme-nuages` (`fac69975`), `depart-contraint` (`388763e1`), `gaz-physique-film-3` (`5cc4576e`) et `film-3-precision` (`dae4d3ca`, résolution des 3 hunks de `pipeline/fusion/gaz_galaxie.py`).
+- Branches nommées conservées sans fusion dans `appli-pc` : `etoiles-vie` (`c877e36c`) et `galaxie-entiere` (`9c7e401b`).
+- Traçabilité vérifiée sur les 21 067 entrées de l'inventaire initial : voir `docs/INVENTAIRE_CONSOLIDATION.md`.
 
 ## Qui fait quoi dans le code
 - `20_physics.js` : positions des planètes et de la Lune, cosmologie (équations de Friedmann), mouvement des étoiles.

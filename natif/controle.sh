@@ -5,12 +5,12 @@
 # essai_vulkan et la capture finale utilisent la carte graphique, quelques secondes.
 #
 # Usage : bash natif/controle.sh [dossier de fabrication] [dossier des données]
-#   défauts : /c/tmp/natif/build-controle et /c/dev/Univers-PC
+#   défauts : /c/tmp/natif/build-controle et <dépôt>/donnees/pc (ou UNIVERS_PC_DIR)
 # Rend 0 si tout passe. La dernière ligne dit PASSE ou ECHEC.
 set -u
 ICI="$(cd "$(dirname "$0")" && pwd)"
 B="${1:-/c/tmp/natif/build-controle}"
-D="${2:-/c/dev/Univers-PC}"
+D="${2:-${UNIVERS_PC_DIR:-$ICI/../donnees/pc}}"
 T=/c/dev/outils-natif
 export PATH="$T/llvm-mingw-20261104-ucrt-x86_64/bin:$T/cmake-4.4.5-windows-x86_64/bin:$T:$T/glslang/bin:$PATH"
 # Cassures de continuité connues (docs/revue-detaillee.md). Ce nombre ne doit que baisser : le remettre à jour à la baisse

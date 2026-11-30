@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Avancement des calculs de fond du fil physique, pour le panneau de l'appli PC (format fixé par le fil appli PC).
 
-Dossier C:\\dev\\Univers-PC\\avancement\\ : un fichier NOM.txt (UTF-8) par tâche, écrit dans NOM.tmp puis renommé, toutes les
+Dossier donnees\\pc\\avancement\\ (ou $UNIVERS_PC_DIR\\avancement\\) : un fichier NOM.txt (UTF-8) par tâche, écrit dans NOM.tmp puis renommé, toutes les
 20 s. Lignes : nom=, fait=, total=, unite=, debut=, maj= (heure locale du PC, ISO, sans fuseau), etat= (en cours, en pause,
 terminé, échec), detail=. Les valeurs sont LUES dans les journaux des calculs (aucune estimation).
 Usage : python avancement.py   (s'arrête seul quand toutes les tâches sont terminées ou en échec)
 """
 import datetime as dt, glob, os, re, sys, time
 
-DOSSIER = r'C:\dev\Univers-PC\avancement'
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+DOSSIER = os.path.join(_PC_DIR, 'avancement')
 NATIF = r'C:\tmp\natif'
 
 

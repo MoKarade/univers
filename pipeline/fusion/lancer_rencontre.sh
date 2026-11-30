@@ -17,7 +17,8 @@ GAZ=""; [ "${UNIVERS_GAZ:-0}" != "0" ] && GAZ="--gaz=${UNIVERS_GAZ}"; [ -n "${UN
 [ -n "${UNIVERS_PAS_MA:-}" ] && GAZ="$GAZ --pas-ma=$UNIVERS_PAS_MA"; [ -n "${UNIVERS_PAS_RENCONTRE_MA:-}" ] && GAZ="$GAZ --pas-rencontre-ma=$UNIVERS_PAS_RENCONTRE_MA"; [ -n "${UNIVERS_RENCONTRES:-}" ] && GAZ="$GAZ --rencontres=$UNIVERS_RENCONTRES"
 TR="${UNIVERS_TRACEURS:-C:/tmp/natif/donnees/etoiles-visibles}"      # dossier des étoiles visibles
 S="${1:-C:/tmp/natif/groupe-local}"
-export PYTHONIOENCODING=utf-8 UNIVERS_AVANCEMENT=C:/dev/Univers-PC/avancement
+PC_DIR="${UNIVERS_PC_DIR:-$(cygpath -m "$ICI/../.." 2>/dev/null || (cd "$ICI/../.." && pwd))/donnees/pc}"
+export PYTHONIOENCODING=utf-8 UNIVERS_AVANCEMENT="${UNIVERS_AVANCEMENT:-$PC_DIR/avancement}"
 mkdir -p "$S"
 cd "$ICI" || exit 1
 VERROU="$S/lanceur.pid"

@@ -3,7 +3,7 @@
 // 481 points d'étoiles à moins de 10 pc, dont 11 paires de deux catalogues à moins de 0,02 al ; 41 149 étoiles du
 // catalogue principal sans vitesse radiale (avant etoiles_sans_vr.txt) ; galaxies du Groupe local : completude_groupe_local.h ;
 // dont 15 avec un fichier de la NASA installé (pas Uranus), plus la Lune.
-// Usage : essai_completude <dossier des données de l'appli, par ex. C:\dev\Univers-PC>
+// Usage : essai_completude <dossier des données de l'appli, par ex. donnees\pc>
 #include <cstdio>
 #include <fstream>
 

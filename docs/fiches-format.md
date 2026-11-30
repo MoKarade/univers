@@ -5,7 +5,7 @@ mesurées avec incertitudes, catalogue source et référence, hypothèses et mod
 
 ## Où
 
-- Fichiers `fiches/*.tsv` à côté du programme (dossier d'installation, ex. `C:\dev\Univers-PC\fiches\`).
+- Fichiers `fiches/*.tsv` à côté du programme (dossier d'installation, ex. `donnees\pc\fiches\`, ou `$UNIVERS_PC_DIR\fiches\`).
 - Écrits par `pipeline/natif/fiches_*.py` (un script par famille), lus par `natif/src/fiches.h`.
 - Les grandeurs que l'appli peut déduire elle-même (distance du moment, vitesse, coordonnées galactiques…) sont
   calculées dans l'appli (`interface_fiche.h`) et marquées « calculé ».

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Fichiers d'avancement de l'appli PC (C:\\dev\\Univers-PC\\avancement\\*.txt) -> un CSV pour la page d'avancement des calculs
+"""Fichiers d'avancement de l'appli PC (donnees\\pc\\avancement\\*.txt ou $UNIVERS_PC_DIR\\avancement\\*.txt) -> un CSV pour la page d'avancement des calculs
 (tableau de bord claude.ai). Valeurs recopiées telles quelles ; le pourcentage et le temps restant sont calculés sur la page.
 Usage : python avancement_csv.py <sortie.csv>
 """
 import csv, glob, os, sys
 
-DOSSIER = r'C:\dev\Univers-PC\avancement'
+_PC_DIR = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+DOSSIER = os.path.join(_PC_DIR, 'avancement')
 CHAMPS = ['tache', 'nom', 'fait', 'total', 'unite', 'debut', 'maj', 'etat', 'detail']
 
 

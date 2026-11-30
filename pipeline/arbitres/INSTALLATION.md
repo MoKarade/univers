@@ -32,7 +32,7 @@ Vérifié par `dpkg -l` : OpenMPI 4.1.6, HDF5 1.10.10, GSL 2.7.1, FFTW 3.3.10, c
 |---|---|---|
 | venv Python 3.14.7 | `%LOCALAPPDATA%\univers-arbitres-venv` (voir note) | 67 Mo |
 | rebound 5.2.3 (roue officielle win_amd64), numpy 2.5.5 | dans ce venv | (compris) |
-| script + résultats | `C:\dev\univers-natif\pipeline\arbitres\` | 0,55 Mo |
+| script + résultats | `C:\dev\univers\pipeline\arbitres\` | 0,55 Mo |
 
 Commandes :
 ```

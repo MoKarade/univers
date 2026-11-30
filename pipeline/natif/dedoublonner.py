@@ -2,7 +2,7 @@
 """Remplace par un lien dur chaque fichier d'un dossier de travail identique (octet pour octet) à celui installé.
 
 Pourquoi (Marc, 12/11/2026 : garder beaucoup de place libre sur le PC) : installer.ps1 COPIE les fichiers du dossier de
-travail vers C:\\dev\\Univers-PC ; chaque donnée existait donc deux fois sur le disque. Un lien dur garde les deux noms
+travail vers donnees\\pc ; chaque donnée existait donc deux fois sur le disque. Un lien dur garde les deux noms
 pour un seul contenu. Rien n'est effacé si le contenu diffère (comparaison complète par empreinte SHA-256).
 Usage : python dedoublonner.py <dossier installé> <dossier de travail> [<dossier de travail> ...]
 """

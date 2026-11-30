@@ -6,11 +6,19 @@
 # Durée mesurée : 30 min sur 8 fils (graine rc 1, 19/11/2026).
 set -euo pipefail
 PREFIXE=$1; GRAINE=$2; FILS=${3:-8}; CENTRE=${4:-"324.30 309.60 326.65"}
-DEPOT=/mnt/c/dev/univers-contraint/pipeline/contraint
+DEPOT="$(cd "$(dirname "$0")/.." && pwd)"
+RACINE="$(cd "$DEPOT/../.." && pwd)"
+if [ -n "${UNIVERS_CONTRAINT_RESULTATS:-}" ]; then
+  RES="$UNIVERS_CONTRAINT_RESULTATS"
+elif [ -d "$DEPOT/resultats" ]; then
+  RES="$DEPOT/resultats"
+else
+  RES="$RACINE/donnees/contraint"
+fi
 TRAVAIL=$HOME/contraint/rc
 NOM=${PREFIXE}${GRAINE}
 mkdir -p "$TRAVAIL/$NOM" && cd "$TRAVAIL/$NOM"
-cp "$DEPOT/resultats/${PREFIXE}_${GRAINE}_genetic_128.npy" champ.npy
+cp "$RES/${PREFIXE}_${GRAINE}_genetic_128.npy" champ.npy
 # graine des petites échelles (non contraintes) des niveaux de zoom : déduite de la graine
 sed -e "s|^outname .*|outname ${NOM}|" \
     -e "s|^random_seed_real_space .*|random_seed_real_space $((1000 + GRAINE))|" \

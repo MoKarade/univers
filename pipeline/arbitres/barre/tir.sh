@@ -1,7 +1,7 @@
 # Tir bloquant (à lancer en tâche de fond depuis Windows) : régénère param.txt puis lance GADGET-4.
 # Usage : bash tir.sh <dossier> <durée Ga> <limite CPU s> [np=8] [reprise=0|1]
 D=$1; DUREE=$2; TLIM=$3; NP=${4:-8}; REPRISE=${5:-0}
-B=/mnt/c/dev/univers-arbitres/pipeline/arbitres/barre
+B="$(cd "$(dirname "$0")" && pwd)"
 cd $D || exit 1
 TMAX=$(python3 -c "print(round($DUREE/0.9778, 6))")
 sed -i "s|^TimeLimitCPU .*|TimeLimitCPU              $TLIM|; s|^TimeMax	.*|TimeMax	            $TMAX|" param.txt      # param.txt vient de preparer.sh (adoucissements du départ)

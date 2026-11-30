@@ -9,7 +9,8 @@
 set -u
 EXE=$1; OUT=$2; shift 2
 DATES=("$@"); [ ${#DATES[@]} -eq 0 ] && DATES=(maintenant 1000027 100000027 4000000027)
-D=/c/dev/Univers-PC
+ICI="$(cd "$(dirname "$0")" && pwd)"
+D="${UNIVERS_PC_DIR:-$ICI/../donnees/pc}"
 mkdir -p "$OUT"
 for d in "${DATES[@]}"; do
   args=()

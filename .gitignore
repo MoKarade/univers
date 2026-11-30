@@ -5,4 +5,11 @@ __pycache__/
 # Clé Firebase : jamais dans le dépôt
 *service-account*.json
 cle.json
+# Données lourdes, caches et sorties locales
+donnees/
 pipeline/fusion/sortie/
+pipeline/contraint/resultats/
+captures/*.ppm
+essai.ppm
+univers-validation.log
+build*/

@@ -33,7 +33,7 @@ Sorties (l'appli concatène les lignes d'un même astre ; fichiers lus dans l'or
 - galaxies_1_leda.tsv, galaxies_2_cf4.tsv, galaxies_3_sga.tsv : format « tableau » (une ligne par astre).
 
 Usage : python fiches_galaxies.py [dossier des données de l'appli] [dossier de sortie]
-        (par défaut C:\\dev\\Univers-PC et C:\\tmp\\fiches)
+        (par défaut donnees\\pc ou $UNIVERS_PC_DIR, et C:\\tmp\\fiches)
 """
 import csv
 import json
@@ -954,7 +954,8 @@ def sexa(s, heures):
 
 
 def main():
-    donnees = sys.argv[1] if len(sys.argv) > 1 else r'C:\dev\Univers-PC'
+    _pc_defaut = os.environ.get('UNIVERS_PC_DIR', os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'donnees', 'pc'))
+    donnees = sys.argv[1] if len(sys.argv) > 1 else _pc_defaut
     sortie = sys.argv[2] if len(sys.argv) > 2 else r'C:\tmp\fiches'
     os.makedirs(CACHE, exist_ok=True)
     app = lire_appli(donnees)
