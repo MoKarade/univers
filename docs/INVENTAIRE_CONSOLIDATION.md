@@ -1,6 +1,8 @@
 # Inventaire et Traçabilité de la Consolidation (35 dossiers → `c:\dev\univers`)
 
-- **Date de vérification :** 2026-11-30T16:36:30Z
+- **Date de vérification :** 2026-11-30T19:39:08Z (`consolidation_traceability_report.json`)
+- **Commit code/tests vérifié (`<C1>`) :** `c4f5c5e` sur `appli-pc` (`692` commits sur la branche active, `831` commits toutes branches confondues ; avec le présent commit de synchronisation documentaire `HEAD` : `appli-pc` (693 commits), total `--all` (832 commits))
+- **État disque réel (`c4f5c5e` → `HEAD` doc-sync) :** `2 344` fichiers hors `.git/` (`2 728` fichiers incl. `.git/` à `c4f5c5e` ; `28 376 162 928` octets / `26,43 GiB`)
 - **Manifeste de référence :** `baseline_35_manifest.json` (`21067` entrées, `33 137 802 711` octets)
 - **Entrées non tracées (`untraced_count`) :** **0**
 - **Dossiers restants dans `c:\dev` hors `univers` :** `[]` (aucun des 34 autres dossiers ne subsiste)
@@ -8,16 +10,13 @@
 
 ## Répartition exacte des 21 067 entrées
 
-| Disposition | Nombre d'entrées | Justification |
+| Disposition (`consolidation_traceability_report.json`) | Nombre d'entrées | Justification |
 |---|---:|---|
-| `present_in_working_tree` | 16250 | Présent à son emplacement dans `c:\dev\univers` (travail actif ou données déplacées dans `donnees/`, `captures/`, `pipeline/`) |
-| `preserved_in_git_history` | 3476 | Anciennes révisions et branches nommées conservées dans l'entrepôt Git unifié (`c:\dev\univers\.git`, 3030 blobs indexés, 29 HEAD vérifiés) |
-| `consolidated_git_object_store` | 1272 | Métadonnées internes `.git/` fusionnées dans `c:\dev\univers\.git` (`git fsck --full` valide) |
-| `disposed_git_worktree_pointer` | 25 | Pointeurs `.git` des 25 worktrees démontés proprement (chaque commit HEAD conservé dans `.git`) |
-| `explicit_disposition_regenerable_pyc` | 39 | Caches Python `__pycache__/*.pyc` régénérables |
-| `explicit_disposition_regenerable_build` | 2 | Anciens `dist/index.html` régénérés par `python app/build.py` |
-| `explicit_disposition_temp_duplicate` | 2 | Doublons `essai.ppm` jetables identiques octet pour octet à `129446e8:essai.ppm` |
-| `explicit_disposition_deduplicated` | 1 | `00100M.track.eep` de `univers-mist-dl` identique SHA-256 à `pipeline/raw/mist_v1.2_feh0_00100M.track.eep` |
+| `moved` | 2235 | Fichiers déplacés ou conservés à leur emplacement cible principal dans `c:\dev\univers` (`donnees/`, `captures/`, `pipeline/`, etc.) |
+| `dedup_merged` | 13867 | Copies exactes SHA-256 fusionnées vers leur cible unique sur disque (`16 102` entrées dans l'arbre de travail avec `moved`, dont `00100M.track.eep`) |
+| `git_superseded` | 3625 | Révisions antérieures et branches nommées conservées dans `c:\dev\univers\.git` (`3 140` blobs indexés à `c4f5c5e`, `29` HEAD vérifiés) |
+| `git_metadata` | 1297 | Métadonnées internes `.git/` fusionnées (`1 272`) et pointeurs `.git` des `25` worktrees démontés proprement |
+| `temp_junk_documented` | 43 | Artefacts régénérables documentés (`39` `__pycache__/*.pyc` + `2` anciens `dist/index.html` + `2` `essai.ppm`) |
 | **Total** | **21067** | **100 % tracé (`UNTRACED = 0`)** |
 
 ## Charges déplacées et organisation cible dans `c:\dev\univers`
@@ -35,38 +34,38 @@
 
 | Dossier d'origine | Entrées | Non tracées | Détail des dispositions |
 |---|---:|---:|---|
-| `Univers-PC` | 280 | 0 | `present_in_working_tree`: 280 |
-| `univers` | 725 | 0 | `consolidated_git_object_store`: 437, `explicit_disposition_regenerable_build`: 1, `explicit_disposition_regenerable_pyc`: 1, `present_in_working_tree`: 224, `preserved_in_git_history`: 62 |
-| `univers-arbitres` | 601 | 0 | `disposed_git_worktree_pointer`: 1, `explicit_disposition_regenerable_pyc`: 2, `present_in_working_tree`: 466, `preserved_in_git_history`: 132 |
-| `univers-audit` | 864 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 718, `preserved_in_git_history`: 145 |
-| `univers-audit-doc` | 864 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 717, `preserved_in_git_history`: 146 |
-| `univers-bac-a-sable` | 569 | 0 | `disposed_git_worktree_pointer`: 1, `explicit_disposition_temp_duplicate`: 1, `present_in_working_tree`: 450, `preserved_in_git_history`: 117 |
-| `univers-contraint` | 670 | 0 | `disposed_git_worktree_pointer`: 1, `explicit_disposition_regenerable_pyc`: 5, `present_in_working_tree`: 543, `preserved_in_git_history`: 121 |
-| `univers-cycle` | 701 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 551, `preserved_in_git_history`: 149 |
-| `univers-espace` | 713 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 566, `preserved_in_git_history`: 146 |
-| `univers-etoiles` | 552 | 0 | `consolidated_git_object_store`: 75, `present_in_working_tree`: 359, `preserved_in_git_history`: 118 |
-| `univers-expo` | 723 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 577, `preserved_in_git_history`: 145 |
-| `univers-fiche` | 684 | 0 | `disposed_git_worktree_pointer`: 1, `explicit_disposition_regenerable_pyc`: 2, `present_in_working_tree`: 538, `preserved_in_git_history`: 143 |
-| `univers-fige` | 109 | 0 | `present_in_working_tree`: 104, `preserved_in_git_history`: 5 |
-| `univers-gaia-eclat` | 552 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 441, `preserved_in_git_history`: 110 |
-| `univers-galaxie` | 465 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 362, `preserved_in_git_history`: 102 |
-| `univers-gaz` | 830 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 679, `preserved_in_git_history`: 150 |
-| `univers-gaz-film3` | 555 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 434, `preserved_in_git_history`: 120 |
-| `univers-gravite` | 111 | 0 | `present_in_working_tree`: 102, `preserved_in_git_history`: 9 |
-| `univers-hors-galaxies` | 555 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 443, `preserved_in_git_history`: 111 |
-| `univers-interface` | 880 | 0 | `disposed_git_worktree_pointer`: 1, `explicit_disposition_regenerable_pyc`: 8, `present_in_working_tree`: 828, `preserved_in_git_history`: 43 |
-| `univers-m77` | 710 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 562, `preserved_in_git_history`: 147 |
-| `univers-mist-dl` | 2 | 0 | `explicit_disposition_deduplicated`: 1, `present_in_working_tree`: 1 |
-| `univers-natif` | 1030 | 0 | `consolidated_git_object_store`: 431, `explicit_disposition_regenerable_pyc`: 7, `explicit_disposition_temp_duplicate`: 1, `present_in_working_tree`: 471, `preserved_in_git_history`: 120 |
-| `univers-nuages` | 836 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 686, `preserved_in_git_history`: 149 |
-| `univers-ondes` | 408 | 0 | `disposed_git_worktree_pointer`: 1, `explicit_disposition_regenerable_pyc`: 3, `present_in_working_tree`: 315, `preserved_in_git_history`: 89 |
-| `univers-ondes-donnees` | 991 | 0 | `present_in_working_tree`: 991 |
-| `univers-perf` | 872 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 824, `preserved_in_git_history`: 47 |
-| `univers-precision` | 560 | 0 | `disposed_git_worktree_pointer`: 1, `explicit_disposition_regenerable_pyc`: 7, `present_in_working_tree`: 440, `preserved_in_git_history`: 112 |
-| `univers-revue` | 811 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 584, `preserved_in_git_history`: 226 |
-| `univers-revue-captures` | 7 | 0 | `present_in_working_tree`: 7 |
-| `univers-sources` | 508 | 0 | `consolidated_git_object_store`: 329, `explicit_disposition_regenerable_build`: 1, `explicit_disposition_regenerable_pyc`: 3, `present_in_working_tree`: 145, `preserved_in_git_history`: 30 |
-| `univers-spirales` | 553 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 441, `preserved_in_git_history`: 111 |
-| `univers-structures` | 581 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 460, `preserved_in_git_history`: 120 |
-| `univers-temps` | 567 | 0 | `disposed_git_worktree_pointer`: 1, `present_in_working_tree`: 450, `preserved_in_git_history`: 116 |
-| `univers-vue` | 628 | 0 | `disposed_git_worktree_pointer`: 1, `explicit_disposition_regenerable_pyc`: 1, `present_in_working_tree`: 491, `preserved_in_git_history`: 135 |
+| `Univers-PC` | 280 | 0 | `moved`: 280 |
+| `univers` | 725 | 0 | `git_metadata`: 437, `git_superseded`: 66, `moved`: 220, `temp_junk_documented`: 2 |
+| `univers-arbitres` | 601 | 0 | `dedup_merged`: 440, `git_metadata`: 1, `git_superseded`: 136, `moved`: 22, `temp_junk_documented`: 2 |
+| `univers-audit` | 864 | 0 | `dedup_merged`: 472, `git_metadata`: 1, `git_superseded`: 150, `moved`: 241 |
+| `univers-audit-doc` | 864 | 0 | `dedup_merged`: 712, `git_metadata`: 1, `git_superseded`: 151 |
+| `univers-bac-a-sable` | 569 | 0 | `dedup_merged`: 446, `git_metadata`: 1, `git_superseded`: 121, `temp_junk_documented`: 1 |
+| `univers-contraint` | 670 | 0 | `dedup_merged`: 446, `git_metadata`: 1, `git_superseded`: 133, `moved`: 85, `temp_junk_documented`: 5 |
+| `univers-cycle` | 701 | 0 | `dedup_merged`: 546, `git_metadata`: 1, `git_superseded`: 154 |
+| `univers-espace` | 713 | 0 | `dedup_merged`: 561, `git_metadata`: 1, `git_superseded`: 151 |
+| `univers-etoiles` | 552 | 0 | `dedup_merged`: 352, `git_metadata`: 75, `git_superseded`: 122, `moved`: 3 |
+| `univers-expo` | 723 | 0 | `dedup_merged`: 572, `git_metadata`: 1, `git_superseded`: 150 |
+| `univers-fiche` | 684 | 0 | `dedup_merged`: 533, `git_metadata`: 1, `git_superseded`: 148, `temp_junk_documented`: 2 |
+| `univers-fige` | 109 | 0 | `dedup_merged`: 104, `git_superseded`: 5 |
+| `univers-gaia-eclat` | 552 | 0 | `dedup_merged`: 437, `git_metadata`: 1, `git_superseded`: 114 |
+| `univers-galaxie` | 465 | 0 | `dedup_merged`: 358, `git_metadata`: 1, `git_superseded`: 106 |
+| `univers-gaz` | 830 | 0 | `dedup_merged`: 674, `git_metadata`: 1, `git_superseded`: 155 |
+| `univers-gaz-film3` | 555 | 0 | `dedup_merged`: 413, `git_metadata`: 1, `git_superseded`: 124, `moved`: 17 |
+| `univers-gravite` | 111 | 0 | `dedup_merged`: 102, `git_superseded`: 9 |
+| `univers-hors-galaxies` | 555 | 0 | `dedup_merged`: 439, `git_metadata`: 1, `git_superseded`: 115 |
+| `univers-interface` | 880 | 0 | `dedup_merged`: 713, `git_metadata`: 1, `git_superseded`: 50, `moved`: 108, `temp_junk_documented`: 8 |
+| `univers-m77` | 710 | 0 | `dedup_merged`: 557, `git_metadata`: 1, `git_superseded`: 152 |
+| `univers-mist-dl` | 2 | 0 | `dedup_merged`: 1, `moved`: 1 |
+| `univers-natif` | 1030 | 0 | `dedup_merged`: 219, `git_metadata`: 431, `git_superseded`: 124, `moved`: 248, `temp_junk_documented`: 8 |
+| `univers-nuages` | 836 | 0 | `dedup_merged`: 674, `git_metadata`: 1, `git_superseded`: 154, `moved`: 7 |
+| `univers-ondes` | 408 | 0 | `dedup_merged`: 311, `git_metadata`: 1, `git_superseded`: 93, `temp_junk_documented`: 3 |
+| `univers-ondes-donnees` | 991 | 0 | `git_superseded`: 6, `moved`: 985 |
+| `univers-perf` | 872 | 0 | `dedup_merged`: 812, `git_metadata`: 1, `git_superseded`: 54, `moved`: 5 |
+| `univers-precision` | 560 | 0 | `dedup_merged`: 429, `git_metadata`: 1, `git_superseded`: 117, `moved`: 6, `temp_junk_documented`: 7 |
+| `univers-revue` | 811 | 0 | `dedup_merged`: 579, `git_metadata`: 1, `git_superseded`: 231 |
+| `univers-revue-captures` | 7 | 0 | `moved`: 7 |
+| `univers-sources` | 508 | 0 | `dedup_merged`: 142, `git_metadata`: 329, `git_superseded`: 33, `temp_junk_documented`: 4 |
+| `univers-spirales` | 553 | 0 | `dedup_merged`: 436, `git_metadata`: 1, `git_superseded`: 116 |
+| `univers-structures` | 581 | 0 | `dedup_merged`: 455, `git_metadata`: 1, `git_superseded`: 125 |
+| `univers-temps` | 567 | 0 | `dedup_merged`: 446, `git_metadata`: 1, `git_superseded`: 120 |
+| `univers-vue` | 628 | 0 | `dedup_merged`: 486, `git_metadata`: 1, `git_superseded`: 140, `temp_junk_documented`: 1 |

@@ -918,7 +918,7 @@
     <div class="container">
       <div class="header-top">
         <div>
-          <p class="brand-eyebrow">MoKarade/univers · Branche active appli-pc (410e2b0)</p>
+          <p class="brand-eyebrow">MoKarade/univers · Branche active appli-pc (c4f5c5e) · +1 doc-sync</p>
           <p class="brand-sub">Analyse des 35 dossiers, consolidation vérifiée sans perte et feuille de route technique</p>
         </div>
         <button type="button" id="theme-toggle" class="theme-btn" aria-pressed="false">
@@ -944,9 +944,9 @@
           <span class="kpi-detail">24,94 Go préservés vers C:\tmp\natif\*</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Volume disque réel (post-M2)</span>
+          <span class="kpi-label">Volume disque réel (post-durcissement)</span>
           <strong class="kpi-value">26,43 GiB</strong>
-          <span class="kpi-detail">2 647 fichiers (−18 420 redondances, −4,44 GiB)</span>
+          <span class="kpi-detail">2 344 fichiers hors .git (2 728 incl. .git à c4f5c5e · −4,44 GiB)</span>
         </div>
       </div>
     </div>
@@ -969,7 +969,7 @@
     <h1 id="contenu-principal" tabindex="-1">Rapport consolidé du projet « Univers »</h1>
     <p class="lead">
       État vérifié sur disque et dans Git au 30 novembre 2026 après regroupement des 35 dossiers de <code>c:\dev</code>
-      dans l'espace actif unique <code>c:\dev\univers</code> (<code>appli-pc</code> @ <code>410e2b0</code>, <code>688</code> commits sur la branche active, <code>827</code> commits toutes branches confondues).
+      dans l'espace actif unique <code>c:\dev\univers</code> (<code>appli-pc</code>, code/tests vérifiés @ <code>c4f5c5e</code> + commit de synchronisation documentaire <code>HEAD</code>, <code>693</code> commits sur la branche active, <code>832</code> commits toutes branches confondues).
     </p>
 
     <!-- PANNEAU 0 : VUE D'ENSEMBLE -->
@@ -1000,27 +1000,27 @@
       <figure>
         <svg viewBox="0 0 920 265" role="img" aria-labelledby="svg-ov-title svg-ov-desc">
           <title id="svg-ov-title">Traçabilité exacte des 21 067 entrées et réduction de redondance</title>
-          <desc id="svg-ov-desc">Diagramme en barres horizontales montrant la répartition des 21 067 entrées avant consolidation et la réduction de 21 067 fichiers (30,86 GiB) à 2 647 fichiers (26,43 GiB).</desc>
+          <desc id="svg-ov-desc">Diagramme en barres horizontales montrant la répartition des 21 067 entrées avant consolidation et la réduction de 21 067 fichiers (30,86 GiB) à 2 344 fichiers hors .git (2 728 incl. .git à c4f5c5e, 26,43 GiB).</desc>
           <rect x="0" y="0" width="920" height="265" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
           <text x="24" y="34" fill="var(--text-primary)" font-size="16" font-weight="700">Bilan quantitatif de la consolidation (21 067 / 21 067 entrées tracées, 0 perte)</text>
 
           <!-- Barre empilée des 21 067 entrées (largeur utile 872px) -->
           <text x="24" y="64" fill="var(--text-secondary)" font-size="13" font-weight="600">Répartition des 21 067 entrées initiales :</text>
-          <rect x="24" y="76" width="672.5" height="32" fill="var(--chart-2)" />
-          <rect x="696.5" y="76" width="143.9" height="32" fill="var(--chart-1)" />
-          <rect x="840.4" y="76" width="52.6" height="32" fill="var(--chart-4)" />
-          <rect x="893.0" y="76" width="3.0" height="32" fill="var(--chart-3)" />
+          <rect x="24" y="76" width="666.5" height="32" fill="var(--chart-2)" />
+          <rect x="690.5" y="76" width="150.0" height="32" fill="var(--chart-1)" />
+          <rect x="840.5" y="76" width="53.7" height="32" fill="var(--chart-4)" />
+          <rect x="894.2" y="76" width="1.8" height="32" fill="var(--chart-3)" />
           <rect x="24" y="76" width="872" height="32" fill="none" stroke="var(--border-strong)" stroke-width="1.2" />
 
-          <!-- Légende des 8 dispositions -->
+          <!-- Légende des 5 dispositions canoniques -->
           <rect x="24" y="122" width="12" height="12" fill="var(--chart-2)" />
-          <text x="42" y="133" fill="var(--text-primary)" font-size="12.5">Arbre de travail &amp; données (16 250 · 77,1 %)</text>
-          <rect x="330" y="122" width="12" height="12" fill="var(--chart-1)" />
-          <text x="348" y="133" fill="var(--text-primary)" font-size="12.5">Historique Git préservé (3 476 · 16,5 %)</text>
-          <rect x="615" y="122" width="12" height="12" fill="var(--chart-4)" />
-          <text x="633" y="133" fill="var(--text-primary)" font-size="12.5">Objets .git/ unifiés (1 272 · 6,0 %)</text>
-          <rect x="24" y="144" width="12" height="12" fill="var(--chart-3)" />
-          <text x="42" y="155" fill="var(--text-secondary)" font-size="12">Dispositions explicites (69 · 0,3 %) : 39 .pyc + 25 pointeurs worktree + 2 dist/index.html + 2 essai.ppm + 1 doublon MIST dédupliqué</text>
+          <text x="42" y="133" fill="var(--text-primary)" font-size="12.5">Arbre de travail (2 235 moved + 13 867 dedup_merged = 16 102 · 76,4 %)</text>
+          <rect x="520" y="122" width="12" height="12" fill="var(--chart-1)" />
+          <text x="538" y="133" fill="var(--text-primary)" font-size="12.5">Historique Git (git_superseded : 3 625 · 17,2 %)</text>
+          <rect x="24" y="144" width="12" height="12" fill="var(--chart-4)" />
+          <text x="42" y="155" fill="var(--text-primary)" font-size="12">.git unifié (git_metadata : 1 297 = 1 272 .git + 25 worktrees · 6,2 %)</text>
+          <rect x="468" y="144" width="12" height="12" fill="var(--chart-3)" />
+          <text x="486" y="155" fill="var(--text-secondary)" font-size="12">Régénérables (43 · 0,2 % : 39 .pyc, 2 dist, 2 essai.ppm) · 3 140 blobs</text>
 
           <!-- Comparaison Avant / Après -->
           <line x1="24" y1="174" x2="896" y2="174" stroke="var(--border)" stroke-dasharray="4 4" />
@@ -1030,10 +1030,10 @@
 
           <text x="24" y="232" fill="var(--text-primary)" font-size="13.5" font-weight="700">Après (c:\dev\univers)</text>
           <rect x="185" y="218" width="291.2" height="20" rx="4" fill="var(--chart-2)" />
-          <text x="488" y="233" fill="var(--text-primary)" font-size="13" font-weight="600">2 647 fichiers · 26,43 GiB (−18 420 redondances, −4,44 GiB)</text>
+          <text x="488" y="233" fill="var(--text-primary)" font-size="13" font-weight="600">2 344 fichiers hors .git (2 728 incl. .git à c4f5c5e) · 26,43 GiB</text>
         </svg>
         <figcaption>
-          Figure 1 : Synthèse vérifiée depuis <a href="docs/INVENTAIRE_CONSOLIDATION.md">docs/INVENTAIRE_CONSOLIDATION.md</a> (état disque post-M2 hors ce fichier de rapport).
+          Figure 1 : Synthèse vérifiée depuis <a href="docs/INVENTAIRE_CONSOLIDATION.md">docs/INVENTAIRE_CONSOLIDATION.md</a> (<code>consolidation_traceability_report.json</code> généré le 2026-11-30T19:39:08Z sur <code>c4f5c5e</code>).
         </figcaption>
       </figure>
 
@@ -1189,10 +1189,10 @@
 
       <figure>
         <svg viewBox="0 0 920 260" role="img" aria-labelledby="svg-commits-title svg-commits-desc">
-          <title id="svg-commits-title">Activité Git chronologique du 11 au 30 novembre 2026 (827 commits)</title>
-          <desc id="svg-commits-desc">Histogramme des 827 commits répartis sur 16 journées actives, avec un pic de 303 commits le 12 novembre et 126 commits le 20 novembre.</desc>
+          <title id="svg-commits-title">Activité Git chronologique du 11 au 30 novembre 2026 (832 commits)</title>
+          <desc id="svg-commits-desc">Histogramme des 832 commits répartis sur 16 journées actives, avec un pic de 303 commits le 12 novembre, 126 commits le 20 novembre et 13 commits le 30 novembre.</desc>
           <rect x="0" y="0" width="920" height="260" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
-          <text x="24" y="30" fill="var(--text-primary)" font-size="15" font-weight="700">Commits par journée active (git log --all : 827 commits · branche appli-pc : 688 commits)</text>
+          <text x="24" y="30" fill="var(--text-primary)" font-size="15" font-weight="700">Commits par journée active (git log --all : 832 commits · branche appli-pc : 693 commits)</text>
 
           <!-- Axe horizontal base y=206, hauteur max 150px pour 303 commits -->
           <line x1="32" y1="206" x2="896" y2="206" stroke="var(--border-strong)" stroke-width="1.5" />
@@ -1272,9 +1272,9 @@
           <text x="851" y="194" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">3</text>
           <text x="851" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">28</text>
 
-          <!-- 30 nov: 8 -->
-          <rect x="870" y="198" width="24" height="8" rx="2" fill="var(--chart-4)" />
-          <text x="882" y="192" text-anchor="middle" fill="var(--text-primary)" font-size="10.5" font-weight="700">8</text>
+          <!-- 30 nov: 13 -->
+          <rect x="870" y="194" width="24" height="12" rx="2" fill="var(--chart-4)" />
+          <text x="882" y="188" text-anchor="middle" fill="var(--text-primary)" font-size="10.5" font-weight="700">13</text>
           <text x="882" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">30</text>
 
           <!-- Légende -->
@@ -1337,8 +1337,8 @@
           <p><code>interface-accessible</code> (<code>f0046f0b</code> : Okabe-Ito, contraste WCAG, texte agrandi) et <code>carte-partagee</code> (<code>fd79a731</code> : priorité GPU &amp; mode léger sur RTX 5080).</p>
         </li>
         <li class="timeline-item" data-phase="consolidation">
-          <div class="timeline-head"><span>2026-11-30</span><span class="badge badge-purple"><span aria-hidden="true">★</span> Consolidation 35 → 1</span><span>8 commits</span></div>
-          <p>7 merges ordonnés sur <code>origin/appli-pc</code>, préservation de <code>etoiles-vie</code> et <code>galaxie-entiere</code>, refactorisation des chemins vers <code>donnees/</code>, commit unifié <code>410e2b0</code> vérifié sans perte.</p>
+          <div class="timeline-head"><span>2026-11-30</span><span class="badge badge-purple"><span aria-hidden="true">★</span> Consolidation &amp; Durcissement</span><span>13 commits</span></div>
+          <p>7 merges ordonnés sur <code>origin/appli-pc</code>, préservation de <code>etoiles-vie</code> et <code>galaxie-entiere</code>, refactorisation des chemins vers <code>donnees/</code> (<code>410e2b0</code>), durcissement Tier 5 (<code>c4f5c5e</code>, <code>GAP-01</code>..<code>GAP-08</code> + <code>pipeline/test_hardening_tier5.py</code>) et synchronisation documentaire <code>HEAD</code>.</p>
         </li>
       </ol>
 
@@ -1346,7 +1346,7 @@
       <figure>
         <svg viewBox="0 0 920 270" role="img" aria-labelledby="svg-git-title svg-git-desc">
           <title id="svg-git-title">Graphe de convergence Git des 7 branches fusionnées et 2 branches préservées</title>
-          <desc id="svg-git-desc">Schéma montrant origin/appli-pc (129446e8) recevant 7 merges ordonnés jusqu'à 410e2b0, et deux branches nommées conservées sans fusion : etoiles-vie (16 conflits) et galaxie-entiere (11 conflits).</desc>
+          <desc id="svg-git-desc">Schéma montrant origin/appli-pc (129446e8) recevant 7 merges ordonnés puis le durcissement Tier 5 jusqu'à c4f5c5e (+1 doc-sync), et deux branches nommées conservées sans fusion : etoiles-vie (16 conflits) et galaxie-entiere (11 conflits).</desc>
           <rect x="0" y="0" width="920" height="270" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
 
           <!-- Ligne principale appli-pc -->
@@ -1366,8 +1366,8 @@
 
           <!-- HEAD final appli-pc -->
           <circle cx="860" cy="95" r="9" fill="var(--chart-4)" stroke="var(--text-primary)" stroke-width="2" />
-          <text x="860" y="70" text-anchor="middle" fill="var(--text-primary)" font-size="12" font-weight="700">410e2b0</text>
-          <text x="860" y="122" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">HEAD appli-pc</text>
+          <text x="860" y="70" text-anchor="middle" fill="var(--text-primary)" font-size="12" font-weight="700">c4f5c5e</text>
+          <text x="860" y="122" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">appli-pc (+1 doc)</text>
 
           <!-- Note résolution 3 hunks -->
           <rect x="546" y="135" width="354" height="32" rx="5" fill="var(--bg-surface)" stroke="var(--chart-3)" />
@@ -1531,7 +1531,7 @@
       <figure>
         <svg viewBox="0 0 920 302" role="img" aria-labelledby="svg-struct-title svg-struct-desc">
           <title id="svg-struct-title">Architecture avant et après consolidation des 35 dossiers dans c:\dev\univers</title>
-          <desc id="svg-struct-desc">Comparaison visuelle : à gauche 35 dossiers dispersés (4 clones Git, 8 worktrees univers, 17 worktrees univers-natif, 6 hors-git, 30,86 GiB) ; à droite un unique dossier c:\dev\univers (26,43 GiB, 2 647 fichiers, donnees/ gitignoré avec 256 hardlinks préservés).</desc>
+          <desc id="svg-struct-desc">Comparaison visuelle : à gauche 35 dossiers dispersés (4 clones Git, 8 worktrees univers, 17 worktrees univers-natif, 6 hors-git, 30,86 GiB) ; à droite un unique dossier c:\dev\univers (26,43 GiB, 2 344 fichiers hors .git / 2 728 incl. .git à c4f5c5e, donnees/ gitignoré avec 256 hardlinks préservés).</desc>
           <rect x="0" y="0" width="920" height="302" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
 
           <!-- Colonne AVANT -->
@@ -1582,7 +1582,7 @@
 
           <rect x="708" y="126" width="176" height="58" rx="6" fill="var(--bg-elevated)" stroke="var(--border)" />
           <text x="718" y="145" fill="var(--text-primary)" font-size="12" font-weight="700">pipeline/ · docs/ · captures/</text>
-          <text x="718" y="162" fill="var(--text-secondary)" font-size="11">408 + 152 + 82 fichiers</text>
+          <text x="718" y="162" fill="var(--text-secondary)" font-size="11">409 + 152 + 82 fichiers</text>
           <text x="718" y="176" fill="var(--text-secondary)" font-size="11">ondes/ + sortie/ + revue-film1/</text>
 
           <rect x="522" y="194" width="362" height="68" rx="6" fill="var(--bg-elevated)" stroke="var(--chart-4)" stroke-width="1.5" />
@@ -1608,8 +1608,8 @@
           <p>Application PC C++20/Vulkan/ImGui : <code>src/</code> (103 f., 20 <code>essai_*.cpp</code>), <code>physique/</code> (126 f. dont 100 réf. <code>film_v3_essai</code>), <code>shaders/</code> (41 f. dont 37 shaders), <code>controle.sh</code>.</p>
         </article>
         <article class="tree-card">
-          <div class="tree-card-head"><strong><code>pipeline/</code></strong><span class="badge badge-warn"><span aria-hidden="true">◈</span> Calcul 408 f.</span></div>
-          <p>14 sous-dossiers dont <code>ondes/</code> (7 scripts migrés), <code>arbitres/</code> (42 f.), <code>contraint/</code> (60 f. suivis / 62 sur disque), <code>fusion/sortie/</code> (24 f. gitignorés).</p>
+          <div class="tree-card-head"><strong><code>pipeline/</code></strong><span class="badge badge-warn"><span aria-hidden="true">◈</span> Calcul 409 f.</span></div>
+          <p>14 sous-dossiers + <code>test_hardening_tier5.py</code>, dont <code>ondes/</code> (7 scripts migrés), <code>arbitres/</code> (42 f.), <code>contraint/</code> (60 f. suivis / 62 sur disque), <code>fusion/sortie/</code> (24 f. gitignorés).</p>
         </article>
         <article class="tree-card">
           <div class="tree-card-head"><strong><code>docs/</code> &amp; <code>captures/</code></strong><span class="badge badge-info"><span aria-hidden="true">◈</span> 152 + 82 f.</span></div>
@@ -1693,7 +1693,7 @@
               <td class="num" data-label="Fichiers" data-value="725">725</td>
               <td class="num" data-label="Volume" data-value="295628791">281,93 MiB</td>
               <td data-label="Branche / État Git"><code>main</code> @ <code>8ae3cc8d</code> (82 commits, propre)</td>
-              <td data-label="Sort & destination"><span class="badge badge-purple"><span aria-hidden="true">★</span> Cible unique</span> Dépôt consolidé sur <code>appli-pc</code> (<code>410e2b0</code>)</td>
+              <td data-label="Sort & destination"><span class="badge badge-purple"><span aria-hidden="true">★</span> Cible unique</span> Dépôt consolidé sur <code>appli-pc</code> (<code>c4f5c5e</code> + doc-sync)</td>
             </tr>
             <tr data-cat="wt_natif" data-fate="already_merged">
               <th scope="row">univers-arbitres</th>
@@ -2070,7 +2070,7 @@ python pipeline/natif/test_etoiles.py donnees/pc</code></pre>
         <article class="card">
           <h3>Branches Git retenues</h3>
           <ul>
-            <li><strong><code>appli-pc</code> (active, <code>410e2b0</code>) :</strong> intègre <code>main</code>, <code>interface-accessible</code>, <code>carte-partagee</code>, <code>forme-nuages</code>, <code>depart-contraint</code>, <code>gaz-physique-film-3</code>, <code>film-3-precision</code> et la consolidation <code>35 → 1</code>.</li>
+            <li><strong><code>appli-pc</code> (active, code/tests <code>c4f5c5e</code>, <code>693</code> commits) :</strong> intègre <code>main</code>, <code>interface-accessible</code>, <code>carte-partagee</code>, <code>forme-nuages</code>, <code>depart-contraint</code>, <code>gaz-physique-film-3</code>, <code>film-3-precision</code>, la consolidation <code>35 → 1</code> et le durcissement Tier 5.</li>
             <li><strong><code>etoiles-vie</code> (<code>c877e36c</code>) :</strong> conservée sans fusion (16 conflits) — prototype lentille gravitationnelle Schwarzschild (<code>essai_lentille.cpp</code>, <code>test_vie_etoiles.py</code>) à porter ultérieurement si souhaité.</li>
             <li><strong><code>galaxie-entiere</code> (<code>9c7e401b</code>) :</strong> conservée sans fusion (11 conflits) — <code>depart_passe.py</code> et <code>masse_liee.py</code>.</li>
           </ul>
