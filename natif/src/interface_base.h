@@ -467,6 +467,7 @@ inline bool labelWanted(const Sim& sim, const UiState& ui, const Camera& cam, in
     if (b.kind == Kind::Planet && sim.dist > 0.05) return false;
     if (b.kind == Kind::Planet && b.parent > 0 && b.naif != eph::kMoon && b.radiusKm < 100 && !ui.details) return false;      // minimaliste : petites lunes nommées au survol
     if (b.kind == Kind::Probe) return sim.dist < 0.3;
+    if (b.kind == Kind::Hole) return sim.dist < 3000.0;
     if (b.kind == Kind::Asteroid) return sim.dist < 0.05;
     if (b.nebula) {      // nébuleuse : nommée quand on est dans son voisinage (à moins de 2 000 al), comme le sont ses étoiles
         const Vec3 p = sim.position(i);

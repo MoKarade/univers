@@ -58,6 +58,8 @@ inline void whatYouSee(const Sim& sim) {
     if (const char* grain = grainLine(sim)) ImGui::TextUnformatted(grain);
     const double boost = sim.brightnessBoost();
     if (boost > 1.5 && sim.dist < 1.0e5) ImGui::TextDisabled("Éclat des étoiles multiplié par %s pour qu'elles restent visibles de si loin.", frNum(boost, 2).c_str());
+    if (!sim.lensNames.empty())
+        ImGui::TextDisabled("Lumière déviée par la gravité autour de : %s (calculée, relativité générale).", sim.lensNames.c_str());
     if (sim.asteroidCount && sim.asteroidGain(sim.asteroidEpochJd) > 0 && sim.dist < 0.05)
         ImGui::TextDisabled("Les petits points sont %s astéroïdes, chacun sur son orbite mesurée (JPL), grossis pour être visibles%s",
                             frInt(static_cast<double>(sim.asteroidCount)).c_str(), sim.dist <= 8.0 * kAuInLy ? " ; clic sur l'un d'eux : sa fiche." : ".");

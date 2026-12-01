@@ -37,6 +37,7 @@ const char* famille(const Sim& sim, size_t i) {
     case Kind::Galaxy:
         if (b.name == "Centre de la Voie lactée") return "centre de la Voie lactée";
         return b.priority >= 9 ? "galaxies à distance mesurée (Cosmicflows-4)" : "galaxies du Groupe local et voisines";
+    case Kind::Hole: return "trous noirs stellaires";
     }
     return "?";
 }

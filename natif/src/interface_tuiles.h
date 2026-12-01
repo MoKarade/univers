@@ -124,6 +124,17 @@ inline std::vector<Tuile> keyFacts(const Sim& sim, int f) {
             }
             break;
         }
+        case Kind::Hole: {
+            out.push_back({"Distance", frDistance(dSun), today ? Statut::Mesure : Statut::Publie,
+                           today ? b.source : "position mesurée d'aujourd'hui (orbite galactique non suivie)"});
+            out.push_back({"Masse", frNum(b.massSun) + " × le Soleil", Statut::Mesure, b.source});
+            const double rsKm = 2.0 * b.massSun * 1.4766250;
+            out.push_back({"Rayon de l'horizon", rsKm >= 1e6 ? frNum(rsKm / 1.495978707e8) + " UA" : frNum(rsKm) + " km", Statut::Calcule,
+                           "2 G M / c² (Schwarzschild)"});
+            const double camKm = sim.dist * kLyInKm;
+            if (camKm < 1e5 * rsKm) out.push_back({"Distance caméra", frNum(camKm / rsKm) + " r_s", Statut::Calcule, "en rayons de Schwarzschild"});
+            break;
+        }
         default: break;
     }
     if (out.size() > 4) out.resize(4);

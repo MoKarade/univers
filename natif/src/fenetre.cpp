@@ -25,6 +25,7 @@
 #include "points_planetes.h"
 #include "galaxies_naines.h"
 #include "trous_noirs.h"
+#include "lentille.h"
 #include "exoplanetes.h"
 #include "spheres.h"
 #include "cycle_nebuleuse.h"
@@ -183,16 +184,23 @@ int runWindow(const WindowOptions& opt) {
     gFiches.demarrer(dataDir);      // fiches complètes des astres (fiches/*.tsv), lues en tâche de fond
     ecran.etape(L"Planètes, lunes, étoiles et galaxies nommées", 0.08f);
     sim.loadBodies(dataDir + "/etoiles_noms.tsv", dataDir + "/galaxies_noms.tsv", dataDir + "/planetes.tsv", dataDir + "/lunes.tsv");
+    BlackHoles blackHoles;
+    const bool hasBlackHoles = blackHoles.load(dataDir + "/trous_noirs.tsv", sim);
     // Cycle de vie du Soleil et des étoiles nommées (cycle_appli.h) : facultatif, sans vie_cycle.bin rien ne change.
     static CycleAppli cycleApp;
     cycleApp.build(dataDir + "/vie_cycle.bin", sim, dataDir + "/etoiles_cycle.tsv");
     gCycle = &cycleApp;
     loadGravWaves(dataDir + "/ondes_gravitationnelles.tsv");
     sim.chaosRun.load(dataDir + "/chaos_futur_60ma.bin");      // orbite de la Terre de 10 à 60 millions d'années (fil physique)      // ondes gravitationnelles (GWOSC) : fenêtre ouverte depuis « Aller à »
+    auto matchTarget = [&](const Body& b, const std::string& target) {
+        if (b.name == target || sansAccents(b.name) == target) return true;
+        if (!b.blackHoleName.empty() && (b.blackHoleName == target || sansAccents(b.blackHoleName) == target)) return true;
+        return b.name == "Centre de la Voie lactée" && target == "Sgr A*";
+    };
     if (!opt.target.empty()) {
         bool found = false;
         for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i)
-            if (sim.bodies[static_cast<size_t>(i)].name == opt.target || sansAccents(sim.bodies[static_cast<size_t>(i)].name) == opt.target) {
+            if (matchTarget(sim.bodies[static_cast<size_t>(i)], opt.target)) {
                 sim.focus = i;
                 found = true;
             }
@@ -467,8 +475,7 @@ int runWindow(const WindowOptions& opt) {
             }
     }
     // Trous noirs centraux de masse mesurée (trous_noirs.h).
-    BlackHoles blackHoles;
-    if (blackHoles.load(dataDir + "/trous_noirs.tsv", sim)) blackHoles.create(g);
+    if (hasBlackHoles) blackHoles.create(g);
     std::printf("trous noirs de masse mesuree relies a une galaxie : %zu\n", blackHoles.holes.size());
     DwarfGalaxies dwarfGalaxies;
     const bool dwarfsOk = dwarfGalaxies.load(g, dataDir + "/naines.tsv", sim);
@@ -557,6 +564,37 @@ int runWindow(const WindowOptions& opt) {
     PoseAuto autoPose;      // pose qui baisse quand l'image sature (audit A2, pose_auto.h)
     autoPose.create(g);
     autoPose.bindSource(g, hdr.view);
+    // Lumière déviée par la gravité (lentille.h) : passe sur l'image des étoiles avant le dessin des planètes et du Soleil.
+    LensPass lens;
+    lens.create(g, sc.extent);
+    lens.bindSource(g, hdr.view);
+    ScreenPass screenLens;      // même conversion pour l'écran, lue dans l'image déviée
+    screenLens.create(g);
+    screenLens.bindSource(g, lens.target.view);
+    autoPose.bindLensSource(g, lens.target.view);
+    {
+        const double kmLy = 1.0 / 9.4607304725808e12;
+        auto addBody = [&](const char* name, double massSun, double radiusKm) {
+            for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i)
+                if (sim.bodies[static_cast<size_t>(i)].name == name) {
+                    lens.masses.push_back({{0, 0, 0}, massSun, radiusKm * kmLy, false, i, name, true});
+                    return;
+                }
+        };
+        // Masses : IAU 2015 B3 (Soleil, rayon nominal 695 700 km) ; Jupiter et Saturne : GM du JPL (DE440) divisé par GM du Soleil.
+        lens.masses.push_back({{0, 0, 0}, 1.0, 695700.0 * kmLy, false, 0, "Soleil", true});
+        addBody("Jupiter", 9.547919e-4, 69911.0);
+        addBody("Saturne", 2.858860e-4, 58232.0);
+        for (const BlackHoles::Hole& h : blackHoles.holes) {
+            if (h.upperLimit || h.body < 0) continue;
+            const std::string label = h.name == "Sagittarius A*" ? std::string("Sgr A*") : h.name;
+            lens.masses.push_back({sim.position(h.body), std::pow(10.0, h.logMass), 0.0, true, h.body, label, true});
+        }
+        for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i) {
+            const Body& b = sim.bodies[static_cast<size_t>(i)];
+            if (b.kind == Kind::Hole) lens.masses.push_back({b.fixedPos, b.massSun, 0.0, true, i, b.name, true});
+        }
+    }
 
     // Interface.
     ecran.etape(L"Interface", 0.95f);
@@ -637,6 +675,10 @@ int runWindow(const WindowOptions& opt) {
         createTargets();
         screen.bindSource(g, hdr.view);
         autoPose.bindSource(g, hdr.view);
+        lens.resize(g, sc.extent);
+        lens.bindSource(g, hdr.view);
+        screenLens.bindSource(g, lens.target.view);
+        autoPose.bindLensSource(g, lens.target.view);
         return true;
     };
 
@@ -646,7 +688,7 @@ int runWindow(const WindowOptions& opt) {
         sim.refreshEphemeris();
         if (!opt.target.empty())      // l'astre demandé n'avait pas encore de position : on le suit maintenant
             for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i)
-                if (sim.bodies[static_cast<size_t>(i)].name == opt.target && sim.visible(i)) {
+                if (matchTarget(sim.bodies[static_cast<size_t>(i)], opt.target) && sim.visible(i)) {
                     sim.follow(i);
                     if (opt.dist > 0) sim.dist = opt.dist;
                 }
@@ -1195,6 +1237,16 @@ int runWindow(const WindowOptions& opt) {
         dwarfGalaxies.update(sim);
         blackHoles.update(sim, cam);
         exoplanets.update(sim, cam);
+        for (LensMass& m : lens.masses) {
+            m.active = m.body >= 0 && sim.visible(m.body);
+            if (m.active) m.pos = sim.position(m.body);
+        }
+        const bool skyOnly = skyLoaded >= 0 && sky.loaded;
+        const bool lensOn = !skyOnly && lens.prepare(cam, sc.extent.height);
+        sim.lensNames = lensOn ? lens.activeNames : std::string();
+        if (!sim.lensNames.empty())
+            sim.calcStates.push_back({"Lumière déviée par la gravité", CalcMode::Exact, 0,
+                                      "calculée (relativité générale) autour de : " + sim.lensNames + " ; masses et distances mesurées"});
         chrono.cpu("astres (preparation)");
 
         ImGui_ImplVulkan_NewFrame();
@@ -1209,7 +1261,6 @@ int runWindow(const WindowOptions& opt) {
         ImGui::Render();
         chrono.cpu("interface");
 
-        const bool skyOnly = sim.skyBand >= 0 && sky.loaded;
         gaiaSum.resetUsed();
         if (gaiaSum.ok && !partage.light && !skyOnly && sim.starShare() > 0 && (1.0 - sim.gaiaFilmOff) > 0)
             gaiaSum.clear(cmd);      // somme par pixel des étoiles Gaia remise à zéro
@@ -1220,7 +1271,8 @@ int runWindow(const WindowOptions& opt) {
         chrono.gpu(cmd, "film (etats)", slot);
         // 1. Les étoiles, en grande dynamique.
         transition(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                   VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
         // Orbites exactes : la carte rattrape la date montrée (tout d'un coup pendant un contrôle, 64 pas par image sinon).
         // Étoiles du modèle (Voie lactée, voisines) : leur partie propre à chaque étoile, calculée une fois avant le dessin
         // (gaia.h, precompute) ; mêmes conditions que leur dessin plus bas.
@@ -1407,10 +1459,26 @@ int runWindow(const WindowOptions& opt) {
         chrono.gpu(cmd, "asteroides", slot);
         // (l'ordre compte : après les astéroïdes, le dessin des étoiles n'est plus lié ; les planètes le relient)
         sr.bind(cmd, pc, sc.extent.width, sc.extent.height);
-        planets.draw(cmd);
         if (!skyOnly) dwarfGalaxies.draw(cmd);
-        if (!skyOnly) blackHoles.draw(cmd, sr, pc, sc.extent.width, sc.extent.height);
         if (!skyOnly) exoplanets.draw(cmd, sr, pc, sc.extent.width, sc.extent.height);
+        if (lensOn) {
+            vkCmdEndRendering(cmd);
+            transition(cmd, hdr.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                       VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                       VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+            transition(cmd, lens.target.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
+                       VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                       VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                       VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+            beginPass(cmd, lens.target.view, sc.extent);
+            lens.draw(cmd, sc.extent);
+            chrono.gpu(cmd, "lentille", slot);
+            sr.bind(cmd, pc, sc.extent.width, sc.extent.height);
+        } else if (!skyOnly && exoplanets.count) {
+            sr.bind(cmd, pc, sc.extent.width, sc.extent.height);
+        }
+        planets.draw(cmd);
+        if (!skyOnly) blackHoles.draw(cmd, sr, pc, sc.extent.width, sc.extent.height);
         chrono.gpu(cmd, "planetes, naines, trous noirs, exoplanetes", slot);
         spheres.draw(cmd, sc.extent.width, sc.extent.height);
         if (!skyOnly) starMatter.draw(cmd, cycleApp, sim, cam, sc.extent.width, sc.extent.height, pc.par[0]);      // nuage, vents, nébuleuse, reste de supernova
@@ -1420,19 +1488,20 @@ int runWindow(const WindowOptions& opt) {
             planets.draw(cmd, true);
         }
         vkCmdEndRendering(cmd);
-        transition(cmd, hdr.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                   VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        transition(cmd, lensOn ? lens.target.image : hdr.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         // 2. Conversion pour l'écran, puis l'interface par-dessus.
         transition(cmd, final.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
         beginPass(cmd, final.view, sc.extent);
-        screen.draw(cmd, sc.extent, sim.bestLook && sim.photoExposure ? static_cast<float>(sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0f,
-                    static_cast<float>(autoPose.pose));      // étirement « photo » fondu avec le poids des objets qui règlent la pose
+        (lensOn ? screenLens : screen).draw(cmd, sc.extent, sim.bestLook && sim.photoExposure ? static_cast<float>(sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0f,
+                                            static_cast<float>(autoPose.pose));      // étirement « photo » fondu avec le poids des objets qui règlent la pose
         chrono.gpu(cmd, "conversion pour l'ecran", slot);
         ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
         vkCmdEndRendering(cmd);
         chrono.gpu(cmd, "interface (dessin)", slot);
-        autoPose.measure(cmd, sc.extent, slot);      // histogramme de cette image, lu à la suivante
+        autoPose.measure(cmd, sc.extent, slot, lensOn);      // histogramme de cette image, lu à la suivante
         chrono.gpu(cmd, "pose automatique", slot);
         // 3. Copie dans la fenêtre.
         transition(cmd, final.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
@@ -1596,6 +1665,8 @@ int runWindow(const WindowOptions& opt) {
     chrono.release(g);
     for (VkSemaphore s : rendered) vkDestroySemaphore(g.dev, s, nullptr);
     screen.release(g);
+    screenLens.release(g);
+    lens.release(g);
     gaiaSum.release(g);
     autoPose.release(g);
     nebulae.release(g);

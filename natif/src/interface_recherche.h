@@ -9,7 +9,7 @@ namespace univers {
 inline int kindRank(const Body& b) {
     if (b.kind == Kind::Sun) return 0;
     if (b.kind == Kind::Planet) return b.parent == 0 ? 0 : 1;
-    if (b.kind == Kind::Probe || b.kind == Kind::Asteroid) return 1;
+    if (b.kind == Kind::Probe || b.kind == Kind::Asteroid || b.kind == Kind::Hole) return 1;
     return b.kind == Kind::Star ? 2 : 3;
 }
 
@@ -19,8 +19,30 @@ inline std::vector<int> searchResults(const Sim& sim, const char* text) {
     for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i) {
         if (!sim.visible(i)) continue;
         const Body& b = sim.bodies[static_cast<size_t>(i)];
-        const int r = ui_outils::matchRank(b.name, q);
-        if (r >= 0) scored.push_back({r * 10 + kindRank(b), i});
+        int best = ui_outils::matchRank(b.name, q);
+        auto tryAlias = [&](const std::string& a) {
+            if (a.empty()) return;
+            const int r = ui_outils::matchRank(a, q);
+            if (r >= 0) {
+                const int s = r * 10 + kindRank(b) + 1;
+                if (best < 0 || s < best) best = s;
+            }
+        };
+        if (best >= 0) best = best * 10 + kindRank(b);
+        tryAlias(b.blackHoleName);
+        if (!b.searchAliases.empty()) {
+            size_t from = 0;
+            while (from < b.searchAliases.size()) {
+                const size_t sep = b.searchAliases.find(';', from);
+                std::string tok = b.searchAliases.substr(from, sep == std::string::npos ? std::string::npos : sep - from);
+                while (!tok.empty() && tok.front() == ' ') tok.erase(0, 1);
+                while (!tok.empty() && tok.back() == ' ') tok.pop_back();
+                tryAlias(tok);
+                if (sep == std::string::npos) break;
+                from = sep + 1;
+            }
+        }
+        if (best >= 0) scored.push_back({best, i});
     }
     std::stable_sort(scored.begin(), scored.end(), [](auto& a, auto& b) { return a.first < b.first; });
     std::vector<int> out;
@@ -74,6 +96,7 @@ inline ImU32 kindColor(const Body& b) {
         case Kind::Star: return IM_COL32(255, 236, 200, 255);
         case Kind::Galaxy: return b.nebula ? IM_COL32(120, 210, 200, 255) : IM_COL32(186, 146, 255, 255);
         case Kind::Probe: return theme::kMesure;
+        case Kind::Hole: return IM_COL32(255, 160, 80, 255);
         default: return IM_COL32(150, 150, 160, 255);
     }
 }
@@ -112,7 +135,9 @@ inline bool asteroidRow(const Sim& sim, const UiState& ui, int k, bool selected)
 inline bool resultRow(const Sim& sim, const UiState& ui, int i, bool selected) {
     if (i < 0) return asteroidRow(sim, ui, -i - 2, selected);
     const Body& b = sim.bodies[static_cast<size_t>(i)];
-    const std::string where = b.kind == Kind::Sun ? std::string("notre étoile") : natureOf(b) + "  ·  " + frDistance(std::sqrt(dot(sim.position(i), sim.position(i))));
+    std::string nat = natureOf(b);
+    if (!b.blackHoleName.empty() && nat.find(b.blackHoleName) == std::string::npos) nat += " (" + b.blackHoleName + ")";
+    const std::string where = b.kind == Kind::Sun ? std::string("notre étoile") : nat + "  ·  " + frDistance(std::sqrt(dot(sim.position(i), sim.position(i))));
     return richRow(ui, std::to_string(i).c_str(), b.name, where, kindColor(b), selected);
 }
 
@@ -129,7 +154,7 @@ inline void drawSuggestions(Sim& sim, UiState& ui) {
             return;
         }
     }
-    smallNote("Tape un nom : planète, lune, étoile, galaxie, sonde, astéroïde ou comète.", theme::kFaint);
+    smallNote("Tape un nom : planète, lune, étoile, galaxie, trou noir, sonde, astéroïde ou comète.", theme::kFaint);
 }
 
 inline void drawSearchResults(Sim& sim, UiState& ui, bool inputActive, bool entered) {
@@ -200,6 +225,34 @@ inline void goToMenuBodies(Sim& sim, UiState& ui) {
         for (const auto& [d, i] : list)
             if (ImGui::MenuItem(sim.bodies[static_cast<size_t>(i)].name.c_str(), sim.visible(i) ? frDistance(d).c_str() : "pas à cette date", false, sim.visible(i)))
                 goToBody(sim, ui, i);      // audit B5 : grisé quand l'astre n'a pas de position à cette date
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Trous noirs")) {
+        const int sgr = bodyByName(sim, "Centre de la Voie lactée");
+        if (sgr >= 0 && sim.visible(sgr)) {
+            const Body& b = sim.bodies[static_cast<size_t>(sgr)];
+            const double d = std::sqrt(dot(sim.position(sgr), sim.position(sgr)));
+            if (ImGui::MenuItem("Sagittarius A* (Centre de la Voie lactée)", frDistance(d).c_str()))
+                goToBody(sim, ui, sgr, b.blackHoleRsLy > 0 ? 40.0 * b.blackHoleRsLy : 0);
+        }
+        const int m87 = bodyByName(sim, "M87 (NGC 4486)");
+        if (m87 >= 0 && sim.visible(m87)) {
+            const Body& b = sim.bodies[static_cast<size_t>(m87)];
+            const double d = std::sqrt(dot(sim.position(m87), sim.position(m87)));
+            if (ImGui::MenuItem("M87* (M87 / NGC 4486)", frDistance(d).c_str()))
+                goToBody(sim, ui, m87, b.blackHoleRsLy > 0 ? 40.0 * b.blackHoleRsLy : 0);
+        }
+        std::vector<std::pair<double, int>> stellar;
+        for (int i = 0; i < count; ++i)
+            if (sim.bodies[static_cast<size_t>(i)].kind == Kind::Hole)
+                stellar.push_back({std::sqrt(dot(sim.position(i), sim.position(i))), i});
+        if (!stellar.empty()) {
+            ImGui::Separator();
+            std::sort(stellar.begin(), stellar.end());
+            for (const auto& [d, i] : stellar)
+                if (ImGui::MenuItem(sim.bodies[static_cast<size_t>(i)].name.c_str(), frDistance(d).c_str(), false, sim.visible(i)))
+                    goToBody(sim, ui, i);
+        }
         ImGui::EndMenu();
     }
 }

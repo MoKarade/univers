@@ -98,6 +98,9 @@ struct BlackHoles {
             if (b.blackHole >= 0) continue;      // déjà relié
             b.blackHole = static_cast<int>(holes.size());
             b.blackHoleRsLy = h.rsLy();
+            b.blackHoleName = h.name;
+            if (h.name == "Sagittarius A*") b.searchAliases = "Sgr A* ; Sagittarius A*";
+            else if (b.searchAliases.empty()) b.searchAliases = h.name;
             const double m = std::pow(10.0, h.logMass);
             const std::string mText = m >= 1e9 ? frNum(m / 1e9, 3) + " milliards de" : m >= 1e6 ? frNum(m / 1e6, 3) + " millions de" : frNum(m, 3);
             b.blackHoleText = (h.upperLimit ? "moins de " : "") + mText + " masses solaires (" + h.method + " ; " + h.source +

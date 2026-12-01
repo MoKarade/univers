@@ -391,12 +391,27 @@ inline void cardRows(const Sim& sim, const UiState& ui, const Camera& cam, int f
         if (!fb.blackHoleText.empty()) row("Trou noir central", fb.blackHoleText, "mesuré", s);
         if (!fb.shapeNote.empty()) ImGui::TextWrapped("%s", fb.shapeNote.c_str());
         else if (!fb.structure) ImGui::TextDisabled("Sa forme et sa photo ne sont pas encore dessinées ici.");
+    } else if (fb.kind == Kind::Hole) {
+        row("Distance au Soleil", frDistance(dSun), today ? "mesuré" : "publié (position d'aujourd'hui, orbite galactique non suivie)", s);
+        std::string mStr = fb.massSun >= 1e6 ? frNum(fb.massSun / 1e6) + " millions de fois le Soleil" : frNum(fb.massSun) + " fois le Soleil";
+        if (fb.massErrSun > 0 && fb.massSun < 1e6) mStr += " (± " + frNum(fb.massErrSun) + ")";
+        row("Masse", mStr, "mesuré", s);
+        const double rsKm = 2.0 * fb.massSun * 1.4766250;      // rayon de l'horizon : 2 G M / c²
+        row("Rayon de l'horizon", rsKm >= 1e6 ? frNum(rsKm / 1.495978707e8) + " fois la distance Terre-Soleil" : frNum(rsKm) + " km",
+            "calculé (relativité générale)", s);
+        if (fb.method && fb.method[0]) row("Méthode", fb.method, "publié", s);
+        const double camKm = distBetween(p, cam.pos) * kLyInKm;
+        if (camKm < 1e5 * rsKm) row("Distance à la caméra", frNum(camKm / rsKm) + " fois le rayon de l'horizon", "calculé", s);
+        ImGui::TextDisabled("Lumière des étoiles derrière lui : déviée (relativité générale, trou noir sans rotation) ; ombre noire là où elle est capturée.");
+        ImGui::TextDisabled("Pas dessiné : son étoile compagne, son disque de gaz chaud (là où il existe) et l'effet de sa rotation.");
+        if (fb.source && fb.source[0]) ImGui::TextDisabled("%s", (std::string("Source : ") + fb.source + ".").c_str());
     } else {
         radiusRow(fb, s);
     }
     if (fb.kind == Kind::Sun || fb.kind == Kind::Star)
         row("Température", frInt(4600.0 * (1.0 / (0.92 * fb.bv + 1.7) + 1.0 / (0.92 * fb.bv + 0.62))) + " K en surface", "calculé d'après la couleur", s);
-    if (fb.kind != Kind::Galaxy && fb.kind != Kind::Probe && fb.kind != Kind::Asteroid && (fb.kind != Kind::Planet || fb.hasPhotometry)) row("Vue d'ici", "magnitude " + frNum(sim.apparentMag(f, cam.pos)), "calculé", s);
+    if (fb.kind != Kind::Galaxy && fb.kind != Kind::Hole && fb.kind != Kind::Probe && fb.kind != Kind::Asteroid && (fb.kind != Kind::Planet || fb.hasPhotometry))
+        row("Vue d'ici", "magnitude " + frNum(sim.apparentMag(f, cam.pos)), "calculé", s);
     ImGui::Separator();
     if (fb.kind == Kind::Planet && computed) ImGui::TextDisabled("Position : calculée ici (gravité mutuelle, partie des éphémérides JPL DE440 de la NASA).");
     else if (fb.kind == Kind::Planet && fb.parent > 0 && fb.naif != eph::kMoon)      // lunes des autres planètes : fichiers de satellites du JPL
@@ -417,7 +432,7 @@ inline void cardRows(const Sim& sim, const UiState& ui, const Camera& cam, int f
     else if (fb.kind == Kind::Galaxy && fb.structure) ImGui::TextDisabled("Sources : voir la description (place publiée, ramenée en années-lumière avec h = 0,674).");
     else if (fb.kind == Kind::Galaxy && fb.priority >= 9) ImGui::TextDisabled("Sources : Cosmicflows-4 (Tully et al. 2023, distances) ; OpenNGC (noms).");
     else if (fb.kind == Kind::Galaxy) ImGui::TextDisabled("Sources : Karachentsev et al. 2013 ; McConnachie 2012.");
-    else ImGui::TextDisabled("Sources : catalogues Hipparcos (HYG) et Gaia DR3.");
+    else if (fb.kind != Kind::Hole) ImGui::TextDisabled("Sources : catalogues Hipparcos (HYG) et Gaia DR3.");
 }
 
 inline void drawCard(Sim& sim, UiState& ui, const Camera& cam, float w, ImGuiWindowFlags fixed) {

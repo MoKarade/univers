@@ -104,6 +104,22 @@ const BodyText kBodyTexts[] = {
     {"Centre de la Voie lactée", nullptr,
      "Au centre de notre galaxie, à environ 26 700 années-lumière, se trouve Sagittarius A*, un trou noir de 4 millions de masses "
      "solaires dont l'ombre a été photographiée en 2022 (Event Horizon Telescope). Sources : GRAVITY 2019 ; EHT 2022."},
+    {"Gaia BH1", nullptr,
+     "Trou noir stellaire le plus proche connu : 9,62 ± 0,18 masses solaires, à 478 ± 5 pc, découvert grâce au "
+     "mouvement astrométrique d'une étoile compagne semblable au Soleil dans Gaia DR3. "
+     "Source : El-Badry et al. 2023 (MNRAS 518, 1057) ; Gaia DR3 4373465352415301632."},
+    {"Gaia BH2", nullptr,
+     "Trou noir stellaire de 8,94 ± 0,34 masses solaires, à 1 160 ± 20 pc (environ 3 780 al), révélé par "
+     "l'astrométrie de Gaia DR3 autour d'une géante rouge compagne. "
+     "Source : El-Badry et al. 2023 (MNRAS 521, 4323) ; Gaia DR3 5870569352746779008."},
+    {"Gaia BH3", nullptr,
+     "Trou noir stellaire le plus massif découvert dans notre galaxie par astrométrie : "
+     "32,70 ± 0,82 masses solaires, à 590,6 ± 5,8 pc, avec une étoile compagne pauvre en métaux. "
+     "Source : Gaia Collaboration, Panuzzo et al. 2024 (A&A 686, L2) ; Gaia DR3 4318465066420528000."},
+    {"Cygnus X-1", nullptr,
+     "Premier trou noir stellaire identifié historiquement : 21,2 ± 2,2 masses solaires, à 2 220 (+180/−170) pc, "
+     "dans un système binaire avec l'étoile HDE 226868 (émetteur intense de rayons X, non dessinés ici). "
+     "Source : Miller-Jones et al. 2021 (Science 371, 1046)."},
 };
 
 // Explication par famille quand l'astre n'a pas de texte propre.
@@ -115,6 +131,8 @@ inline const char* kindText(int kind) {
         case 3: return "Galaxie. Sa distance vient des catalogues cités ci-dessous.";
         case 4: return "Sonde spatiale. Sa trajectoire réelle vient du JPL (NASA) : reconstruite pour le passé, prévue pour l'avenir.";
         case 5: return "Petit corps du système solaire. Son orbite vient de la base du JPL (NASA), sans l'attraction des planètes.";
+        case 6: return "Trou noir stellaire à masse et distance mesurées. L'appli montre l'ombre et la déviation de la lumière calculées "
+                       "en relativité générale (Schwarzschild, sans rotation).";
         default: return "";
     }
 }

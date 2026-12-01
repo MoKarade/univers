@@ -148,26 +148,28 @@ public:
         dl.bindingCount = 2;
         dl.pBindings = b;
         check(vkCreateDescriptorSetLayout(g.dev, &dl, nullptr, &setLayout_), "pose automatique : agencement");
-        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kFrames}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFrames}};
+        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kFrames}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * kFrames}};
         VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dp.maxSets = kFrames;
+        dp.maxSets = 2 * kFrames;
         dp.poolSizeCount = 2;
         dp.pPoolSizes = ps;
         check(vkCreateDescriptorPool(g.dev, &dp, nullptr, &pool_), "pose automatique : réserve");
-        for (int s = 0; s < kFrames; ++s) {
-            VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-            da.descriptorPool = pool_;
-            da.descriptorSetCount = 1;
-            da.pSetLayouts = &setLayout_;
-            check(vkAllocateDescriptorSets(g.dev, &da, &set_[s]), "pose automatique : jeu");
-            const VkDescriptorBufferInfo bi{out_[s].buf, 0, kBytes};
-            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            w.dstSet = set_[s];
-            w.dstBinding = 1;
-            w.descriptorCount = 1;
-            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            w.pBufferInfo = &bi;
-            vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+        for (int src = 0; src < 2; ++src) {
+            for (int s = 0; s < kFrames; ++s) {
+                VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+                da.descriptorPool = pool_;
+                da.descriptorSetCount = 1;
+                da.pSetLayouts = &setLayout_;
+                check(vkAllocateDescriptorSets(g.dev, &da, &set_[src][s]), "pose automatique : jeu");
+                const VkDescriptorBufferInfo bi{out_[s].buf, 0, kBytes};
+                VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                w.dstSet = set_[src][s];
+                w.dstBinding = 1;
+                w.descriptorCount = 1;
+                w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                w.pBufferInfo = &bi;
+                vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+            }
         }
         cs_ = shader(g, "pose.comp.spv");
         VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -186,17 +188,13 @@ public:
     // À chaque création ou changement de taille de l'image en grande dynamique.
     void bindSource(const Gpu& g, VkImageView hdr) {
         if (!ready) return;
-        const VkDescriptorImageInfo info{sampler_, hdr, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkWriteDescriptorSet w[kFrames]{};
-        for (int s = 0; s < kFrames; ++s) {
-            w[s].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            w[s].dstSet = set_[s];
-            w[s].dstBinding = 0;
-            w[s].descriptorCount = 1;
-            w[s].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            w[s].pImageInfo = &info;
-        }
-        vkUpdateDescriptorSets(g.dev, kFrames, w, 0, nullptr);
+        bindSlot(g, 0, hdr);
+        if (!hasLensSource_) bindSlot(g, 1, hdr);
+    }
+    void bindLensSource(const Gpu& g, VkImageView lensView) {
+        if (!ready) return;
+        hasLensSource_ = true;
+        bindSlot(g, 1, lensView);
     }
     // Après l'attente de la barrière de l'emplacement `slot` : lit son histogramme et règle la pose. actif = faux : pose 1.
     // photo : part de l'étirement « photo » dans la courbe de l'écran (0 à 1, comme ecran.frag).
@@ -218,7 +216,7 @@ public:
         moyenne = s.moy;
     }
     // Dans le tampon de commandes, quand l'image en grande dynamique est en lecture (après sa passe).
-    void measure(VkCommandBuffer cmd, VkExtent2D extent, int slot = 0) const {
+    void measure(VkCommandBuffer cmd, VkExtent2D extent, int slot = 0, bool lens = false) const {
         if (!ready) return;
         vkCmdFillBuffer(cmd, out_[slot].buf, 0, kBytes, 0);
         VkMemoryBarrier clear{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
@@ -226,7 +224,7 @@ public:
         clear.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &clear, 0, nullptr, 0, nullptr);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_[slot], 0, nullptr);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_[lens ? 1 : 0][slot], 0, nullptr);
         vkCmdDispatch(cmd, (extent.width + 31) / 32, (extent.height + 31) / 32, 1);      // 32 x 32 pixels par équipe
         VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
@@ -245,6 +243,7 @@ public:
             vkUnmapMemory(g.dev, out_[s].mem);
             destroy(g, out_[s]);
         }
+        hasLensSource_ = false;
         ready = false;
     }
 
@@ -256,10 +255,24 @@ private:
     VkSampler sampler_{};
     VkDescriptorSetLayout setLayout_{};
     VkDescriptorPool pool_{};
-    VkDescriptorSet set_[kFrames]{};
+    VkDescriptorSet set_[2][kFrames]{};
+    bool hasLensSource_ = false;
     VkPipelineLayout layout_{};
     VkPipeline pipe_{};
     VkShaderModule cs_{};
+    void bindSlot(const Gpu& g, int src, VkImageView view) {
+        const VkDescriptorImageInfo info{sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet w[kFrames]{};
+        for (int s = 0; s < kFrames; ++s) {
+            w[s].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w[s].dstSet = set_[src][s];
+            w[s].dstBinding = 0;
+            w[s].descriptorCount = 1;
+            w[s].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            w[s].pImageInfo = &info;
+        }
+        vkUpdateDescriptorSets(g.dev, kFrames, w, 0, nullptr);
+    }
 };
 
 }  // namespace univers

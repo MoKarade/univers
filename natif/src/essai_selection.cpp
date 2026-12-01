@@ -14,6 +14,9 @@
 #include <set>
 
 #include "interface_base.h"
+#include "interface_recherche.h"
+#include "fiches.h"
+#include "trous_noirs.h"
 #include "galaxies_formes.h"
 #include "gaia.h"
 
@@ -171,6 +174,30 @@ int main(int argc, char** argv) {
     int nNeb = 0;
     for (const Body& b : sim.bodies) nNeb += b.nebula && b.drawnRadiusLy > 0;
     verifie(nNeb == 317, "nébuleuses chargées comme astres, avec leur rayon dessiné : " + std::to_string(nNeb) + " sur 317");
+
+    // ---- 3b. trous noirs : catalogue SMBH + 4 stellaires, recherche sans doublon et fiches
+    {
+        BlackHoles bh;
+        verifie(bh.load(dir + "/trous_noirs.tsv", sim) && bh.holes.size() >= 200,
+                "trous_noirs.tsv chargé (" + std::to_string(bh.holes.size()) + " trous noirs centraux)");
+        auto countExact = [&](const char* query, const char* expectedName) {
+            const std::vector<int> res = searchResults(sim, query);
+            int hits = 0;
+            for (int idx : res)
+                if (sim.bodies[static_cast<size_t>(idx)].name == expectedName) ++hits;
+            return hits;
+        };
+        verifie(countExact("Sgr A*", "Centre de la Voie lactée") == 1, "recherche Sgr A* -> Centre de la Voie lactée (unique)");
+        verifie(countExact("Sagittarius A*", "Centre de la Voie lactée") == 1, "recherche Sagittarius A* -> Centre de la Voie lactée (unique)");
+        verifie(countExact("M87*", "M87 (NGC 4486)") == 1, "recherche M87* -> M87 (NGC 4486) (unique)");
+        fiches::Index fi;
+        fi.demarrer(dir);
+        while (!fi.pret()) {}
+        for (const char* name : {"Gaia BH1", "Gaia BH2", "Gaia BH3", "Cygnus X-1"}) {
+            verifie(countExact(name, name) == 1, std::string("recherche ") + name + " -> unique");
+            verifie(!fi.lire(name).empty(), std::string("fiche presente pour ") + name);
+        }
+    }
 
     // ---- 4. étoiles de Gaia : clic au clic seulement, dans les feuilles traversées par la ligne de visée
     GaiaFile gf;

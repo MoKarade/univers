@@ -115,6 +115,7 @@ struct ObjectTrack {
         else if (b.kind == Kind::Galaxy) buildGalaxy(sim, b, sb);
         else if (b.kind == Kind::Probe) buildProbe(sim, b);
         else if (b.kind == Kind::Asteroid) buildAsteroid(sim);
+        else if (b.kind == Kind::Hole) note = "Trou noir : position mesurée d'aujourd'hui (pas d'orbite galactique calculée ici).";
     }
 
     // Point du tracé dans le repère affiché, à la date montrée.

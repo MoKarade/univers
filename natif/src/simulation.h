@@ -22,6 +22,7 @@
 #include "lune.h"
 #include "sondes.h"
 #include "systeme_solaire.h"
+#include "trous_noirs_catalogue.h"
 #include "chaos.h"
 
 namespace univers {
@@ -43,7 +44,7 @@ constexpr double kLinearLimitYears = 3.0e6;      // au-delà, la ligne droite ne
 // [Approximation assumée : appliquée à toute date ; l'écart réel a varié de quelques dizaines de secondes par siècle.]
 constexpr double kTdbMinusUtc = 69.184;
 
-enum class Kind { Sun, Star, Planet, Galaxy, Probe, Asteroid };
+enum class Kind { Sun, Star, Planet, Galaxy, Probe, Asteroid, Hole };
 
 // Un astre que l'on peut suivre, chercher, nommer à l'écran.
 struct Body {
@@ -70,7 +71,15 @@ struct Body {
     double radiusKm = 0;        // rayon moyen
     const char* nature = "";
     std::string natureText;     // galaxie : genre lu dans le fichier
-    Vec3 fixedPos{0, 0, 0};     // galaxie : position mesurée (années-lumière), immobile pour l'instant
+    Vec3 fixedPos{0, 0, 0};     // galaxie ou trou noir stellaire : position mesurée (années-lumière)
+    double massSun = 0;         // trou noir stellaire : masse mesurée (masses solaires)
+    double massErrSun = 0;      // incertitude sur la masse (masses solaires)
+    double distErrUpPc = 0;     // incertitude haute sur la distance (pc)
+    double distErrDownPc = 0;   // incertitude basse sur la distance (pc)
+    const char* method = "";    // méthode de mesure
+    const char* source = "";    // source bibliographique
+    std::string blackHoleName;  // nom du trou noir central (trous_noirs.h)
+    std::string searchAliases;  // noms alternatifs pour la recherche (séparés par « ; »)
     int priority = 1;           // galaxie : 1 = nom montré dès qu'on sort de la Voie lactée
     int dwarfModel = -1;        // galaxie naine dessinée d'après ses paramètres mesurés (galaxies_naines.h) ; -1 : non
     std::vector<std::string> planetLines;      // étoile : ses planètes connues, une ligne chacune (exoplanetes.h)
@@ -332,6 +341,7 @@ struct Sim {
     bool showClones = false;      // nuage des scénarios : seulement sur demande (Menu), il ne montre pas des galaxies mais leurs routes possibles
     double cloneMergeProbability = 0, cloneMergeGa[3] = {0, 0, 0};
     std::vector<CalcState> calcStates;
+    std::string lensNames;      // masses dont la déviation de la lumière est appliquée à l'image (lentille.h), vide sinon
     double gaiaCellDispersionKms = 0;    // dispersion médiane des vitesses dans une case de lumière additionnée (fil Gaia), à dire à l'écran
     long gaiaOrbitLagSteps = -1;         // -1 : pas d'orbites exactes pour Gaia (fichier absent) ; sinon pas restant à calculer
     const char* planetMethod = "";       // hors des éphémérides de la NASA : « suivi pas à pas » ou « table précalculée »
@@ -718,10 +728,30 @@ struct Sim {
         centre.kind = Kind::Galaxy;
         centre.fixedPos = fromGalactocentric({0, 0, 0});
         centre.natureText = "centre de notre galaxie (Sagittarius A*)";
+        centre.searchAliases = "Sgr A* ; Sagittarius A*";
         bodies.push_back(centre);
         planetPos.assign(bodies.size(), {0, 0, 0});
         replayRef.assign(bodies.size(), -1);
         replayRef.back() = -2;
+        // Trous noirs stellaires à masse et distance mesurées (trous_noirs_catalogue.h), après replayRef.back() = -2.
+        for (const StellarHole& h : kStellarHoles) {
+            Body b;
+            b.name = h.name;
+            b.kind = Kind::Hole;
+            b.fixedPos = icrsToEcl(h.raDeg, h.decDeg, h.distPc * kPcLy);
+            b.natureText = "trou noir stellaire";
+            b.massSun = h.massSun;
+            b.massErrSun = h.massErrSun;
+            b.distErrUpPc = h.distErrUpPc;
+            b.distErrDownPc = h.distErrDownPc;
+            b.method = h.method;
+            b.source = h.source;
+            b.searchAliases = h.searchAliases;
+            b.blackHoleRsLy = 2.0 * h.massSun * 1476.6250 / kLyInMeters;
+            bodies.push_back(b);
+        }
+        planetPos.resize(bodies.size(), {0, 0, 0});
+        replayRef.resize(bodies.size(), -1);
         refreshEphemeris();
         refreshGalaxies();
     }
@@ -1082,6 +1112,7 @@ struct Sim {
         if (b.emptySlot || b.unplaced || b.merged) return false;
         if (b.kind == Kind::Planet || b.kind == Kind::Probe || b.kind == Kind::Asteroid) return planetValid[static_cast<size_t>(i)] != 0;
         if (b.kind == Kind::Galaxy) return static_cast<size_t>(i) < galValid.size() && galValid[static_cast<size_t>(i)];
+        if (b.kind == Kind::Hole) return true;
         // suivi sur son orbite autour de la Galaxie, comme les étoiles ; avec le cycle de vie, montré à toute date (sunAlways)
         if (b.kind == Kind::Sun) return starShare() > 0 || sunAlways;
         // étoile de Gaia désignée : en ligne droite seulement (pas d'orbite calculée pour elle), à 100 000 ans au plus
@@ -1093,6 +1124,7 @@ struct Sim {
     Vec3 position(int i) const {
         const Body& b = bodies[static_cast<size_t>(i)];
         if (b.kind == Kind::Sun) return {0, 0, 0};
+        if (b.kind == Kind::Hole) return b.fixedPos;
         if (b.kind == Kind::Planet || b.kind == Kind::Probe || b.kind == Kind::Asteroid) return planetPos[static_cast<size_t>(i)];
         if (b.kind == Kind::Galaxy) return static_cast<size_t>(i) < galPos.size() && galValid[static_cast<size_t>(i)] ? galPos[static_cast<size_t>(i)] : b.fixedPos;
         if (b.star < 0) return {b.gaiaPos.x + b.gaiaVel.x * years, b.gaiaPos.y + b.gaiaVel.y * years, b.gaiaPos.z + b.gaiaVel.z * years};
@@ -1121,7 +1153,7 @@ struct Sim {
     // en UA et la phase d'une sphère mate (loi de Lambert) [approximation assumée de la vraie courbe de phase].
     double apparentMag(int i, Vec3 from) const {
         const Body& b = bodies[static_cast<size_t>(i)];
-        if (b.kind == Kind::Galaxy || b.kind == Kind::Probe || b.kind == Kind::Asteroid) return 99.0;      // éclat des galaxies et des sondes : pas dans les données
+        if (b.kind == Kind::Galaxy || b.kind == Kind::Probe || b.kind == Kind::Asteroid || b.kind == Kind::Hole) return 99.0;      // éclat des galaxies, trous noirs et sondes : pas dans les données
         const Vec3 p = position(i), d = p - from;
         const double dist = std::max(std::sqrt(dot(d, d)), 1e-15);
         if (b.kind == Kind::Planet) {
@@ -1183,6 +1215,7 @@ struct Sim {
         if (b.kind == Kind::Galaxy && b.structure && (b.name == "Univers observable" || b.name == "Fond diffus cosmologique")) d = 1.1e11;      // la sphère entière dans le champ
         if (b.kind == Kind::Galaxy && b.shapeRadiusLy > 0) d = std::clamp(12.0 * b.shapeRadiusLy, 1.0e3, 3.0e5);
         if (b.nebula) d = std::clamp(12.0 * b.drawnRadiusLy, 3.0, 3.0e3);      // nébuleuse : vue entière, dans son voisinage d'étoiles      // naine dessinée : on la voit entière
+        if (b.kind == Kind::Hole) d = std::max(40.0 * b.massSun * 1476.6250 / kLyInMeters, minDist(i));      // trou noir : à 40 G M / c², le ciel y est déjà tordu
         return d;
     }
     void remember() {
@@ -1300,6 +1333,7 @@ struct Sim {
         if (bodies[static_cast<size_t>(i)].kind == Kind::Galaxy && bodies[static_cast<size_t>(i)].blackHole >= 0)
             return 3.0 * bodies[static_cast<size_t>(i)].blackHoleRsLy;      // on peut descendre jusqu'à son trou noir central
         if (bodies[static_cast<size_t>(i)].kind == Kind::Galaxy) return bodies[static_cast<size_t>(i)].shapeRadiusLy > 0 ? std::min(1.0e3, bodies[static_cast<size_t>(i)].shapeRadiusLy) : 1.0e3;
+        if (bodies[static_cast<size_t>(i)].kind == Kind::Hole) return 6.0 * bodies[static_cast<size_t>(i)].massSun * 1476.6250 / kLyInMeters;      // dernière orbite stable
         if (bodies[static_cast<size_t>(i)].kind == Kind::Probe || bodies[static_cast<size_t>(i)].kind == Kind::Asteroid) return 1.0e-10;      // environ 1 000 km
         return std::max(1.25 * bodies[static_cast<size_t>(i)].radiusKm / kLyInKm, 2.0e-10);
     }

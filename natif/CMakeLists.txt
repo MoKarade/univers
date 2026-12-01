@@ -9,7 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Hors Windows (Linux, CI) : seulement la physique et les essais sans carte graphique ni windows.h, puis arrêt.
 # L'appli elle-même (Vulkan, fenêtre Win32, ImGui) ne se construit que pour Windows : la suite du fichier ne change pas.
 if(NOT WIN32)
-  foreach(E essai_cosmologie essai_orientation essai_interface essai_ephem essai_eclipse essai_fiches essai_cycle essai_sondes)
+  foreach(E essai_cosmologie essai_orientation essai_interface essai_ephem essai_eclipse essai_fiches essai_cycle essai_sondes essai_lentille)
     add_executable(${E} src/${E}.cpp)
     target_compile_options(${E} PRIVATE -Wall -Wextra)
   endforeach()
@@ -50,7 +50,7 @@ find_program(GLSLANG glslang REQUIRED)
 set(SPV_DIR ${CMAKE_BINARY_DIR}/spv)
 file(MAKE_DIRECTORY ${SPV_DIR})
 set(SPV_FILES)
-foreach(S essai.vert essai.frag etoiles.vert etoiles.frag ecran.vert ecran.frag sphere.frag galaxies.vert asteroides.vert gaia.vert gaia_traceur.comp gaia_points.comp gaia_somme.frag gaia_reste.vert gaia_agrege.vert voie_lactee.frag etoiles_orbite.vert orbites_pas.comp film_etat.comp film_etat_v3.comp ciel_bandes.frag fusion_nuage.vert ciel_sources.vert ciel_sources.frag gaia_ciel.vert galaxie_formes.vert oort.vert oort.frag structures_maille.vert structures_maille.frag structures_flot.vert structures_flot.frag pose.comp structures_cmb.frag nebuleuse.vert nebuleuse.frag cycle_nebuleuse.frag)
+foreach(S essai.vert essai.frag etoiles.vert etoiles.frag ecran.vert ecran.frag lentille.frag sphere.frag galaxies.vert asteroides.vert gaia.vert gaia_traceur.comp gaia_points.comp gaia_somme.frag gaia_reste.vert gaia_agrege.vert voie_lactee.frag etoiles_orbite.vert orbites_pas.comp film_etat.comp film_etat_v3.comp ciel_bandes.frag fusion_nuage.vert ciel_sources.vert ciel_sources.frag gaia_ciel.vert galaxie_formes.vert oort.vert oort.frag structures_maille.vert structures_maille.frag structures_flot.vert structures_flot.frag pose.comp structures_cmb.frag nebuleuse.vert nebuleuse.frag cycle_nebuleuse.frag)
   add_custom_command(OUTPUT ${SPV_DIR}/${S}.spv
     COMMAND ${GLSLANG} -V --quiet -I${CMAKE_SOURCE_DIR}/shaders ${CMAKE_SOURCE_DIR}/shaders/${S} -o ${SPV_DIR}/${S}.spv
     DEPENDS ${CMAKE_SOURCE_DIR}/shaders/${S} ${CMAKE_SOURCE_DIR}/shaders/orbite_galactique.glsl ${CMAKE_SOURCE_DIR}/shaders/gaia_acc.glsl ${CMAKE_SOURCE_DIR}/shaders/gaia_fiable.glsl ${CMAKE_SOURCE_DIR}/shaders/gaia_corps.glsl VERBATIM)
@@ -100,6 +100,10 @@ target_link_options(essai_eclipse PRIVATE -static)
 
 # Contrôle des distances cosmologiques contre astropy.
 add_executable(essai_cosmologie src/essai_cosmologie.cpp)
+# Contrôle de la déviation gravitationnelle de la lumière (deviation.h).
+add_executable(essai_lentille src/essai_lentille.cpp)
+target_compile_options(essai_lentille PRIVATE -Wall -Wextra)
+target_link_options(essai_lentille PRIVATE -static)
 add_executable(essai_bac_a_sable src/essai_bac_a_sable.cpp)
 target_compile_options(essai_bac_a_sable PRIVATE -Wall -Wextra)
 target_link_options(essai_bac_a_sable PRIVATE -static)
