@@ -126,10 +126,15 @@ public:
         if (n == 0) return;
         const double dt = n > 0 ? kDtGa : -kDtGa; const long steps = n > 0 ? n : -n;
         if (fils < 1) fils = 1;
-        const size_t N = sub_.size(), part = (N + fils - 1) / fils;
-        std::vector<std::thread> th;
-        for (unsigned f = 0; f < fils; f++) { const size_t a = f * part, b = std::min(N, a + part); if (a >= b) break; th.emplace_back([=, this] { pas(a, b, dt, steps, t_); }); }
-        for (auto& x : th) x.join();
+        const size_t N = sub_.size();
+        if (N < 4096 || fils == 1) {
+            pas(0, N, dt, steps, t_);
+        } else {
+            const size_t part = (N + fils - 1) / fils;
+            std::vector<std::thread> th;
+            for (unsigned f = 0; f < fils; f++) { const size_t a = f * part, b = std::min(N, a + part); if (a >= b) break; th.emplace_back([=, this] { pas(a, b, dt, steps, t_); }); }
+            for (auto& x : th) x.join();
+        }
         t_ += steps * dt;
     }
     // Positions (kpc) de toutes les étoiles au temps courant.

@@ -80,10 +80,11 @@ public:
     // Écrit sur la carte l'état de chaque étoile à tGa (Ga depuis aujourd'hui, dans le film) ; dir : sens du temps (+1, -1,
     // 0 à l'arrêt) et gaPerSecond (vitesse du temps, Ga par seconde) pour lire d'avance. sun, sunVel : Soleil selon l'appli (kpc, km/s), écrit en dernier comme avant.
     // gaiaOff : comme FilmStars::gaiaOff. Rend false si une image manque : l'état d'avant reste alors.
-    bool update(const Gpu& g, FilmStars& fs, GaiaOrbits& orb, double tGa, int dir, double gaPerSecond, phys::Vec3 sun, phys::Vec3 sunVel, double gaiaOff, long step) {
+    bool update(const Gpu& g, FilmStars& fs, GaiaOrbits& orb, double tGa, int dir, double gaPerSecond, phys::Vec3 sun, phys::Vec3 sunVel, double gaiaOff, long step,
+                bool allowAhead = true) {
         if (!ok) return false;
         if (v3_.ok) {
-            const bool r = v3_.update(g, fs, orb, tGa, dir, gaPerSecond, sun, sunVel, gaiaOff, step);
+            const bool r = v3_.update(g, fs, orb, tGa, dir, gaPerSecond, sun, sunVel, gaiaOff, step, allowAhead);
             uploads = v3_.uploads;
             return r;
         }
@@ -178,6 +179,13 @@ public:
         if (!ok) return;
         if (v3_.ok) { v3_.record(cmd); return; }
         if (!copies_.empty()) {
+            VkBufferMemoryBarrier pre{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            pre.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            pre.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            pre.srcQueueFamilyIndex = pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            pre.buffer = raw_.buf;
+            pre.size = VK_WHOLE_SIZE;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &pre, 0, nullptr);
             vkCmdCopyBuffer(cmd, staging_.buf, raw_.buf, static_cast<uint32_t>(copies_.size()), copies_.data());
             VkBufferMemoryBarrier b{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
             b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -194,6 +202,14 @@ public:
         ledThisFrame_ = false;
         if (!hasDispatch_) return;
         hasDispatch_ = false;
+        VkBufferMemoryBarrier preState{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        preState.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        preState.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        preState.srcQueueFamilyIndex = preState.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        preState.buffer = stateBuf_;
+        preState.size = VK_WHOLE_SIZE;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &preState, 0, nullptr);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_, 0, nullptr);
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push_), &push_);
@@ -204,7 +220,8 @@ public:
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.buffer = stateBuf_;
         b.size = VK_WHOLE_SIZE;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 0, nullptr, 1, &b, 0, nullptr);
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             0, 0, nullptr, 1, &b, 0, nullptr);
     }
 
     // Le film s'est allongé (FilmStars::reload) : les images gardées restent justes (mêmes fichiers), rien à faire ici.
@@ -375,6 +392,8 @@ private:
             std::memcpy(static_cast<char*>(stagingMap_) + off, img.data(), img.size() * 2);
             copies_.push_back({off, static_cast<VkDeviceSize>(best) * slotBytes_, bytes});
             ++stagingUsed_;
+        } else if (forAhead) {
+            return -1;
         } else {
             // Zone d'envoi pleine pour cette image (cas rare) : envoi immédiat, avec attente. Il passe par la dernière case du
             // jeu en cours : aucune copie en attente ne la lit encore, car elle est envoyée tout de suite.

@@ -30,6 +30,14 @@ void main() {
         cache[2u * idx + 1u] = vec4(0.0, 0.0, 0.0, -1.0);
         return;
     }
+    vec4 cp = pc.viewProj * vec4(p, 1.0);
+    float mxy = GV_RAYON + 5.0;
+    float sx = length(vec3(pc.viewProj[0][0], pc.viewProj[1][0], pc.viewProj[2][0]));
+    float sy = length(vec3(pc.viewProj[0][1], pc.viewProj[1][1], pc.viewProj[2][1]));
+    if (cp.w + mxy <= 0.0 || abs(cp.x) > (cp.w + mxy) * 1.02 + sx * mxy || abs(cp.y) > (cp.w + mxy) * 1.02 + sy * mxy) {
+        cache[2u * idx + 1u] = vec4(0.0, 0.0, 0.0, -1.0);
+        return;
+    }
     cache[2u * idx] = vec4(p, mDec);
     cache[2u * idx + 1u] = vec4(teinte * poussiere, garde * gainFilm * fAge);
 }

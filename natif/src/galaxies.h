@@ -43,33 +43,37 @@ public:
     void create(const Gpu& g, const GalaxyFile& file, VkFormat hdrFormat) {
         count = file.n;
         for (int i = 0; i < 5; ++i) vb_[i] = uploadVertices(g, file.col(i), file.n * 4);
-        table_ = createBuffer(g, 65 * 16, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        void* p = nullptr;
-        check(vkMapMemory(g.dev, table_.mem, 0, 65 * 16, 0, &p), "table des distances");
-        mapped_ = static_cast<float*>(p);
+        for (int r = 0; r < kRing; ++r) {
+            table_[r] = createBuffer(g, 65 * 16, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            void* p = nullptr;
+            check(vkMapMemory(g.dev, table_[r].mem, 0, 65 * 16, 0, &p), "table des distances");
+            mapped_[r] = static_cast<float*>(p);
+        }
         const VkDescriptorSetLayoutBinding bind{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr};
         VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         dl.bindingCount = 1;
         dl.pBindings = &bind;
         check(vkCreateDescriptorSetLayout(g.dev, &dl, nullptr, &setLayout_), "agencement des galaxies");
-        const VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1};
+        const VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kRing};
         VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dp.maxSets = 1;
+        dp.maxSets = kRing;
         dp.poolSizeCount = 1;
         dp.pPoolSizes = &ps;
         check(vkCreateDescriptorPool(g.dev, &dp, nullptr, &pool_), "réserve des galaxies");
-        VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-        da.descriptorPool = pool_;
-        da.descriptorSetCount = 1;
-        da.pSetLayouts = &setLayout_;
-        check(vkAllocateDescriptorSets(g.dev, &da, &set_), "ressources des galaxies");
-        const VkDescriptorBufferInfo bi{table_.buf, 0, 65 * 16};
-        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        w.dstSet = set_;
-        w.descriptorCount = 1;
-        w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        w.pBufferInfo = &bi;
-        vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+        for (int r = 0; r < kRing; ++r) {
+            VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            da.descriptorPool = pool_;
+            da.descriptorSetCount = 1;
+            da.pSetLayouts = &setLayout_;
+            check(vkAllocateDescriptorSets(g.dev, &da, &set_[r]), "ressources des galaxies");
+            const VkDescriptorBufferInfo bi{table_[r].buf, 0, 65 * 16};
+            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = set_[r];
+            w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            w.pBufferInfo = &bi;
+            vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+        }
 
         const VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(GalaxyPush)};
         VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -157,7 +161,7 @@ public:
     }
     // Distance (années-lumière) pour une place calculée par zPlace : mêmes opérations que distanceLy, donc même résultat.
     double distanceAt(ZPlace p) const {
-        if (!mapped_) return 0;
+        if (!ready) return 0;
         return table_cpu_[static_cast<size_t>(p.k)] + (table_cpu_[static_cast<size_t>(p.k) + 1] - table_cpu_[static_cast<size_t>(p.k)]) * p.f;
     }
     uint64_t tableVersion = 0;
@@ -169,10 +173,12 @@ public:
         if (!ready) return;
         this->scale = scale;
         const auto t = cosmo::distanceTable(p, kGalaxyZMax, 256);
+        const int next = (ring_ + 1) % kRing;
         for (int k = 0; k < 260; ++k) {
             table_cpu_[static_cast<size_t>(k)] = static_cast<float>(t[static_cast<size_t>(std::min(k, 256))] * cosmo::kMpcInLy * scale);
-            mapped_[k] = table_cpu_[static_cast<size_t>(k)];
+            mapped_[next][k] = table_cpu_[static_cast<size_t>(k)];
         }
+        ring_ = next;
         ++tableVersion;
     }
 
@@ -197,7 +203,7 @@ public:
         vkCmdSetViewport(cmd, 0, 1, &vp);
         vkCmdSetScissor(cmd, 0, 1, &sc);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_[ring_], 0, nullptr);
         VkBuffer bufs[5];
         VkDeviceSize offs[5];
         for (int i = 0; i < 5; ++i) {
@@ -211,8 +217,10 @@ public:
 
     void release(const Gpu& g) {
         if (!ready) return;
-        vkUnmapMemory(g.dev, table_.mem);
-        destroy(g, table_);
+        for (int r = 0; r < kRing; ++r) {
+            vkUnmapMemory(g.dev, table_[r].mem);
+            destroy(g, table_[r]);
+        }
         for (auto& b : vb_) destroy(g, b);
         vkDestroyPipeline(g.dev, pipeline_, nullptr);
         vkDestroyPipelineLayout(g.dev, layout_, nullptr);
@@ -223,16 +231,18 @@ public:
     }
 
 private:
+    static constexpr int kRing = 4;
     Buffer vb_[5];
-    Buffer table_;
-    float* mapped_ = nullptr;
+    Buffer table_[kRing];
+    float* mapped_[kRing]{};
+    int ring_ = 0;
     // Copie de la table en mémoire du processeur, lue par distanceLy : mapped_ est de la mémoire partagée avec la carte, très
     // lente à RELIRE depuis le processeur (532 427 galaxies de forme replacées : 100 ms, à chaque million d'années, donc à
     // chaque image d'un trajet rapide). Mêmes nombres, donc mêmes distances.
     std::array<float, 260> table_cpu_{};
     VkDescriptorSetLayout setLayout_{};
     VkDescriptorPool pool_{};
-    VkDescriptorSet set_{};
+    VkDescriptorSet set_[kRing]{};
     VkPipelineLayout layout_{};
     VkPipeline pipeline_{};
     VkShaderModule vs_{}, fs_{};

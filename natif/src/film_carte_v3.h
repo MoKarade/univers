@@ -35,10 +35,12 @@ class FilmGpuV3 {
 public:
     using Film = phys::film::FilmV3;
     static constexpr int kFam = 4;                          // 0 : P seuls ; 1 : C ; 2 : M ; 3 : L
-    static constexpr int kSlots[kFam] = {6, 8, 8, 6};      // cases par famille : 2 images voulues + celles lues d'avance
-    static constexpr int kMaxAhead = 5;
-    static constexpr double kAheadSeconds = 0.25;
-    static constexpr int kWorkers = 2;
+    static constexpr int kSlots[kFam] = {6, 12, 10, 8};    // cases par famille : 2 images voulues + celles lues d'avance
+    static constexpr int kMaxSlots = 12;
+    static constexpr int kMaxAhead = 10;
+    static constexpr double kAheadSeconds = 0.6;
+    static constexpr int kWorkers = 4;
+    static constexpr int kPStaging = 6;
     bool ok = false;
     long uploads = 0;
 
@@ -87,10 +89,17 @@ public:
             for (uint32_t s = 0; s < n_; ++s) if (fs.hidden[s]) gain[s] = -1.0f;
         gain_ = uploadStorage(g, gain.data(), static_cast<VkDeviceSize>(n_) * 4);
         // Zone d'envoi : deux jeux (la carte peut encore lire celui de l'image précédente), chacun assez grand pour une image P
-        // et deux images de chaque classe ; au-delà, envoi immédiat avec attente (cas rare).
+        // de secours et deux images de chaque classe ; les images P normales passent directement par pStaging_.
         stagingHalf_ = half;
         staging_ = createBuffer(g, stagingHalf_ * 2, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         check(vkMapMemory(g.dev, staging_.mem, 0, VK_WHOLE_SIZE, 0, &stagingMap_), "film v3 sur la carte");
+        for (PSlot& ps : pStaging_) {
+            ps.buf = createBuffer(g, slotBytes_[0], VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            check(vkMapMemory(g.dev, ps.buf.mem, 0, VK_WHOLE_SIZE, 0, &ps.map), "film v3 P sur la carte");
+            ps.state = PState::Free;
+            ps.date = -1;
+            ps.bytes = 0;
+        }
         stateBuf_ = orb.state.buf;
         createPipeline(g, orb.state.buf);
         for (auto& sl : slot_) sl.fill(-1);
@@ -105,8 +114,17 @@ public:
         return true;
     }
 
-    bool update(const Gpu& g, FilmStars& fs, GaiaOrbits& orb, double tGa, int dir, double gaPerSecond, phys::Vec3 sun, phys::Vec3 sunVel, double gaiaOff, long step) {
+    bool update(const Gpu& g, FilmStars& fs, GaiaOrbits& orb, double tGa, int dir, double gaPerSecond, phys::Vec3 sun, phys::Vec3 sunVel, double gaiaOff, long step,
+                bool allowAhead = true) {
         if (!ok) return false;
+        {
+            bool freed = false;
+            {
+                std::lock_guard<std::mutex> l(m_);
+                freed = freeInFlightPLocked(stagingSet_);
+            }
+            if (freed) cv_.notify_all();
+        }
         const Film& f = fs.film3;
         const Film::Famille fam[kFam] = {Film::P, Film::C, Film::M, Film::L};
         Film::Noeuds nd[kFam];
@@ -142,39 +160,137 @@ public:
                     if (f.famillesA(j) & bit) { ahead_.push_back({k, j}); ++got; }
             }
         }
-        requestAhead();
+        std::sort(ahead_.begin(), ahead_.end(), [&](const Key& x, const Key& y) {
+            const double dx = f.date(x.date), dy = f.date(y.date);
+            if (dx != dy) return dir >= 0 ? dx < dy : dx > dy;
+            return x.k > y.k;      // mêmes dates : C/M/L avant P
+        });
+        {
+            bool freed = false;
+            {
+                std::lock_guard<std::mutex> l(m_);
+                for (PSlot& ps : pStaging_) {
+                    if (ps.state != PState::Ready) continue;
+                    const Key pk{0, ps.date};
+                    if (!isAhead(pk) && std::find(wanted.begin(), wanted.end(), pk) == wanted.end()) {
+                        ps.state = PState::Free;
+                        ps.date = -1;
+                        ps.bytes = 0;
+                        freed = true;
+                    }
+                }
+            }
+            if (freed) cv_.notify_all();
+        }
+        const bool pTurn = (updateCount_ & 1u) == (base_ == 0 ? 0u : 1u);
+        requestAhead(pTurn);
         ++clock_;
-        // Images voulues absentes des cases : prises parmi celles lues d'avance, sinon lues tout de suite, en même temps.
+        // Images voulues absentes des cases : prises parmi pStaging_ (prêtes ou en cours de lecture), done_, ou lues tout de suite.
         const size_t nw = wanted.size();
         std::vector<std::vector<uint8_t>> img(nw);
+        std::vector<int> directP(nw, -1);
+        std::vector<size_t> directBytes(nw, 0);
         std::vector<std::future<bool>> reading(nw);
         std::vector<char> missing(nw, 0);
         for (size_t j = 0; j < nw; ++j) {
             if (find(wanted[j]) >= 0) continue;
+            if (wanted[j].k == 0) {
+                if (tryQueueReadyP(wanted[j].date, wanted, false)) continue;
+                waitFillingP(wanted[j].date);
+                if (tryQueueReadyP(wanted[j].date, wanted, false)) continue;
+            }
             missing[j] = 1;
-            if (!take(wanted[j], img[j])) reading[j] = std::async(std::launch::async, [this, &wanted, &img, j] { return readSlice(wanted[j], img[j]); });
+            if (!take(wanted[j], img[j])) {
+                if (wanted[j].k == 0) {
+                    const int ps = claimFreePSlot(wanted[j].date);
+                    if (ps >= 0) {
+                        directP[j] = ps;
+                        reading[j] = std::async(std::launch::async, [this, ps, date = wanted[j].date, &directBytes, j] {
+                            return readSliceInto(date, pStaging_[static_cast<size_t>(ps)].map, static_cast<size_t>(slotBytes_[0]), directBytes[j]);
+                        });
+                        continue;
+                    }
+                }
+                reading[j] = std::async(std::launch::async, [this, &wanted, &img, j] { return readSlice(wanted[j], img[j]); });
+            }
         }
         bool complete = true;
-        for (size_t j = 0; j < nw; ++j)
-            if (reading[j].valid() && !reading[j].get()) complete = false;
+        for (size_t j = 0; j < nw; ++j) {
+            if (!reading[j].valid()) continue;
+            const bool okRead = reading[j].get();
+            if (directP[j] >= 0) {
+                const size_t ps = static_cast<size_t>(directP[j]);
+                std::lock_guard<std::mutex> l(m_);
+                if (okRead) {
+                    pStaging_[ps].state = PState::Ready;
+                    pStaging_[ps].bytes = static_cast<VkDeviceSize>(directBytes[j]);
+                } else {
+                    pStaging_[ps].state = PState::Free;
+                    pStaging_[ps].date = -1;
+                    pStaging_[ps].bytes = 0;
+                }
+                cv_.notify_all();
+            }
+            if (!okRead) complete = false;
+        }
         if (!complete) return false;
-        for (size_t j = 0; j < nw; ++j)
-            if (missing[j] && place(g, wanted[j], img[j], wanted, false) < 0) return false;
+        for (size_t j = 0; j < nw; ++j) {
+            if (!missing[j]) continue;
+            if (directP[j] >= 0) {
+                if (!tryQueueReadyP(wanted[j].date, wanted, false)) return false;
+            } else if (place(g, wanted[j], img[j], wanted, false) < 0) {
+                return false;
+            }
+        }
         for (const Key& x : wanted) used_[static_cast<size_t>(x.k)][static_cast<size_t>(find(x))] = clock_;
-        // Au plus deux images lues d'avance envoyées par image affichée, dans une case libre ou qui ne sert plus.
-        for (int sent = 0; sent < 2; ++sent) {
-            std::vector<uint8_t> pre;
-            Key a{-1, -1};
+        // Images lues d'avance : P directement via pStaging_ (sans copie CPU, 1 max en alternance), C/M/L via staging_.
+        ++updateCount_;
+        (void)allowAhead;
+        if (pTurn && pCopies_.empty()) {
+            int bestPs = -1, bestDate = -1;
             {
                 std::lock_guard<std::mutex> l(m_);
-                for (auto it = done_.begin(); it != done_.end();) {
-                    const bool useful = isAhead(it->first) || std::find(wanted.begin(), wanted.end(), it->first) != wanted.end();
-                    if (!useful) { it = done_.erase(it); continue; }
-                    if (a.k < 0 && find(it->first) < 0) { a = it->first; pre = std::move(it->second); it = done_.erase(it); continue; }
-                    ++it;
+                for (int s = 0; s < kPStaging; ++s) {
+                    const PSlot& ps = pStaging_[static_cast<size_t>(s)];
+                    if (ps.state != PState::Ready) continue;
+                    const Key pk{0, ps.date};
+                    if (!isAhead(pk) || find(pk) >= 0) continue;
+                    if (bestPs < 0 || (dir >= 0 ? f.date(ps.date) < f.date(bestDate) : f.date(ps.date) > f.date(bestDate))) {
+                        bestPs = s;
+                        bestDate = ps.date;
+                    }
                 }
             }
-            if (a.k < 0 || place(g, a, pre, wanted, true) < 0) break;
+            if (bestPs >= 0) queuePSlot(bestPs, bestDate, wanted, true);
+        }
+        if (stagingUsed_ < (16ull << 20)) {
+            for (int sent = 0; sent < 2; ++sent) {
+                std::vector<uint8_t> pre;
+                Key a{-1, -1};
+                {
+                    std::lock_guard<std::mutex> l(m_);
+                    auto best = done_.end();
+                    for (auto it = done_.begin(); it != done_.end();) {
+                        const bool useful = isAhead(it->first) || std::find(wanted.begin(), wanted.end(), it->first) != wanted.end();
+                        if (!useful) { it = done_.erase(it); continue; }
+                        if (find(it->first) < 0 && it->first.k != 0 &&
+                            (sent == 0 || stagingUsed_ + it->second.size() <= (16ull << 20))) {
+                            if (best == done_.end() ||
+                                (dir >= 0 ? f.date(it->first.date) < f.date(best->first.date) : f.date(it->first.date) > f.date(best->first.date)) ||
+                                (it->first.date == best->first.date && it->first.k > best->first.k))
+                                best = it;
+                        }
+                        ++it;
+                    }
+                    if (best != done_.end()) {
+                        a = best->first;
+                        pre = std::move(best->second);
+                        done_.erase(best);
+                    }
+                }
+                if (a.k < 0 || place(g, a, pre, wanted, true) < 0) break;
+                if (stagingUsed_ >= (16ull << 20)) break;
+            }
         }
         Push p{};
         for (int k = 0; k < kFam; ++k) {
@@ -193,7 +309,7 @@ public:
         p.n = n_;
         p.gaiaOff = static_cast<float>(gaiaOff);
         p.hasGain = hasGain_ ? 1u : 0u;
-        const bool same = lastValid_ && copies_.empty() && std::memcmp(&p, &push_, sizeof(Push)) == 0;
+        const bool same = lastValid_ && copies_.empty() && pCopies_.empty() && copiesK_.empty() && std::memcmp(&p, &push_, sizeof(Push)) == 0;
         push_ = p;
         hasDispatch_ = !same;
         ledThisFrame_ = true;
@@ -204,11 +320,38 @@ public:
     // Comme FilmGpu::record : envois en attente, puis calcul des états, avec leurs barrières.
     void record(VkCommandBuffer cmd) {
         if (!ok) return;
-        for (int b = 0; b < 2; ++b) {
-            std::vector<VkBufferCopy>& c = b ? copiesK_ : copies_;
-            if (c.empty()) continue;
-            vkCmdCopyBuffer(cmd, staging_.buf, b ? rawK_.buf : rawP_.buf, static_cast<uint32_t>(c.size()), c.data());
-            c.clear();
+        {
+            bool freed = false;
+            {
+                std::lock_guard<std::mutex> l(m_);
+                freed = freeInFlightPLocked(stagingSet_);
+            }
+            if (freed) cv_.notify_all();
+        }
+        if (copied_) {
+            VkMemoryBarrier pre{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+            pre.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            pre.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &pre, 0, nullptr, 0, nullptr);
+        }
+        if (!copies_.empty()) {
+            vkCmdCopyBuffer(cmd, staging_.buf, rawP_.buf, static_cast<uint32_t>(copies_.size()), copies_.data());
+            copies_.clear();
+        }
+        if (!pCopies_.empty()) {
+            for (const PCopy& pc : pCopies_)
+                vkCmdCopyBuffer(cmd, pStaging_[static_cast<size_t>(pc.pSlot)].buf.buf, rawP_.buf, 1, &pc.region);
+            const PState inFlight = stagingSet_ == 0 ? PState::InFlight0 : PState::InFlight1;
+            {
+                std::lock_guard<std::mutex> l(m_);
+                for (const PCopy& pc : pCopies_)
+                    pStaging_[static_cast<size_t>(pc.pSlot)].state = inFlight;
+            }
+            pCopies_.clear();
+        }
+        if (!copiesK_.empty()) {
+            vkCmdCopyBuffer(cmd, staging_.buf, rawK_.buf, static_cast<uint32_t>(copiesK_.size()), copiesK_.data());
+            copiesK_.clear();
         }
         if (copied_) {
             VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
@@ -223,6 +366,14 @@ public:
         ledThisFrame_ = false;
         if (!hasDispatch_) return;
         hasDispatch_ = false;
+        VkBufferMemoryBarrier preState{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        preState.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        preState.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        preState.srcQueueFamilyIndex = preState.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        preState.buffer = stateBuf_;
+        preState.size = VK_WHOLE_SIZE;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &preState, 0, nullptr);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_, 0, nullptr);
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push_), &push_);
@@ -233,7 +384,8 @@ public:
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.buffer = stateBuf_;
         b.size = VK_WHOLE_SIZE;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 0, nullptr, 1, &b, 0, nullptr);
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             0, 0, nullptr, 1, &b, 0, nullptr);
     }
 
     void release(const Gpu& g) {
@@ -245,6 +397,11 @@ public:
         cv_.notify_all();
         for (std::thread& w : workers_)
             if (w.joinable()) w.join();
+        for (PSlot& ps : pStaging_) {
+            if (ps.map) vkUnmapMemory(g.dev, ps.buf.mem);
+            ps.map = nullptr;
+            destroy(g, ps.buf);
+        }
         vkUnmapMemory(g.dev, staging_.mem);
         destroy(g, staging_);
         destroy(g, rawP_);
@@ -274,6 +431,18 @@ private:
         uint32_t hasGain;
     };
     static_assert(sizeof(Push) == 112, "film_etat_v3.comp : constantes de 112 octets");
+    enum class PState { Free, Filling, Ready, Queued, InFlight0, InFlight1 };
+    struct PSlot {
+        Buffer buf{};
+        void* map = nullptr;
+        PState state = PState::Free;
+        int date = -1;
+        VkDeviceSize bytes = 0;
+    };
+    struct PCopy {
+        int pSlot = -1;
+        VkBufferCopy region{};
+    };
 
     uint32_t n_ = 0;
     uint64_t base_ = 0;
@@ -283,15 +452,18 @@ private:
     int stagingSet_ = 0;
     bool hasGain_ = false, copied_ = false;
     Buffer rawP_{}, rawK_{}, ordre_{}, info_{}, gain_{}, staging_{};
+    std::array<PSlot, kPStaging> pStaging_{};
     VkBuffer stateBuf_ = VK_NULL_HANDLE;
     Push push_{};
     bool hasDispatch_ = false, lastValid_ = false, ledThisFrame_ = false;
     std::vector<VkBufferCopy> copies_, copiesK_;
+    std::vector<PCopy> pCopies_;
     void* stagingMap_ = nullptr;
-    std::array<std::array<int, 8>, kFam> slot_{};      // date dans chaque case (-1 : vide)
-    std::array<std::array<long, 8>, kFam> used_{};
+    std::array<std::array<int, kMaxSlots>, kFam> slot_{};      // date dans chaque case (-1 : vide)
+    std::array<std::array<long, kMaxSlots>, kFam> used_{};
     long clock_ = 0;
-    std::vector<Key> ahead_;
+    uint32_t updateCount_ = 0;
+    std::vector<Key> ahead_, aheadSnapshot_;
     VkPipeline pipe_{};
     VkPipelineLayout layout_{};
     VkDescriptorSetLayout setLayout_{};
@@ -315,13 +487,103 @@ private:
         return -1;
     }
     bool isAhead(const Key& x) const { return std::find(ahead_.begin(), ahead_.end(), x) != ahead_.end(); }
-    void requestAhead() {
+    bool isAheadLocked(const Key& x) const { return std::find(aheadSnapshot_.begin(), aheadSnapshot_.end(), x) != aheadSnapshot_.end(); }
+    bool freeInFlightPLocked(int setIdx) {
+        const PState target = setIdx == 0 ? PState::InFlight0 : PState::InFlight1;
+        bool freed = false;
+        for (PSlot& ps : pStaging_) {
+            if (ps.state == target) {
+                ps.state = PState::Free;
+                ps.date = -1;
+                ps.bytes = 0;
+                freed = true;
+            }
+        }
+        return freed;
+    }
+    bool hasActivePSlotLocked(int date) const {
+        for (const PSlot& ps : pStaging_)
+            if ((ps.state == PState::Filling || ps.state == PState::Ready || ps.state == PState::Queued) && ps.date == date) return true;
+        return false;
+    }
+    int findFreePSlotLocked() const {
+        for (int s = 0; s < kPStaging; ++s)
+            if (pStaging_[static_cast<size_t>(s)].state == PState::Free) return s;
+        return -1;
+    }
+    int claimFreePSlot(int date) {
+        std::lock_guard<std::mutex> l(m_);
+        const int s = findFreePSlotLocked();
+        if (s >= 0) {
+            PSlot& ps = pStaging_[static_cast<size_t>(s)];
+            ps.state = PState::Filling;
+            ps.date = date;
+            ps.bytes = 0;
+            return s;
+        }
+        return -1;
+    }
+    void waitFillingP(int date) {
+        std::unique_lock<std::mutex> l(m_);
+        cv_.wait(l, [this, date] {
+            for (const PSlot& ps : pStaging_)
+                if (ps.state == PState::Filling && ps.date == date) return false;
+            return true;
+        });
+    }
+    int chooseSlot(size_t k, const std::vector<Key>& wanted, bool forAhead) const {
+        int best = -1;
+        long bestKey = 0;
+        for (int s = 0; s < kSlots[k]; ++s) {
+            const int h = slot_[k][static_cast<size_t>(s)];
+            const Key hk{static_cast<int>(k), h};
+            if (h >= 0 && std::find(wanted.begin(), wanted.end(), hk) != wanted.end()) continue;
+            const bool aheadImage = h >= 0 && isAhead(hk);
+            if (forAhead && aheadImage) continue;
+            const long key = h < 0 ? LONG_MIN : !aheadImage ? LONG_MIN / 2 + used_[k][static_cast<size_t>(s)] : used_[k][static_cast<size_t>(s)];
+            if (best < 0 || key < bestKey) { best = s; bestKey = key; }
+        }
+        return best;
+    }
+    bool queuePSlot(int pSlot, int date, const std::vector<Key>& wanted, bool forAhead) {
+        const int best = chooseSlot(0, wanted, forAhead);
+        if (best < 0) return false;
+        VkDeviceSize bytes = 0;
+        {
+            std::lock_guard<std::mutex> l(m_);
+            PSlot& ps = pStaging_[static_cast<size_t>(pSlot)];
+            if (ps.state != PState::Ready || ps.date != date) return false;
+            bytes = (ps.bytes + 3) & ~VkDeviceSize(3);
+            ps.state = PState::Queued;
+        }
+        const VkDeviceSize dst = static_cast<VkDeviceSize>(best) * slotBytes_[0];
+        pCopies_.push_back({pSlot, VkBufferCopy{0, dst, bytes}});
+        copied_ = true;
+        slot_[0][static_cast<size_t>(best)] = date;
+        used_[0][static_cast<size_t>(best)] = clock_;
+        ++uploads;
+        return true;
+    }
+    bool tryQueueReadyP(int date, const std::vector<Key>& wanted, bool forAhead) {
+        int pSlot = -1;
+        {
+            std::lock_guard<std::mutex> l(m_);
+            for (int s = 0; s < kPStaging; ++s) {
+                const PSlot& ps = pStaging_[static_cast<size_t>(s)];
+                if (ps.state == PState::Ready && ps.date == date) { pSlot = s; break; }
+            }
+        }
+        return pSlot >= 0 && queuePSlot(pSlot, date, wanted, forAhead);
+    }
+    void requestAhead(bool allowNewP) {
         bool added = false;
         {
             std::lock_guard<std::mutex> l(m_);
+            aheadSnapshot_ = ahead_;
             asked_.erase(std::remove_if(asked_.begin(), asked_.end(), [this](const Key& a) { return !isAhead(a); }), asked_.end());
             for (const Key& a : ahead_) {
                 if (find(a) >= 0 || done_.count(a) || reading_.count(a) || std::find(asked_.begin(), asked_.end(), a) != asked_.end()) continue;
+                if (a.k == 0 && (!allowNewP || hasActivePSlotLocked(a.date))) continue;
                 asked_.push_back(a);
                 added = true;
             }
@@ -343,16 +605,65 @@ private:
         const size_t k = static_cast<size_t>(x.k);
         return Film::lireTranche(dossier_, lettre[k], x.date, lo_[k], hi_[k] - lo_[k], total_[k], out);
     }
+    bool readSliceInto(int date, void* dst, size_t maxBytes, size_t& outBytes) const {
+        return Film::lireTrancheDans(dossier_, 'p', date, lo_[0], hi_[0] - lo_[0], total_[0], dst, maxBytes, outBytes);
+    }
     void work() {
+        std::vector<uint8_t> scratch;
         for (;;) {
             Key x;
+            int pSlot = -1;
             {
                 std::unique_lock<std::mutex> l(m_);
-                cv_.wait(l, [this] { return stop_ || !asked_.empty(); });
+                auto pickAsked = [&]() -> int {
+                    const bool hasFreeP = findFreePSlotLocked() >= 0;
+                    for (size_t idx = 0; idx < asked_.size(); ++idx) {
+                        if (asked_[idx].k != 0 || hasFreeP) return static_cast<int>(idx);
+                    }
+                    return -1;
+                };
+                int pick = -1;
+                cv_.wait(l, [&] {
+                    if (stop_) return true;
+                    pick = pickAsked();
+                    return pick >= 0;
+                });
                 if (stop_) return;
-                x = asked_.front();
-                asked_.pop_front();
+                x = asked_[static_cast<size_t>(pick)];
+                asked_.erase(asked_.begin() + pick);
+                if (x.k == 0) {
+                    if (hasActivePSlotLocked(x.date) || done_.count(x)) continue;
+                    pSlot = findFreePSlotLocked();
+                    if (pSlot >= 0) {
+                        PSlot& ps = pStaging_[static_cast<size_t>(pSlot)];
+                        ps.state = PState::Filling;
+                        ps.date = x.date;
+                        ps.bytes = 0;
+                    }
+                }
                 reading_.insert(x);
+            }
+            if (pSlot >= 0) {
+                if (scratch.size() < static_cast<size_t>(slotBytes_[0])) scratch.resize(static_cast<size_t>(slotBytes_[0]));
+                size_t outBytes = 0;
+                const bool good = readSliceInto(x.date, scratch.data(), scratch.size(), outBytes);
+                if (good && outBytes > 0)
+                    std::memcpy(pStaging_[static_cast<size_t>(pSlot)].map, scratch.data(), outBytes);
+                {
+                    std::lock_guard<std::mutex> l(m_);
+                    reading_.erase(x);
+                    PSlot& ps = pStaging_[static_cast<size_t>(pSlot)];
+                    if (good) {
+                        ps.state = PState::Ready;
+                        ps.bytes = static_cast<VkDeviceSize>(outBytes);
+                    } else {
+                        ps.state = PState::Free;
+                        ps.date = -1;
+                        ps.bytes = 0;
+                    }
+                }
+                cv_.notify_all();
+                continue;
             }
             std::vector<uint8_t> img;
             const bool good = readSlice(x, img);
@@ -363,7 +674,7 @@ private:
             while (done_.size() > 3u * kMaxAhead + 4u) {      // on garde la plus récente ; on jette une image qui ne sert plus
                 auto loin = done_.begin();
                 for (auto it = done_.begin(); it != done_.end(); ++it)
-                    if (!isAhead(it->first)) { loin = it; break; }
+                    if (!isAheadLocked(it->first)) { loin = it; break; }
                 done_.erase(loin);
             }
         }
@@ -372,17 +683,7 @@ private:
     // moins récemment utilisée ; sinon (image voulue seulement) une image lue d'avance, la moins récente. Rend -1 sinon.
     int place(const Gpu& g, const Key& x, const std::vector<uint8_t>& img, const std::vector<Key>& wanted, bool forAhead) {
         const size_t k = static_cast<size_t>(x.k);
-        int best = -1;
-        long bestKey = 0;
-        for (int s = 0; s < kSlots[k]; ++s) {
-            const int h = slot_[k][static_cast<size_t>(s)];
-            const Key hk{x.k, h};
-            if (h >= 0 && std::find(wanted.begin(), wanted.end(), hk) != wanted.end()) continue;
-            const bool aheadImage = h >= 0 && isAhead(hk);
-            if (forAhead && aheadImage) continue;
-            const long key = h < 0 ? LONG_MIN : !aheadImage ? LONG_MIN / 2 + used_[k][static_cast<size_t>(s)] : used_[k][static_cast<size_t>(s)];
-            if (best < 0 || key < bestKey) { best = s; bestKey = key; }
-        }
+        const int best = chooseSlot(k, wanted, forAhead);
         if (best < 0) return -1;
         const VkDeviceSize bytes = (img.size() + 3) & ~VkDeviceSize(3);
         const VkDeviceSize dst = (k ? offK_[k] : 0) + static_cast<VkDeviceSize>(best) * slotBytes_[k];
@@ -393,6 +694,8 @@ private:
             copies.push_back({off, dst, bytes});
             stagingUsed_ += (bytes + 255) & ~VkDeviceSize(255);
             copied_ = true;
+        } else if (forAhead) {
+            return -1;
         } else {
             // Zone d'envoi pleine pour cette image : envois en attente faits tout de suite, puis celui-ci, avec attente.
             vkQueueWaitIdle(g.queue);
@@ -410,11 +713,26 @@ private:
         return best;
     }
     void flushNow(const Gpu& g) {
-        if (copies_.empty() && copiesK_.empty()) return;
+        if (copies_.empty() && pCopies_.empty() && copiesK_.empty()) return;
         VkCommandBuffer c = beginOnce(g);
         if (!copies_.empty()) vkCmdCopyBuffer(c, staging_.buf, rawP_.buf, static_cast<uint32_t>(copies_.size()), copies_.data());
+        for (const PCopy& pc : pCopies_)
+            vkCmdCopyBuffer(c, pStaging_[static_cast<size_t>(pc.pSlot)].buf.buf, rawP_.buf, 1, &pc.region);
         if (!copiesK_.empty()) vkCmdCopyBuffer(c, staging_.buf, rawK_.buf, static_cast<uint32_t>(copiesK_.size()), copiesK_.data());
         endOnce(g, c);
+        if (!pCopies_.empty()) {
+            {
+                std::lock_guard<std::mutex> l(m_);
+                for (const PCopy& pc : pCopies_) {
+                    PSlot& ps = pStaging_[static_cast<size_t>(pc.pSlot)];
+                    ps.state = PState::Free;
+                    ps.date = -1;
+                    ps.bytes = 0;
+                }
+            }
+            pCopies_.clear();
+            cv_.notify_all();
+        }
         copies_.clear();
         copiesK_.clear();
         stagingUsed_ = 0;

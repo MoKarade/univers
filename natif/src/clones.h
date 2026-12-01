@@ -16,8 +16,10 @@
 namespace univers {
 
 struct ClonePoints {
-    Buffer vb[StarRenderer::kCols];
-    float* cols[StarRenderer::kCols] = {};
+    static constexpr int kRing = 3;
+    Buffer vb[kRing][StarRenderer::kCols];
+    float* cols[kRing][StarRenderer::kCols] = {};
+    int ring_ = 0;
     uint32_t capacity = 0, count = 0;
     HANDLE file = INVALID_HANDLE_VALUE, mapping = nullptr;
     const uint8_t* base = nullptr;
@@ -62,18 +64,20 @@ struct ClonePoints {
             t84 = t[t.size() * 84 / 100];
         }
         capacity = n * (galaxies - 1);
-        for (int i = 0; i < StarRenderer::kCols; ++i) {
-            vb[i] = createBuffer(g, static_cast<VkDeviceSize>(capacity) * 4, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            void* p = nullptr;
-            check(vkMapMemory(g.dev, vb[i].mem, 0, static_cast<VkDeviceSize>(capacity) * 4, 0, &p), "tampon des scénarios");
-            cols[i] = static_cast<float*>(p);
-            std::memset(p, 0, static_cast<size_t>(capacity) * 4);
-        }
         // Une teinte par galaxie, pour suivre chaque nuage : Andromède bleutée, Triangle verte, Grand Nuage orangée.
         static const uint8_t tint[3][4] = {{150, 190, 255, 255}, {150, 255, 170, 255}, {255, 190, 120, 255}};
-        for (uint32_t k = 0; k < n; ++k)
-            for (uint32_t gal = 1; gal < galaxies; ++gal) std::memcpy(&cols[4][k * (galaxies - 1) + gal - 1], tint[(gal - 1) % 3], 4);
+        for (int r = 0; r < kRing; ++r) {
+            for (int i = 0; i < StarRenderer::kCols; ++i) {
+                vb[r][i] = createBuffer(g, static_cast<VkDeviceSize>(capacity) * 4, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                void* p = nullptr;
+                check(vkMapMemory(g.dev, vb[r][i].mem, 0, static_cast<VkDeviceSize>(capacity) * 4, 0, &p), "tampon des scénarios");
+                cols[r][i] = static_cast<float*>(p);
+                std::memset(p, 0, static_cast<size_t>(capacity) * 4);
+            }
+            for (uint32_t k = 0; k < n; ++k)
+                for (uint32_t gal = 1; gal < galaxies; ++gal) std::memcpy(&cols[r][4][k * (galaxies - 1) + gal - 1], tint[(gal - 1) % 3], 4);
+        }
         ready = true;
         return true;
     }
@@ -84,6 +88,7 @@ struct ClonePoints {
         if (!ready || tGa < 0 || tGa > (images - 1) * static_cast<double>(stepGa)) return;
         const double fade = std::clamp((std::log10(std::max(viewDistLy, 1.0)) - 5.0) / 0.7, 0.0, 1.0);      // de 100 000 à 500 000 al
         if (fade <= 0) return;
+        ring_ = (ring_ + 1) % kRing;
         const double x = tGa / stepGa;
         const uint32_t i = std::min(static_cast<uint32_t>(x), images - 2);
         const double f = x - i;
@@ -106,14 +111,14 @@ struct ClonePoints {
                 const Vec3 d = w - cam.pos;
                 const double dist = std::max(std::sqrt(dot(d, d)), 1e-9);
                 const uint32_t o = k * (galaxies - 1) + gal - 1;
-                cols[0][o] = static_cast<float>(w.x);
-                cols[1][o] = static_cast<float>(w.y);
-                cols[2][o] = static_cast<float>(w.z);
+                cols[ring_][0][o] = static_cast<float>(w.x);
+                cols[ring_][1][o] = static_cast<float>(w.y);
+                cols[ring_][2][o] = static_cast<float>(w.z);
                 // Galaxie absorbée dans ce scénario (centres à moins de 20 kpc, règle de Sawala et al. 2025) : le point
                 // n'est plus montré, au lieu d'être recollé en ligne droite au centre de celle qui l'absorbe.
                 const float ta = absorbed ? absorbed[static_cast<size_t>(k) * galaxies + gal] : NAN;
                 const bool gone = std::isfinite(ta) && tGa >= static_cast<double>(ta) - stepGa;
-                cols[3][o] = gone ? 99.0f : static_cast<float>(mApp - 5.0 * std::log10(dist / 3.2615638) + 5.0);
+                cols[ring_][3][o] = gone ? 99.0f : static_cast<float>(mApp - 5.0 * std::log10(dist / 3.2615638) + 5.0);
             }
         }
         count = capacity;
@@ -125,7 +130,7 @@ struct ClonePoints {
         VkBuffer bufs[StarRenderer::kCols];
         VkDeviceSize offs[StarRenderer::kCols];
         for (int i = 0; i < StarRenderer::kCols; ++i) {
-            bufs[i] = vb[i].buf;
+            bufs[i] = vb[ring_][i].buf;
             offs[i] = 0;
         }
         vkCmdBindVertexBuffers(cmd, 0, StarRenderer::kCols, bufs, offs);
@@ -134,10 +139,11 @@ struct ClonePoints {
 
     void release(const Gpu& g) {
         if (ready)
-            for (auto& b : vb) {
-                vkUnmapMemory(g.dev, b.mem);
-                destroy(g, b);
-            }
+            for (int r = 0; r < kRing; ++r)
+                for (auto& b : vb[r]) {
+                    vkUnmapMemory(g.dev, b.mem);
+                    destroy(g, b);
+                }
         if (base) UnmapViewOfFile(base);
         if (mapping) CloseHandle(mapping);
         if (file != INVALID_HANDLE_VALUE) CloseHandle(file);

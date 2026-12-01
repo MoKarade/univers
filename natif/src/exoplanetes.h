@@ -37,8 +37,10 @@ inline double exoNumber(const std::string& s) { return s.empty() ? NAN : std::at
 struct Exoplanets {
     std::map<int64_t, std::vector<Exoplanet>> byStar;
     static constexpr uint32_t kOrbitPoints = 160, kMax = 4096;
-    Buffer vb[StarRenderer::kCols];
-    float* cols[StarRenderer::kCols] = {};
+    static constexpr int kRing = 3;
+    Buffer vb[kRing][StarRenderer::kCols];
+    float* cols[kRing][StarRenderer::kCols] = {};
+    int ring_ = 0;
     uint32_t count = 0;
     bool gpu = false;
 
@@ -95,12 +97,13 @@ struct Exoplanets {
     }
 
     void create(const Gpu& g) {
-        for (int i = 0; i < StarRenderer::kCols; ++i) {
-            vb[i] = createBuffer(g, kMax * 4ull, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            void* p = nullptr;
-            check(vkMapMemory(g.dev, vb[i].mem, 0, kMax * 4ull, 0, &p), "tampon des planètes des autres étoiles");
-            cols[i] = static_cast<float*>(p);
-        }
+        for (int r = 0; r < kRing; ++r)
+            for (int i = 0; i < StarRenderer::kCols; ++i) {
+                vb[r][i] = createBuffer(g, kMax * 4ull, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                void* p = nullptr;
+                check(vkMapMemory(g.dev, vb[r][i].mem, 0, kMax * 4ull, 0, &p), "tampon des planètes des autres étoiles");
+                cols[r][i] = static_cast<float*>(p);
+            }
         gpu = true;
     }
 
@@ -139,6 +142,7 @@ struct Exoplanets {
         const Vec3 c = sim.position(sim.focus), rel{c.x - cam.pos.x, c.y - cam.pos.y, c.z - cam.pos.z};
         const double d = std::sqrt(dot(rel, rel)), amax = largestOrbitLy(*ps);
         if (amax <= 0 || d > 300.0 * amax) return;
+        ring_ = (ring_ + 1) % kRing;
         const double eps = 23.4392911 * kPi / 180.0;
         const Vec3 pole{0.0, -std::sin(eps), std::cos(eps)};
         const double dc = std::sqrt(dot(c, c));
@@ -149,12 +153,12 @@ struct Exoplanets {
             if (count >= kMax) return;
             const Vec3 p{rel.x + q.x, rel.y + q.y, rel.z + q.z};
             const double dp = std::max(std::sqrt(dot(p, p)), 1e-15);
-            cols[0][count] = static_cast<float>(p.x);
-            cols[1][count] = static_cast<float>(p.y);
-            cols[2][count] = static_cast<float>(p.z);
-            cols[3][count] = static_cast<float>(appMag - 5.0 * std::log10(dp / 3.2615638) + 5.0);
-            std::memcpy(&cols[4][count], col.data(), 4);
-            cols[5][count] = cols[6][count] = cols[7][count] = 0;
+            cols[ring_][0][count] = static_cast<float>(p.x);
+            cols[ring_][1][count] = static_cast<float>(p.y);
+            cols[ring_][2][count] = static_cast<float>(p.z);
+            cols[ring_][3][count] = static_cast<float>(appMag - 5.0 * std::log10(dp / 3.2615638) + 5.0);
+            std::memcpy(&cols[ring_][4][count], col.data(), 4);
+            cols[ring_][5][count] = cols[ring_][6][count] = cols[ring_][7][count] = 0;
             ++count;
         };
         const auto orbitCol = colorOfTemperature(9000.0), planetCol = colorOfTemperature(6500.0);
@@ -172,17 +176,18 @@ struct Exoplanets {
         sr.bind(cmd, pc, w, h);
         VkBuffer bufs[StarRenderer::kCols];
         VkDeviceSize offs[StarRenderer::kCols] = {};
-        for (int i = 0; i < StarRenderer::kCols; ++i) bufs[i] = vb[i].buf;
+        for (int i = 0; i < StarRenderer::kCols; ++i) bufs[i] = vb[ring_][i].buf;
         vkCmdBindVertexBuffers(cmd, 0, StarRenderer::kCols, bufs, offs);
         vkCmdDraw(cmd, count, 1, 0, 0);
     }
 
     void release(const Gpu& g) {
         if (!gpu) return;
-        for (auto& b : vb) {
-            vkUnmapMemory(g.dev, b.mem);
-            destroy(g, b);
-        }
+        for (int r = 0; r < kRing; ++r)
+            for (auto& b : vb[r]) {
+                vkUnmapMemory(g.dev, b.mem);
+                destroy(g, b);
+            }
     }
 };
 

@@ -8,29 +8,34 @@
 namespace univers {
 
 struct FusionPoints {
-    Buffer vb[StarRenderer::kCols];
-    float* cols[StarRenderer::kCols] = {};
+    static constexpr int kRing = 2;
+    Buffer vb[kRing][StarRenderer::kCols];
+    float* cols[kRing][StarRenderer::kCols] = {};
+    int ring_ = 0;
     uint32_t capacity = 0, count = 0;
     std::vector<phys::Vec3> scratch;
     std::vector<Vec3> world;      // positions du simulateur (années-lumière), recalculées quand la date change
     double worldAtGa = -1;
-    bool tinted = false;      // les points portent la teinte d'étoile (Galaxie entière) plutôt que le blanc
+    bool tinted[kRing] = {};      // les points portent la teinte d'étoile (Galaxie entière) plutôt que le blanc
 
     void create(const Gpu& g, uint32_t n) {
         capacity = n;
         if (!n) return;
         scratch.resize(n);
         world.resize(n);
-        for (int i = 0; i < StarRenderer::kCols; ++i) {
-            vb[i] = createBuffer(g, static_cast<VkDeviceSize>(n) * 4, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            void* p = nullptr;
-            check(vkMapMemory(g.dev, vb[i].mem, 0, static_cast<VkDeviceSize>(n) * 4, 0, &p), "tampon des étoiles de la fusion");
-            cols[i] = static_cast<float*>(p);
-            std::memset(p, 0, static_cast<size_t>(n) * 4);
-        }
         const uint8_t white[4] = {255, 255, 255, 255};      // aucune teinte n'est avancée
-        for (uint32_t i = 0; i < n; ++i) std::memcpy(&cols[4][i], white, 4);
+        for (int r = 0; r < kRing; ++r) {
+            for (int i = 0; i < StarRenderer::kCols; ++i) {
+                vb[r][i] = createBuffer(g, static_cast<VkDeviceSize>(n) * 4, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                void* p = nullptr;
+                check(vkMapMemory(g.dev, vb[r][i].mem, 0, static_cast<VkDeviceSize>(n) * 4, 0, &p), "tampon des étoiles de la fusion");
+                cols[r][i] = static_cast<float*>(p);
+                std::memset(p, 0, static_cast<size_t>(n) * 4);
+            }
+            for (uint32_t i = 0; i < n; ++i) std::memcpy(&cols[r][4][i], white, 4);
+            tinted[r] = false;
+        }
     }
 
     // exposure : celle du dessin des étoiles pour cette image (éclat multiplié compris).
@@ -40,12 +45,13 @@ struct FusionPoints {
         // (jaune-blanc, comme la lumière moyenne d'un disque) ; sinon ils ne prennent que la part laissée par les étoiles
         // mesurées (Sim::starShare) et restent blancs.
         const double share = sim.wholeGalaxy ? 1.0 : 1.0 - sim.starShare();
-        if (capacity && tinted != sim.wholeGalaxy) {
-            const std::array<uint8_t, 4> tint = sim.wholeGalaxy ? colorOfBv(0.75) : std::array<uint8_t, 4>{255, 255, 255, 255};
-            for (uint32_t i = 0; i < capacity; ++i) std::memcpy(&cols[4][i], tint.data(), 4);
-            tinted = sim.wholeGalaxy;
-        }
         if (!capacity || !sim.replay || share <= 0) return;
+        ring_ = (ring_ + 1) % kRing;
+        if (tinted[ring_] != sim.wholeGalaxy) {
+            const std::array<uint8_t, 4> tint = sim.wholeGalaxy ? colorOfBv(0.75) : std::array<uint8_t, 4>{255, 255, 255, 255};
+            for (uint32_t i = 0; i < capacity; ++i) std::memcpy(&cols[ring_][4][i], tint.data(), 4);
+            tinted[ring_] = sim.wholeGalaxy;
+        }
         const Vec3 shift = sim.sunShift();
         const double tGa = sim.replayGa();
         if (tGa != worldAtGa) {
@@ -61,10 +67,10 @@ struct FusionPoints {
             const Vec3 w{world[i].x + shift.x, world[i].y + shift.y, world[i].z + shift.z};
             const Vec3 d = w - cam.pos;
             const double dist = std::max(std::sqrt(dot(d, d)), 1e-9);
-            cols[0][i] = static_cast<float>(w.x);
-            cols[1][i] = static_cast<float>(w.y);
-            cols[2][i] = static_cast<float>(w.z);
-            cols[3][i] = static_cast<float>(mApp - 5.0 * std::log10(dist / 3.2615638) + 5.0);
+            cols[ring_][0][i] = static_cast<float>(w.x);
+            cols[ring_][1][i] = static_cast<float>(w.y);
+            cols[ring_][2][i] = static_cast<float>(w.z);
+            cols[ring_][3][i] = static_cast<float>(mApp - 5.0 * std::log10(dist / 3.2615638) + 5.0);
         }
         count = capacity;
     }
@@ -75,7 +81,7 @@ struct FusionPoints {
         VkBuffer bufs[StarRenderer::kCols];
         VkDeviceSize offs[StarRenderer::kCols];
         for (int i = 0; i < StarRenderer::kCols; ++i) {
-            bufs[i] = vb[i].buf;
+            bufs[i] = vb[ring_][i].buf;
             offs[i] = 0;
         }
         vkCmdBindVertexBuffers(cmd, 0, StarRenderer::kCols, bufs, offs);
@@ -84,10 +90,11 @@ struct FusionPoints {
 
     void release(const Gpu& g) {
         if (!capacity) return;
-        for (auto& b : vb) {
-            vkUnmapMemory(g.dev, b.mem);
-            destroy(g, b);
-        }
+        for (int r = 0; r < kRing; ++r)
+            for (auto& b : vb[r]) {
+                vkUnmapMemory(g.dev, b.mem);
+                destroy(g, b);
+            }
     }
 };
 

@@ -298,12 +298,13 @@ public:
         if (total == 0) return;
         CachePush cp{makePush(cam, 1.0f, height, years), plagesBase(0), {0, 0, 0}};      // l'exposition ne sert pas au calcul
         const GaiaPush& gp = cp.g;
-        VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};      // états écrits par le calcul du film (film_carte.h) -> lus ici
-        b.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
-        b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
+        VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};      // états écrits par le calcul du film (film_carte.h) ou lus par l'image d'avant -> écrits ici
+        b.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, cachePipeline_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, cacheLayout_, 0, 1, &set_, 0, nullptr);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, cacheLayout_, 0, 1, &set_[ring_], 0, nullptr);
         vkCmdPushConstants(cmd, cacheLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(cp), &cp);
         vkCmdDispatch(cmd, (total + 255) / 256, 1, 1);
         VkBufferMemoryBarrier bb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
@@ -411,7 +412,7 @@ public:
             pa.cellBase &= ~kCacheBit;      // lumière additionnée : sans objet
             pa.base.camHi[3] = static_cast<float>(cam.tanHalf);
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, aggPipeline_);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &aggSet_, 0, nullptr);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &aggSet_[ring_], 0, nullptr);
             vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pa), &pa);
             if (cellCount && GaiaFiable::effacement(since) > 1e-4) vkCmdDraw(cmd, cellCount, kCellSpread, 0, 0);      // kCellSpread points par case (gaia_agrege.vert) ; effacées loin d'aujourd'hui (gaia_fiable.glsl)
             // audit C2 : fondus au lieu de coupures (avant : 37 % → 0 d'une image à l'autre à 3 Ma, et −7 % d'un coup à 100 al)
@@ -426,7 +427,7 @@ public:
         }
         if (n + epicycleLeaves_ > 0 && !splatted_) {      // splat : étoiles déjà ajoutées à la somme par pixel (gaia_points.h)
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_[ring_], 0, nullptr);
             if (n > 0) {
                 vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(gp), &gp);
                 vkCmdDrawIndirect(cmd, indirect_[ring_].buf, 0, n, sizeof(VkDrawIndirectCommand));
@@ -451,7 +452,7 @@ public:
     // sans sous-nuages (une étoile = un point). Rend false si rien n'a été fait (draw trace alors les points comme avant).
     bool splat(VkCommandBuffer cmd, const Camera& cam, uint32_t width, uint32_t height, float exposure, double years) {
         splatted_ = false;
-        if (!ready || !pointsOn_ || subClouds_ != 1) return false;
+        if (!ready || !pointsOn_ || subClouds_ != 1 || exposure > 5000.0f) return false;
         if (!selectedFor(cam, exposure, height, years)) select(cam, exposure, height, years);
         const GaiaPush gp = makePush(cam, exposure, height, years);
         const uint32_t total = fillPlages(1, gp.exact > 0.5f ? 1u : 0u, 0u);      // épicycles : exact = 0, comme draw
@@ -459,7 +460,7 @@ public:
         if (total == 0) return true;
         PointsPush pp{gp, plagesBase(1), width, height, 0};
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pointsPipeline_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pointsLayout_, 0, 1, &set_, 0, nullptr);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pointsLayout_, 0, 1, &set_[ring_], 0, nullptr);
         vkCmdPushConstants(cmd, pointsLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pp), &pp);
         vkCmdDispatch(cmd, (total + 255) / 256, 1, 1);
         return true;
@@ -475,17 +476,25 @@ public:
             bindPlages(g);
         }
         const VkDescriptorBufferInfo bi{sum, 0, VK_WHOLE_SIZE};
-        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        w.dstSet = set_;
-        w.dstBinding = 8;
-        w.descriptorCount = 1;
-        w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        w.pBufferInfo = &bi;
-        vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
-        if (aggSet_) { w.dstSet = aggSet_; vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr); }
-        pointsOn_ = true;
+        for (int r = 0; r < kRing; ++r) {
+            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = set_[r];
+            w.dstBinding = 8;
+            w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            w.pBufferInfo = &bi;
+            vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+            if (aggSet_[r]) { w.dstSet = aggSet_[r]; vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr); }
+        }
+        sumBound_ = true;
+        pointsOn_ = pointsEnabled_;
     }
-    void disablePoints() { pointsOn_ = false; }
+    void setPointsEnabled(bool on) {
+        pointsEnabled_ = on;
+        pointsOn_ = on && pointsPipeline_ && sumBound_;
+    }
+    bool pointsEnabled() const { return pointsOn_; }
+    void disablePoints() { setPointsEnabled(false); }
 
     // Sous-nuages : chaque étoile du MODÈLE (drapeau 16) est dessinée en GV_SOUS_NUAGE étoiles (gaia.vert), confondues vu de
     // loin, écartées en s'approchant ; la somme de leur lumière est celle du traceur. Rien n'est stocké.
@@ -505,17 +514,19 @@ public:
     // température à la date montrée (pipeline/etoiles/vieillissement_populations.json, docs/vieillissement-lumiere.md),
     // rangés dans les cases 6 (lumière) et 7 (température) de la table lue par gaia.vert.
     void setAgeing(const float lum[16], const float teff[16]) {
-        if (!galaxiesMapped_) return;
-        std::memcpy(static_cast<char*>(galaxiesMapped_) + 6 * 64, lum, 64);
-        std::memcpy(static_cast<char*>(galaxiesMapped_) + 7 * 64, teff, 64);
+        if (!galaxiesMapped_[ring_]) return;
+        std::memcpy(static_cast<char*>(galaxiesMapped_[ring_]) + 6 * 64, lum, 64);
+        std::memcpy(static_cast<char*>(galaxiesMapped_[ring_]) + 7 * 64, teff, 64);
     }
 
     // Soleil de l'appli (galactocentrique, kpc), case 5 : les étoiles du MODÈLE sont placées par rapport à lui, comme tout
     // le monde affiché ; sur des milliards d'années, le Soleil de la carte graphique s'en écarte (calcul en simple précision).
     void setSunGalacto(phys::Vec3 s) {
-        if (!galaxiesMapped_) return;
+        sunGalacto_ = s;
+        hasSunGalacto_ = true;
+        if (!galaxiesMapped_[ring_]) return;
         const float v[4] = {static_cast<float>(s.x), static_cast<float>(s.y), static_cast<float>(s.z), 1.0f};
-        std::memcpy(static_cast<char*>(galaxiesMapped_) + 5 * 64, v, 16);
+        std::memcpy(static_cast<char*>(galaxiesMapped_[ring_]) + 5 * 64, v, 16);
     }
 
     // Le film mène les étoiles des galaxies voisines : elles peuvent être arrachées loin de leur galaxie (marées), donc plus
@@ -527,9 +538,9 @@ public:
     void setHide(Vec3 rel, double r) { hide[0] = static_cast<float>(rel.x); hide[1] = static_cast<float>(rel.y); hide[2] = static_cast<float>(rel.z); hide[3] = static_cast<float>(r); }
 
     void setGalaxies(const float* data, int count) {
-        if (!galaxiesMapped_) return;
+        if (!galaxiesMapped_[ring_]) return;
         const int n = std::min(count, 5);      // case 5 : Soleil (setSunGalacto) ; 6 et 7 : vieillissement (setAgeing)
-        std::memcpy(galaxiesMapped_, data, static_cast<size_t>(n) * 64);
+        std::memcpy(galaxiesMapped_[ring_], data, static_cast<size_t>(n) * 64);
         if (leafGalaxy_.empty()) {      // galaxie de chaque feuille : celle de sa première étoile (4e champ de la vitesse)
             leafGalaxy_.resize(file_.leafCount);
             leafRadius_.assign(file_.leafCount, 0.0);
@@ -556,14 +567,16 @@ public:
     void attachDust(const Gpu& g, VkImageView view, VkSampler sampler) {
         if (!ready || !view) return;
         const VkDescriptorImageInfo im{sampler, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        w.dstSet = set_;
-        w.dstBinding = 4;
-        w.descriptorCount = 1;
-        w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        w.pImageInfo = &im;
-        vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
-        if (aggSet_) { w.dstSet = aggSet_; vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr); }
+        for (int r = 0; r < kRing; ++r) {
+            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = set_[r];
+            w.dstBinding = 4;
+            w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            w.pImageInfo = &im;
+            vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+            if (aggSet_[r]) { w.dstSet = aggSet_[r]; vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr); }
+        }
         dustReady_ = true;
     }
 
@@ -596,7 +609,9 @@ public:
     void release(const Gpu& g) {
         if (!ready) return;
         orbits_.release(g);
-        if (galaxiesMapped_) { vkUnmapMemory(g.dev, galaxies_.mem); destroy(g, galaxies_); galaxiesMapped_ = nullptr; }
+        for (int r = 0; r < kRing; ++r) {
+            if (galaxiesMapped_[r]) { vkUnmapMemory(g.dev, galaxies_[r].mem); destroy(g, galaxies_[r]); galaxiesMapped_[r] = nullptr; }
+        }
         vkDestroyPipeline(g.dev, pipeline_, nullptr);
         if (restPipeline_) vkDestroyPipeline(g.dev, restPipeline_, nullptr);
         if (aggPipeline_) vkDestroyPipeline(g.dev, aggPipeline_, nullptr);
@@ -694,7 +709,9 @@ private:
     float cacheExact_ = 0.0f;
     bool selected_ = false;      // choix des feuilles déjà fait à cette image (select, precompute)
     std::array<double, 16> selKey_{};      // caméra, exposition, hauteur, date et mode de ce choix
-    bool pointsOn_ = false, splatted_ = false;      // étoiles calculées dans la somme par pixel (splat)
+    bool pointsOn_ = false, pointsEnabled_ = true, sumBound_ = false, splatted_ = false;      // étoiles calculées dans la somme par pixel (splat)
+    phys::Vec3 sunGalacto_{};
+    bool hasSunGalacto_ = false;
     Buffer pointsDummy_{};
     VkPipeline pointsPipeline_{};
     VkPipelineLayout pointsLayout_{};
@@ -713,33 +730,37 @@ private:
     };
     void bindPlages(const Gpu& g) {
         const VkDescriptorBufferInfo pi{plages_.buf, 0, VK_WHOLE_SIZE};
-        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        w.dstSet = set_;
-        w.dstBinding = 7;
-        w.descriptorCount = 1;
-        w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        w.pBufferInfo = &pi;
-        vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
-        if (aggSet_) { w.dstSet = aggSet_; vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr); }
+        for (int r = 0; r < kRing; ++r) {
+            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = set_[r];
+            w.dstBinding = 7;
+            w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            w.pBufferInfo = &pi;
+            vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+            if (aggSet_[r]) { w.dstSet = aggSet_[r]; vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr); }
+        }
     }
     VkPipeline cachePipeline_{};
     VkPipelineLayout cacheLayout_{};
     VkShaderModule cacheCs_{};
     void bindCache(const Gpu& g) {
         const VkDescriptorBufferInfo ci{cache_.buf, 0, VK_WHOLE_SIZE};
-        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        w.dstSet = set_;
-        w.dstBinding = 6;
-        w.descriptorCount = 1;
-        w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        w.pBufferInfo = &ci;
-        vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
-        if (aggSet_) { w.dstSet = aggSet_; vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr); }
+        for (int r = 0; r < kRing; ++r) {
+            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = set_[r];
+            w.dstBinding = 6;
+            w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            w.pBufferInfo = &ci;
+            vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+            if (aggSet_[r]) { w.dstSet = aggSet_[r]; vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr); }
+        }
     }
-    Buffer galaxies_;
+    Buffer galaxies_[kRing];
     std::vector<int> leafGalaxy_;
     std::vector<double> leafRadius_;
-    void* galaxiesMapped_ = nullptr;
+    void* galaxiesMapped_[kRing]{};
     uint32_t subClouds_ = 1;      // étoiles par sous-nuage (gaia.vert, GV_SOUS_NUAGE) ; 1 : pas de sous-nuage
     struct Tranche {      // résultats d'une tranche de feuilles (selectLeaves), gardés d'une image à l'autre
         std::vector<VkDrawIndirectCommand> pret, epi;
@@ -761,7 +782,7 @@ private:
     VkShaderModule restVs_{}, aggVs_{};
     Buffer cells_;
     std::vector<Vec3> cellPos_, cellVel_;      // centre (al) et vitesse moyenne (km/s) des cases, pour leurs orbites
-    VkDescriptorSet aggSet_{};
+    VkDescriptorSet aggSet_[kRing]{};
 
     void loadAggregate(const Gpu& g, const std::string& path) {
         std::ifstream f(path, std::ios::binary | std::ios::ate);
@@ -795,7 +816,7 @@ private:
     VkPipelineLayout layout_{};
     VkDescriptorSetLayout setLayout_{};
     VkDescriptorPool pool_{};
-    VkDescriptorSet set_{};
+    VkDescriptorSet set_[kRing]{};
     VkShaderModule vs_{}, fs_{};
 
     // Feuilles visibles et, pour chacune, le nombre d'étoiles à dessiner (les plus brillantes d'abord).
@@ -825,6 +846,12 @@ private:
         // kSubCloudFarLy (sous-nuage fermé dans gaia.vert) est dessinée en UN point par traceur, qui porte toute sa lumière, au
         // lieu de subClouds_ (16) points au même endroit. Marque : première instance = subClouds_ (gaia.vert).
         const double cut = subClouds_ > 1 ? kSubCloudFarLy : 0.0;
+        bool mwFar = false;
+        if (subClouds_ > 1 && leafGalaxy_.empty() && hasSunGalacto_) {
+            const Vec3 mwCenter = orbite::versEcliptique({-sunGalacto_.x * orbite::kKpcLy, -sunGalacto_.y * orbite::kKpcLy, -sunGalacto_.z * orbite::kKpcLy});
+            const Vec3 dc = cam.pos - mwCenter;
+            mwFar = std::sqrt(dot(dc, dc)) > 55000.0 + kSubCloudFarLy;
+        }
         const unsigned nt = parallele::morceaux(file_.leafCount);
         tranches_.resize(nt);
         parallele::pour(file_.leafCount, [&](uint64_t ia, uint64_t ib, unsigned ti) {
@@ -837,7 +864,7 @@ private:
             double lo[3] = {L.mn[0] + o.x - grow - cam.pos.x, L.mn[1] + o.y - grow - cam.pos.y, L.mn[2] + o.z - grow - cam.pos.z};
             double hi[3] = {L.mx[0] + o.x + grow - cam.pos.x, L.mx[1] + o.y + grow - cam.pos.y, L.mx[2] + o.z + grow - cam.pos.z};
             if (!leafGalaxy_.empty()) {      // galaxie voisine : la feuille suit le centre de sa galaxie et peut tourner autour
-                const float* g = static_cast<const float*>(galaxiesMapped_) + leafGalaxy_[i] * 16;
+                const float* g = static_cast<const float*>(galaxiesMapped_[ring_]) + leafGalaxy_[i] * 16;
                 o = {static_cast<double>(g[4]) - g[0], static_cast<double>(g[5]) - g[1], static_cast<double>(g[6]) - g[2]};
                 const double c[3] = {g[4] - cam.pos.x, g[5] - cam.pos.y, g[6] - cam.pos.z}, r = leafRadius_[i];
                 for (int a = 0; a < 3; ++a) { lo[a] = c[a] - r; hi[a] = c[a] + r; }
@@ -872,7 +899,7 @@ private:
             }
             if (take == 0) continue;
             T.vues.push_back(i);
-            const bool collapse = subClouds_ > 1 && (forceCollapse || d2 >= cut * cut);      /* mode léger : toujours replié */
+            const bool collapse = subClouds_ > 1 && (forceCollapse || d2 >= cut * cut || mwFar);      /* mode léger ou caméra loin de la Galaxie : replié */
             if (collapse) ++T.repliees;
             const VkDrawIndirectCommand c{take, collapse ? 1u : subClouds_, static_cast<uint32_t>(L.first), collapse ? subClouds_ : 0u};      // une instance par étoile du sous-nuage, ou une seule (repliée)
             if (!moved || !leafGalaxy_.empty() || orbits_.rangeReady(i)) T.pret.push_back(c);      // à jour, temps proche, ou galaxie voisine
@@ -955,9 +982,9 @@ private:
         dl.bindingCount = 9;
         dl.pBindings = binds;
         check(vkCreateDescriptorSetLayout(g.dev, &dl, nullptr, &setLayout_), "agencement Gaia");
-        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 18}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2}};
+        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 64}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kRing}};
         VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dp.maxSets = 2;
+        dp.maxSets = 2 * kRing;
         dp.poolSizeCount = 2;
         dp.pPoolSizes = ps;
         check(vkCreateDescriptorPool(g.dev, &dp, nullptr, &pool_), "réserve Gaia");
@@ -965,51 +992,55 @@ private:
         da.descriptorPool = pool_;
         da.descriptorSetCount = 1;
         da.pSetLayouts = &setLayout_;
-        check(vkAllocateDescriptorSets(g.dev, &da, &set_), "jeu Gaia");
         const VkDescriptorBufferInfo infos[4] = {{stars_.buf, 0, VK_WHOLE_SIZE}, {velocities_.buf, 0, VK_WHOLE_SIZE}, {colors_.buf, 0, VK_WHOLE_SIZE},
                                                  {orbits_.state.buf, 0, VK_WHOLE_SIZE}};
-        VkWriteDescriptorSet w[4];
-        for (uint32_t i = 0; i < 4; ++i) {
-            w[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            w[i].dstSet = set_;
-            w[i].dstBinding = i;
-            w[i].descriptorCount = 1;
-            w[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            w[i].pBufferInfo = &infos[i];
-        }
-        vkUpdateDescriptorSets(g.dev, 4, w, 0, nullptr);
-        // 5 : table des galaxies voisines (setGalaxies), mise à jour à chaque image ; vide sauf pour leurs étoiles (drapeau 32)
-        galaxies_ = createBuffer(g, kGalaxyBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        check(vkMapMemory(g.dev, galaxies_.mem, 0, kGalaxyBytes, 0, &galaxiesMapped_), "galaxies voisines");
-        std::memset(galaxiesMapped_, 0, kGalaxyBytes);
-        const VkDescriptorBufferInfo gi{galaxies_.buf, 0, VK_WHOLE_SIZE};
-        VkWriteDescriptorSet wg{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        wg.dstSet = set_;
-        wg.dstBinding = 5;
-        wg.descriptorCount = 1;
-        wg.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        wg.pBufferInfo = &gi;
-        vkUpdateDescriptorSets(g.dev, 1, &wg, 0, nullptr);
-        if (cellCount + skyCount) {      // même agencement : 0 = cases, 1 = vitesses (inutiles), 2 = couleurs
-            check(vkAllocateDescriptorSets(g.dev, &da, &aggSet_), "jeu Gaia (lumière additionnée)");
-            const VkDescriptorBufferInfo agg{cells_.buf, 0, VK_WHOLE_SIZE};
-            for (auto& x : w) x.dstSet = aggSet_;
-            w[0].pBufferInfo = &agg;
+        for (int r = 0; r < kRing; ++r) {
+            check(vkAllocateDescriptorSets(g.dev, &da, &set_[r]), "jeu Gaia");
+            VkWriteDescriptorSet w[4];
+            for (uint32_t i = 0; i < 4; ++i) {
+                w[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                w[i].dstSet = set_[r];
+                w[i].dstBinding = i;
+                w[i].descriptorCount = 1;
+                w[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                w[i].pBufferInfo = &infos[i];
+            }
             vkUpdateDescriptorSets(g.dev, 4, w, 0, nullptr);
-            wg.dstSet = aggSet_;
+            // 5 : table des galaxies voisines (setGalaxies), mise à jour à chaque image ; vide sauf pour leurs étoiles (drapeau 32)
+            galaxies_[r] = createBuffer(g, kGalaxyBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            check(vkMapMemory(g.dev, galaxies_[r].mem, 0, kGalaxyBytes, 0, &galaxiesMapped_[r]), "galaxies voisines");
+            std::memset(galaxiesMapped_[r], 0, kGalaxyBytes);
+            const VkDescriptorBufferInfo gi{galaxies_[r].buf, 0, VK_WHOLE_SIZE};
+            VkWriteDescriptorSet wg{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            wg.dstSet = set_[r];
+            wg.dstBinding = 5;
+            wg.descriptorCount = 1;
+            wg.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            wg.pBufferInfo = &gi;
             vkUpdateDescriptorSets(g.dev, 1, &wg, 0, nullptr);
+            if (cellCount + skyCount) {      // même agencement : 0 = cases, 1 = vitesses (inutiles), 2 = couleurs
+                check(vkAllocateDescriptorSets(g.dev, &da, &aggSet_[r]), "jeu Gaia (lumière additionnée)");
+                const VkDescriptorBufferInfo agg{cells_.buf, 0, VK_WHOLE_SIZE};
+                for (auto& x : w) x.dstSet = aggSet_[r];
+                w[0].pBufferInfo = &agg;
+                vkUpdateDescriptorSets(g.dev, 4, w, 0, nullptr);
+                wg.dstSet = aggSet_[r];
+                vkUpdateDescriptorSets(g.dev, 1, &wg, 0, nullptr);
+            }
         }
 
         orbits_.onRealloc = [this, dev = g.dev] {
             const VkDescriptorBufferInfo si{orbits_.state.buf, 0, VK_WHOLE_SIZE};
-            VkWriteDescriptorSet w3{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            w3.dstSet = set_;
-            w3.dstBinding = 3;
-            w3.descriptorCount = 1;
-            w3.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            w3.pBufferInfo = &si;
-            vkUpdateDescriptorSets(dev, 1, &w3, 0, nullptr);
-            if (aggSet_) { w3.dstSet = aggSet_; vkUpdateDescriptorSets(dev, 1, &w3, 0, nullptr); }
+            for (int r = 0; r < kRing; ++r) {
+                VkWriteDescriptorSet w3{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                w3.dstSet = set_[r];
+                w3.dstBinding = 3;
+                w3.descriptorCount = 1;
+                w3.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                w3.pBufferInfo = &si;
+                vkUpdateDescriptorSets(dev, 1, &w3, 0, nullptr);
+                if (aggSet_[r]) { w3.dstSet = aggSet_[r]; vkUpdateDescriptorSets(dev, 1, &w3, 0, nullptr); }
+            }
         };
         vs_ = shader(g, "gaia.vert.spv");
         fs_ = shader(g, "etoiles.frag.spv");      // même tache ronde que les étoiles du catalogue principal
@@ -1034,14 +1065,16 @@ private:
         {      // liaison 8 : tampon de 32 octets tant que la somme par pixel n'est pas liée
             pointsDummy_ = createBuffer(g, 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
             const VkDescriptorBufferInfo bi{pointsDummy_.buf, 0, VK_WHOLE_SIZE};
-            VkWriteDescriptorSet w8{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            w8.dstSet = set_;
-            w8.dstBinding = 8;
-            w8.descriptorCount = 1;
-            w8.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            w8.pBufferInfo = &bi;
-            vkUpdateDescriptorSets(g.dev, 1, &w8, 0, nullptr);
-            if (aggSet_) { w8.dstSet = aggSet_; vkUpdateDescriptorSets(g.dev, 1, &w8, 0, nullptr); }
+            for (int r = 0; r < kRing; ++r) {
+                VkWriteDescriptorSet w8{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                w8.dstSet = set_[r];
+                w8.dstBinding = 8;
+                w8.descriptorCount = 1;
+                w8.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                w8.pBufferInfo = &bi;
+                vkUpdateDescriptorSets(g.dev, 1, &w8, 0, nullptr);
+                if (aggSet_[r]) { w8.dstSet = aggSet_[r]; vkUpdateDescriptorSets(g.dev, 1, &w8, 0, nullptr); }
+            }
         }
         if (g.int64Atomics) {      // calcul des points (gaia_points.comp) : la carte sait additionner sur 64 bits
             const VkPushConstantRange pr{VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PointsPush)};

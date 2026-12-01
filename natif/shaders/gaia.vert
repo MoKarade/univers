@@ -30,15 +30,20 @@ void main() {
     if (pc.hide.w > 0.0 && !voisine && (flags & 16u) == 0u && length(p - pc.hide.xyz) < pc.hide.w) { horsChamp(); return; }
     float part = 1.0;
     if ((flags & 16u) != 0u) {
-        uint k = uint(gl_InstanceIndex) % GV_SOUS_NUAGE, graine = idx * GV_SOUS_NUAGE + k;
-        part = replie ? 1.0 : GV_PART[(k + idx) % GV_SOUS_NUAGE];      /* replié : toute la lumière du traceur */
         float ouvert = replie ? 0.0 : smoothstep(GV_LOIN, GV_PRES, length(p));
-        if (ouvert > 0.0) {
-            /* point dans une boule aplatie (disque : épaisseur moitié) : direction et rayon tirés de la graine */
-            float u1 = gvUnif(graine * 3u), u2 = gvUnif(graine * 3u + 1u), u3 = gvUnif(graine * 3u + 2u);
-            float cz = 2.0 * u1 - 1.0, phi = 6.2831853 * u2, rr = GV_RAYON * pow(u3, 1.0 / 3.0);
-            vec3 dir = vec3(sqrt(1.0 - cz * cz) * cos(phi), sqrt(1.0 - cz * cz) * sin(phi), 0.5 * cz);
-            p += ouvert * rr * dir;
+        if (!replie && ouvert <= 0.0) {
+            if (gl_InstanceIndex > 0) { horsChamp(); return; }
+            part = 1.0;
+        } else {
+            uint k = uint(gl_InstanceIndex) % GV_SOUS_NUAGE, graine = idx * GV_SOUS_NUAGE + k;
+            part = replie ? 1.0 : GV_PART[(k + idx) % GV_SOUS_NUAGE];      /* replié : toute la lumière du traceur */
+            if (ouvert > 0.0) {
+                /* point dans une boule aplatie (disque : épaisseur moitié) : direction et rayon tirés de la graine */
+                float u1 = gvUnif(graine * 3u), u2 = gvUnif(graine * 3u + 1u), u3 = gvUnif(graine * 3u + 2u);
+                float cz = 2.0 * u1 - 1.0, phi = 6.2831853 * u2, rr = GV_RAYON * pow(u3, 1.0 / 3.0);
+                vec3 dir = vec3(sqrt(1.0 - cz * cz) * cos(phi), sqrt(1.0 - cz * cz) * sin(phi), 0.5 * cz);
+                p += ouvert * rr * dir;
+            }
         }
     }
     float d = max(length(p), 1e-12);

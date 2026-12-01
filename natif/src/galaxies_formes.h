@@ -77,25 +77,32 @@ public:
             // (simulation.h, refreshGalaxies). Avant, la forme restait à sa place d'aujourd'hui pendant que son nom et son
             // point s'éloignaient avec l'univers : M77 « se baladait » (Marc, 20/11/2026).
             const double k = cat.scale;
-            for (uint32_t i = 0; i < count; ++i) {
-                const Rec& r = recs_[i];
-                if (r.d <= 0) continue;
-                const double d = r.d > 1.0e7 ? r.d * k : r.d;
-                world_[i] = {r.ux * d, r.uy * d, r.uz * d, d};
-            }
-            if (first) {
-                for (uint32_t i = 0; i < count; ++i) {
+            parallele::pour(count, [&](uint64_t a, uint64_t b, unsigned) {
+                for (uint64_t i = a; i < b; ++i) {
                     const Rec& r = recs_[i];
-                    if (r.d > 0) continue;
-                    const double d = cat.distanceLy(r.z);
+                    if (r.d <= 0) continue;
+                    const double d = r.d > 1.0e7 ? r.d * k : r.d;
                     world_[i] = {r.ux * d, r.uy * d, r.uz * d, d};
                 }
+            });
+            if (first) {
+                parallele::pour(count, [&](uint64_t a, uint64_t b, unsigned) {
+                    for (uint64_t i = a; i < b; ++i) {
+                        const Rec& r = recs_[i];
+                        if (r.d > 0) continue;
+                        const double d = cat.distanceLy(r.z);
+                        world_[i] = {r.ux * d, r.uy * d, r.uz * d, d};
+                    }
+                });
             } else {
-                for (const ByZ& b : byZ_) {
-                    const Rec& r = recs_[b.i];
-                    const double d = cat.distanceAt(b.p);
-                    world_[b.i] = {r.ux * d, r.uy * d, r.uz * d, d};
-                }
+                parallele::pour(byZ_.size(), [&](uint64_t a, uint64_t b, unsigned) {
+                    for (uint64_t j = a; j < b; ++j) {
+                        const ByZ& bz = byZ_[j];
+                        const Rec& r = recs_[bz.i];
+                        const double d = cat.distanceAt(bz.p);
+                        world_[bz.i] = {r.ux * d, r.uy * d, r.uz * d, d};
+                    }
+                });
             }
         }
         const double pxPerRad = height / (2.0 * cam.tanHalf);
@@ -107,53 +114,71 @@ public:
         shown = 0;
         particles = 0;
         double wMax = 0, wSum = 0, logSum = 0;
-        for (uint32_t i = 0; i < count; ++i) {
-            const W& w = world_[i];
-            const double rx = w.x - cam.pos.x, ry = w.y - cam.pos.y, rz = w.z - cam.pos.z;
-            pos[i * 4] = static_cast<float>(rx);
-            pos[i * 4 + 1] = static_cast<float>(ry);
-            pos[i * 4 + 2] = static_cast<float>(rz);
-            pos[i * 4 + 3] = static_cast<float>(w.d);
-            np[i] = 0;
-            // Loin d'aujourd'hui (au-delà de ±3 Ma), une galaxie à moins de 10 Mal n'a pas de place calculée ici (son nom est
-            // caché, simulation.h refreshGalaxies) : sa forme n'est pas laissée à sa place d'aujourd'hui (inventaire du 20/11 :
-            // forme dessinée mais impossible à cliquer).
-            if ((!hidden_.empty() && hidden_[i]) || (deepTime && recs_[i].d > 0 && recs_[i].d <= 1.0e7)) {      // ni point ni forme (flux nul : P.w = 0)
-                pos[i * 4 + 3] = 0.0f;
-                continue;
-            }
-            const double dc = std::sqrt(rx * rx + ry * ry + rz * rz);
-            const double size = recs_[i].diam * 2.9088821e-4 * w.d;      // diamètre (al)
-            const double px = size / std::max(dc, 1.0) * pxPerRad;
-            if (px < 2.0 || shown >= kMaxShown) continue;
-            // dans le champ (avec la marge de la taille de la galaxie)
-            const double f = rx * cam.fwd.x + ry * cam.fwd.y + rz * cam.fwd.z;
-            if (f < -size) continue;
-            const double x = rx * cam.right.x + ry * cam.right.y + rz * cam.right.z, y = rx * cam.up.x + ry * cam.up.y + rz * cam.up.z;
-            const double fz = std::max(f, 1.0);
-            if (std::fabs(x) > fz * tx + size || std::fabs(y) > fz * ty + size) continue;
-            // Mesure « photo » : galaxie résolue et dans l'image. Avant (Marc, 20/11/2026 : « parfois trop clair, parfois trop
-            // sombre ») : toute galaxie de plus de 40 pixels, même hors de l'image, faisait basculer la pose d'un coup (×3
-            // d'éclat d'un degré de défilement au suivant, mesuré). Maintenant son poids monte en continu de 40 à 160 pixels
-            // et suit la part de son disque dans l'image : la pose glisse au lieu de sauter.
-            if (px > 40.0 && f > 0) {
-                const double fl = std::pow(10.0, -0.4 * recs_[i].r) * (w.d / std::max(dc, 1.0)) * (w.d / std::max(dc, 1.0));
-                const double surf = fl / (0.785398 * px * px * std::max(static_cast<double>(recs_[i].ba), 0.2));
-                const double r = 0.5 * size / fz;      // rayon du disque, en tangente
-                const double inX = std::clamp((cam.tanHalf * cam.aspect - std::fabs(x / fz) + r) / (2.0 * r), 0.0, 1.0);
-                const double inY = std::clamp((cam.tanHalf - std::fabs(y / fz) + r) / (2.0 * r), 0.0, 1.0);
-                const double wt = std::clamp(std::log(px / 40.0) / std::log(4.0), 0.0, 1.0) * inX * inY;
-                if (wt > 0 && surf > 0) {
-                    wMax = std::max(wMax, wt);
-                    wSum += wt;
-                    logSum += wt * std::log(surf);
+        const unsigned nt = parallele::morceaux(count);
+        tranches_.resize(nt);
+        parallele::pour(count, [&](uint64_t ia, uint64_t ib, unsigned ti) {
+            ShapeTranche& T = tranches_[ti];
+            T.cand.clear();
+            T.wMax = 0;
+            T.wSum = 0;
+            T.logSum = 0;
+            for (uint32_t i = static_cast<uint32_t>(ia); i < ib; ++i) {
+                const W& w = world_[i];
+                const double rx = w.x - cam.pos.x, ry = w.y - cam.pos.y, rz = w.z - cam.pos.z;
+                pos[i * 4] = static_cast<float>(rx);
+                pos[i * 4 + 1] = static_cast<float>(ry);
+                pos[i * 4 + 2] = static_cast<float>(rz);
+                pos[i * 4 + 3] = static_cast<float>(w.d);
+                np[i] = 0;
+                // Loin d'aujourd'hui (au-delà de ±3 Ma), une galaxie à moins de 10 Mal n'a pas de place calculée ici (son nom est
+                // caché, simulation.h refreshGalaxies) : sa forme n'est pas laissée à sa place d'aujourd'hui (inventaire du 20/11 :
+                // forme dessinée mais impossible à cliquer).
+                if ((!hidden_.empty() && hidden_[i]) || (deepTime && recs_[i].d > 0 && recs_[i].d <= 1.0e7)) {      // ni point ni forme (flux nul : P.w = 0)
+                    pos[i * 4 + 3] = 0.0f;
+                    continue;
                 }
+                const double dc = std::sqrt(rx * rx + ry * ry + rz * rz);
+                const double size = recs_[i].diam * 2.9088821e-4 * w.d;      // diamètre (al)
+                const double px = size / std::max(dc, 1.0) * pxPerRad;
+                if (px < 2.0) continue;
+                // dans le champ (avec la marge de la taille de la galaxie)
+                const double f = rx * cam.fwd.x + ry * cam.fwd.y + rz * cam.fwd.z;
+                if (f < -size) continue;
+                const double x = rx * cam.right.x + ry * cam.right.y + rz * cam.right.z, y = rx * cam.up.x + ry * cam.up.y + rz * cam.up.z;
+                const double fz = std::max(f, 1.0);
+                if (std::fabs(x) > fz * tx + size || std::fabs(y) > fz * ty + size) continue;
+                // Mesure « photo » : galaxie résolue et dans l'image. Avant (Marc, 20/11/2026 : « parfois trop clair, parfois trop
+                // sombre ») : toute galaxie de plus de 40 pixels, même hors de l'image, faisait basculer la pose d'un coup (×3
+                // d'éclat d'un degré de défilement au suivant, mesuré). Maintenant son poids monte en continu de 40 à 160 pixels
+                // et suit la part de son disque dans l'image : la pose glisse au lieu de sauter.
+                if (px > 40.0 && f > 0) {
+                    const double fl = std::pow(10.0, -0.4 * recs_[i].r) * (w.d / std::max(dc, 1.0)) * (w.d / std::max(dc, 1.0));
+                    const double surf = fl / (0.785398 * px * px * std::max(static_cast<double>(recs_[i].ba), 0.2));
+                    const double r = 0.5 * size / fz;      // rayon du disque, en tangente
+                    const double inX = std::clamp((cam.tanHalf * cam.aspect - std::fabs(x / fz) + r) / (2.0 * r), 0.0, 1.0);
+                    const double inY = std::clamp((cam.tanHalf - std::fabs(y / fz) + r) / (2.0 * r), 0.0, 1.0);
+                    const double wt = std::clamp(std::log(px / 40.0) / std::log(4.0), 0.0, 1.0) * inX * inY;
+                    if (wt > 0 && surf > 0) {
+                        T.wMax = std::max(T.wMax, wt);
+                        T.wSum += wt;
+                        T.logSum += wt * std::log(surf);
+                    }
+                }
+                const uint32_t n = static_cast<uint32_t>(std::clamp(px * px * 0.3, 64.0, 30000.0));
+                T.cand.push_back({i, n});
             }
-            const uint32_t n = static_cast<uint32_t>(std::clamp(px * px * 0.3, 64.0, 30000.0));
-            if (particles + n > kMaxParticles) continue;
-            np[i] = n;
-            particles += n;
-            ind[shown++] = {n, 1, 0, i};      // une instance : la galaxie i (gl_InstanceIndex)
+        });
+        for (const ShapeTranche& T : tranches_) {
+            wMax = std::max(wMax, T.wMax);
+            wSum += T.wSum;
+            logSum += T.logSum;
+            for (const auto& [i, n] : T.cand) {
+                if (shown >= kMaxShown) break;
+                if (particles + n > kMaxParticles) continue;
+                np[i] = n;
+                particles += n;
+                ind[shown++] = {n, 1, 0, i};      // une instance : la galaxie i (gl_InstanceIndex)
+            }
         }
         photoWeight = wMax;
         photoSurface = wSum > 0 ? std::exp(logSum / wSum) : 0.0;
@@ -436,6 +461,11 @@ private:
 
     std::vector<Rec> recs_;
     std::vector<W> world_;
+    struct ShapeTranche {
+        std::vector<std::pair<uint32_t, uint32_t>> cand;
+        double wMax = 0, wSum = 0, logSum = 0;
+    };
+    std::vector<ShapeTranche> tranches_;
     struct ByZ { uint32_t i; GalaxyRenderer::ZPlace p; };
     std::vector<ByZ> byZ_;      // galaxies placées par leur décalage vers le rouge, et leur place dans la table des distances
     uint64_t version_ = ~0ull;

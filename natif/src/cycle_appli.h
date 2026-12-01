@@ -74,6 +74,8 @@ public:
             astres.push_back(std::move(a));
         }
         sim.sunAlways = true;      // le Soleil reste montré à toute date, pour qu'on voie sa vie (sa place dans la Galaxie : voir le panneau)
+        hasLastYears_ = false;
+        profilComputed_.assign(astres.size(), 0);
     }
 
     const Astre* of(int body) const {
@@ -93,11 +95,38 @@ public:
         // Cadence (20/11/2026 : 10 à 14 ms par image sur un seul cœur) : place de chaque étoile lue d'abord (Sim::position garde
         // un état commun), puis chaque étoile calculée à part sur tous les cœurs. Mêmes calculs, mêmes résultats.
         near_.assign(astres.size(), 0);
+        bool needProfilOnly = false;
+        const bool sameYears = hasLastYears_ && sim.years == lastYears_;
         for (size_t k = 0; k < astres.size(); ++k) {
             const int body = astres[k].body;
-            if (!sim.visible(body)) continue;
+            if (!sim.visible(body)) {
+                if (sameYears) astres[k].profilOk = false;
+                continue;
+            }
             const Vec3 p = sim.position(body) - cam.pos;
             near_[k] = std::sqrt(dot(p, p)) > kProfilMaxAl ? 0 : 1;
+            if (sameYears) {
+                if (!near_[k]) astres[k].profilOk = false;
+                else if (profilComputed_[k]) astres[k].profilOk = (astres[k].profil.n > 0);
+                else needProfilOnly = true;
+            }
+        }
+        if (sameYears && !needProfilOnly) return;
+        if (sameYears) {
+            for (size_t k = 0; k < astres.size(); ++k) {
+                if (!near_[k] || profilComputed_[k]) continue;
+                Astre& a = astres[k];
+                const cycle::Etat& s = a.vu.modele;
+                const auto cs = cycle::couches(a.vie, a.paquets, a.vie.ageAujourdhui + dt, &a.bilan);
+                if (!cs.empty()) {
+                    const auto c = colorOfTemperature(s.teff > 0 ? s.teff : 5772.0);
+                    const float col[3] = {std::pow(c[0] / 255.0f, 2.2f), std::pow(c[1] / 255.0f, 2.2f), std::pow(c[2] / 255.0f, 2.2f)};
+                    a.profil = cycle::profil(cs, s, col);
+                    a.profilOk = a.profil.n > 0;
+                }
+                profilComputed_[k] = 1;
+            }
+            return;
         }
         parallele::pour(astres.size(), [&](uint64_t ka, uint64_t kb, unsigned) {
         for (uint64_t k = ka; k < kb; ++k) {
@@ -117,7 +146,9 @@ public:
             a.pointMag = today ? a.pointMag0 : a.vu.magV < 90 ? static_cast<float>(a.vu.magV) : kCache;
             a.pointRgba = today ? a.pointRgba0 : rgba(a.vu.bv);
             a.profilOk = false;
+            profilComputed_[k] = 0;
             if (!near_[k]) continue;      // non montrée, ou trop loin pour que sa matière fasse un pixel
+            profilComputed_[k] = 1;
             const auto cs = cycle::couches(a.vie, a.paquets, a.vie.ageAujourdhui + dt, &a.bilan);
             if (cs.empty()) continue;
             const auto c = colorOfTemperature(s.teff > 0 ? s.teff : 5772.0);
@@ -125,9 +156,14 @@ public:
             a.profil = cycle::profil(cs, s, col);
             a.profilOk = a.profil.n > 0;
         }
-        }, 2);
+        }, 512);
+        lastYears_ = sim.years;
+        hasLastYears_ = true;
     }
     std::vector<char> near_;      // étoile montrée et assez proche pour sa matière (update)
+    std::vector<char> profilComputed_;
+    double lastYears_ = 0;
+    bool hasLastYears_ = false;
 
     // Pose « photo » (fenetre.cpp, photoMetering) : brillance moyenne, par unité d'exposition, des nébuleuses à l'écran
     // (dans le rayon qui contient la moitié de leur lumière), à la même échelle que les points des étoiles
@@ -180,11 +216,18 @@ public:
             const uint32_t idx = b.kind == Kind::Sun ? sr.count - 1 : static_cast<uint32_t>(b.star);
             if (idx >= sr.count || (b.kind != Kind::Sun && idx >= sr.count - 1)) continue;      // la dernière case est celle du Soleil
             if (a.pointMag == a.writtenMag && a.pointRgba == a.writtenRgba) continue;
+            if (!any) {
+                VkMemoryBarrier pre{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+                pre.srcAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+                pre.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                     VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &pre, 0, nullptr, 0, nullptr);
+                any = true;
+            }
             vkCmdUpdateBuffer(cmd, sr.vb[3].buf, 4ull * idx, 4, &a.pointMag);
             vkCmdUpdateBuffer(cmd, sr.vb[4].buf, 4ull * idx, 4, &a.pointRgba);
             a.writtenMag = a.pointMag;
             a.writtenRgba = a.pointRgba;
-            any = true;
         }
         if (!any) return;
         VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};

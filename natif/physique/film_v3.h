@@ -271,6 +271,17 @@ public:
         std::fclose(f);
         return ok;
     }
+    static bool lireTrancheDans(const std::string& dossier, char lettre, int k, uint64_t premier, uint64_t nombre, uint64_t total, void* dst, size_t maxBytes, size_t& outBytes) {
+        outBytes = static_cast<size_t>(nombre * kEnreg);
+        if (outBytes > maxBytes) return false;
+        char nom[32]; std::snprintf(nom, sizeof nom, "/%c_%05d.bin", lettre, k);
+        FILE* f = std::fopen((dossier + nom).c_str(), "rb"); if (!f) return false;
+        const long long taille = film3_taille(f);
+        bool ok = taille >= 0 && (uint64_t)taille == total * kEnreg && premier + nombre <= total && film3_seek(f, (long long)(premier * kEnreg)) == 0;
+        if (ok) ok = outBytes == 0 || std::fread(dst, 1, outBytes, f) == outBytes;
+        std::fclose(f);
+        return ok;
+    }
 
     // Famille G : étoiles Gaia suivies par le calcul (positions relatives à la Voie lactée), une image tous les 10 Ma
     // jusqu'à +1 Ga. Couverture : de la première à la dernière date G.

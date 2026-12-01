@@ -54,8 +54,10 @@ struct BlackHoles {
     };
     std::vector<Hole> holes;
     static constexpr uint32_t kRingPoints = 720;
-    Buffer vb[StarRenderer::kCols];
-    float* cols[StarRenderer::kCols] = {};
+    static constexpr int kRing = 3;
+    Buffer vb[kRing][StarRenderer::kCols];
+    float* cols[kRing][StarRenderer::kCols] = {};
+    int ring_ = 0;
     uint32_t count = 0;
     bool gpu = false;
 
@@ -106,12 +108,13 @@ struct BlackHoles {
     }
 
     void create(const Gpu& g) {
-        for (int i = 0; i < StarRenderer::kCols; ++i) {
-            vb[i] = createBuffer(g, kRingPoints * 4ull, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            void* p = nullptr;
-            check(vkMapMemory(g.dev, vb[i].mem, 0, kRingPoints * 4ull, 0, &p), "tampon des trous noirs");
-            cols[i] = static_cast<float*>(p);
-        }
+        for (int r = 0; r < kRing; ++r)
+            for (int i = 0; i < StarRenderer::kCols; ++i) {
+                vb[r][i] = createBuffer(g, kRingPoints * 4ull, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                void* p = nullptr;
+                check(vkMapMemory(g.dev, vb[r][i].mem, 0, kRingPoints * 4ull, 0, &p), "tampon des trous noirs");
+                cols[r][i] = static_cast<float*>(p);
+            }
         gpu = true;
     }
 
@@ -125,6 +128,7 @@ struct BlackHoles {
         const Vec3 c = sim.position(sim.focus), rel{c.x - cam.pos.x, c.y - cam.pos.y, c.z - cam.pos.z};
         const double d = std::sqrt(dot(rel, rel));
         if (d > 1.0e6 * rs || d <= 0) return;
+        ring_ = (ring_ + 1) % kRing;
         const Vec3 v{rel.x / d, rel.y / d, rel.z / d};
         const Vec3 a = unit(cross(v, std::fabs(v.z) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0})), bb = cross(v, a);
         const double ring = std::sqrt(27.0) / 2.0 * rs;
@@ -135,12 +139,12 @@ struct BlackHoles {
             const Vec3 p{rel.x + ring * (std::cos(t) * a.x + std::sin(t) * bb.x), rel.y + ring * (std::cos(t) * a.y + std::sin(t) * bb.y),
                          rel.z + ring * (std::cos(t) * a.z + std::sin(t) * bb.z)};
             const double dp = std::max(std::sqrt(dot(p, p)), 1e-15);
-            cols[0][i] = static_cast<float>(p.x);
-            cols[1][i] = static_cast<float>(p.y);
-            cols[2][i] = static_cast<float>(p.z);
-            cols[3][i] = static_cast<float>(1.0 - 5.0 * std::log10(dp / 3.2615638) + 5.0);      // magnitude apparente 1 [supposé]
-            std::memcpy(&cols[4][i], col.data(), 4);
-            cols[5][i] = cols[6][i] = cols[7][i] = 0;
+            cols[ring_][0][i] = static_cast<float>(p.x);
+            cols[ring_][1][i] = static_cast<float>(p.y);
+            cols[ring_][2][i] = static_cast<float>(p.z);
+            cols[ring_][3][i] = static_cast<float>(1.0 - 5.0 * std::log10(dp / 3.2615638) + 5.0);      // magnitude apparente 1 [supposé]
+            std::memcpy(&cols[ring_][4][i], col.data(), 4);
+            cols[ring_][5][i] = cols[ring_][6][i] = cols[ring_][7][i] = 0;
         }
         count = kRingPoints;
     }
@@ -153,17 +157,18 @@ struct BlackHoles {
         sr.bind(cmd, pc, w, h);
         VkBuffer bufs[StarRenderer::kCols];
         VkDeviceSize offs[StarRenderer::kCols] = {};
-        for (int i = 0; i < StarRenderer::kCols; ++i) bufs[i] = vb[i].buf;
+        for (int i = 0; i < StarRenderer::kCols; ++i) bufs[i] = vb[ring_][i].buf;
         vkCmdBindVertexBuffers(cmd, 0, StarRenderer::kCols, bufs, offs);
         vkCmdDraw(cmd, count, 1, 0, 0);
     }
 
     void release(const Gpu& g) {
         if (!gpu) return;
-        for (auto& b : vb) {
-            vkUnmapMemory(g.dev, b.mem);
-            destroy(g, b);
-        }
+        for (int r = 0; r < kRing; ++r)
+            for (auto& b : vb[r]) {
+                vkUnmapMemory(g.dev, b.mem);
+                destroy(g, b);
+            }
     }
 };
 

@@ -58,8 +58,8 @@ public:
         });
     }
 
-    // Entre deux images : envoie au plus une image décodée à la carte graphique.
-    void uploadPending(const Gpu& g) {
+    // Entre deux images : envoie au plus une image décodée à la carte graphique (dans le tampon de commandes de l'image).
+    void uploadPending(const Gpu& g, VkCommandBuffer cmd, std::vector<Buffer>& retired) {
         if (!sampler_) createSampler(g);
         Decoded d;
         {
@@ -71,7 +71,7 @@ public:
         Entry& e = entries_[d.name];
         e.w = d.w;
         e.h = d.h;
-        upload(g, e, d);
+        upload(g, cmd, retired, e, d);
         e.set = ImGui_ImplVulkan_AddTexture(sampler_, e.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         e.ready = e.set != VK_NULL_HANDLE;
     }
@@ -134,7 +134,7 @@ private:
     }
 
     // Image pour écran (UNORM) : l'interface écrit des couleurs déjà prêtes pour l'écran (kFinalFormat).
-    static void upload(const Gpu& g, Entry& e, const Decoded& d) {
+    static void upload(const Gpu& g, VkCommandBuffer cmd, std::vector<Buffer>& retired, Entry& e, const Decoded& d) {
         VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         ii.imageType = VK_IMAGE_TYPE_2D;
         ii.format = VK_FORMAT_R8G8B8A8_UNORM;
@@ -157,7 +157,6 @@ private:
         check(vkMapMemory(g.dev, staging.mem, 0, bytes, 0, &p), "accès à l'image de l'interface");
         std::memcpy(p, d.px.data(), bytes);
         vkUnmapMemory(g.dev, staging.mem);
-        VkCommandBuffer cmd = beginOnce(g);
         VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = e.image;
@@ -175,8 +174,7 @@ private:
         b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
-        endOnce(g, cmd);
-        destroy(g, staging);
+        retired.push_back(staging);
         VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         vi.image = e.image;
         vi.viewType = VK_IMAGE_VIEW_TYPE_2D;

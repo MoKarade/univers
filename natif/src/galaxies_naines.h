@@ -29,8 +29,10 @@ struct DwarfGalaxies {
         std::string refs;
     };
     std::vector<Dwarf> dwarfs;
-    Buffer vb[StarRenderer::kCols];
-    float* cols[StarRenderer::kCols] = {};
+    static constexpr int kRing = 2;
+    Buffer vb[kRing][StarRenderer::kCols];
+    float* cols[kRing][StarRenderer::kCols] = {};
+    int ring_ = 0;
     uint32_t capacity = 0, count = 0;
     std::vector<Vec3> placedAt;      // place de chaque naine lors du dernier remplissage (repère du simulateur)
 
@@ -61,12 +63,13 @@ struct DwarfGalaxies {
         if (dwarfs.empty()) return false;
         capacity = 0;
         for (const Dwarf& d : dwarfs) capacity += pointsFor(d.absMagV);
-        for (int i = 0; i < StarRenderer::kCols; ++i) {
-            vb[i] = createBuffer(g, capacity * 4ull, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            void* p = nullptr;
-            check(vkMapMemory(g.dev, vb[i].mem, 0, capacity * 4ull, 0, &p), "tampon des galaxies naines");
-            cols[i] = static_cast<float*>(p);
-        }
+        for (int r = 0; r < kRing; ++r)
+            for (int i = 0; i < StarRenderer::kCols; ++i) {
+                vb[r][i] = createBuffer(g, capacity * 4ull, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                void* p = nullptr;
+                check(vkMapMemory(g.dev, vb[r][i].mem, 0, capacity * 4ull, 0, &p), "tampon des galaxies naines");
+                cols[r][i] = static_cast<float*>(p);
+            }
         placedAt.assign(dwarfs.size(), {1e300, 1e300, 1e300});
         return true;
     }
@@ -81,6 +84,7 @@ struct DwarfGalaxies {
             moved = !(dot(d, d) < 1.0);
         }
         if (!moved) return;
+        ring_ = (ring_ + 1) % kRing;
         count = 0;
         // Pôle nord de l'équateur céleste dans le repère de l'appli (écliptique J2000, obliquité 23,4393°, UAI 2006).
         const double eps = 23.4392911 * kPi / 180.0;
@@ -89,8 +93,10 @@ struct DwarfGalaxies {
         // place ; il est fait une fois (local_) et seul le repère (grand axe, petit axe, visée) est appliqué ensuite, galaxie par
         // galaxie sur tous les cœurs. Mêmes points, mêmes nombres qu'avant.
         if (local_.empty()) drawLocal();
-        std::vector<uint32_t> start(dwarfs.size(), 0), take(dwarfs.size(), 0);
-        std::vector<Vec3> centre(dwarfs.size());
+        start_.assign(dwarfs.size(), 0);
+        take_.assign(dwarfs.size(), 0);
+        centre_.resize(dwarfs.size());
+        size_t active = 0;
         for (size_t k = 0; k < dwarfs.size(); ++k) {
             if (!sim.visible(dwarfs[k].body)) {
                 placedAt[k] = {1e300, 1e300, 1e300};
@@ -98,20 +104,28 @@ struct DwarfGalaxies {
             }
             const Vec3 c = sim.position(dwarfs[k].body);
             placedAt[k] = c;
-            centre[k] = c;
+            centre_[k] = c;
             if (std::sqrt(dot(c, c)) <= 0) continue;
-            start[k] = count;
-            take[k] = std::min<uint32_t>(static_cast<uint32_t>(local_[k].size() / 3), capacity - count);
-            count += take[k];
+            start_[k] = count;
+            take_[k] = std::min<uint32_t>(static_cast<uint32_t>(local_[k].size() / 3), capacity - count);
+            count += take_[k];
+            if (take_[k]) ++active;
         }
-        parallele::pour(dwarfs.size(), [&](uint64_t a, uint64_t b, unsigned) {
-            for (uint64_t k = a; k < b; ++k)
-                if (take[k]) place(k, centre[k], pole, start[k], take[k]);
-        });
+        if (active <= 8) {
+            for (size_t k = 0; k < dwarfs.size(); ++k)
+                if (take_[k]) place(k, centre_[k], pole, start_[k], take_[k]);
+        } else {
+            parallele::pour(dwarfs.size(), [&](uint64_t a, uint64_t b, unsigned) {
+                for (uint64_t k = a; k < b; ++k)
+                    if (take_[k]) place(k, centre_[k], pole, start_[k], take_[k]);
+            });
+        }
     }
 
     // Points de la naine k dans son repère (grand axe, petit axe, visée), en années-lumière : le tirage d'avant, tel quel.
     std::vector<std::vector<double>> local_;
+    std::vector<uint32_t> start_, take_;
+    std::vector<Vec3> centre_;
     void drawLocal() {
         local_.resize(dwarfs.size());
         for (size_t k = 0; k < dwarfs.size(); ++k) {
@@ -151,12 +165,12 @@ struct DwarfGalaxies {
             for (uint32_t i = 0; i < n; ++i) {
                 const double x = L[3 * i], y = L[3 * i + 1], z = L[3 * i + 2];
                 const uint32_t o = first + i;
-                cols[0][o] = static_cast<float>(c.x + x * major.x + y * minor.x + z * los.x);
-                cols[1][o] = static_cast<float>(c.y + x * major.y + y * minor.y + z * los.y);
-                cols[2][o] = static_cast<float>(c.z + x * major.z + y * minor.z + z * los.z);
-                cols[3][o] = mag;
-                std::memcpy(&cols[4][o], col.data(), 4);
-                cols[5][o] = cols[6][o] = cols[7][o] = 0;
+                cols[ring_][0][o] = static_cast<float>(c.x + x * major.x + y * minor.x + z * los.x);
+                cols[ring_][1][o] = static_cast<float>(c.y + x * major.y + y * minor.y + z * los.y);
+                cols[ring_][2][o] = static_cast<float>(c.z + x * major.z + y * minor.z + z * los.z);
+                cols[ring_][3][o] = mag;
+                std::memcpy(&cols[ring_][4][o], col.data(), 4);
+                cols[ring_][5][o] = cols[ring_][6][o] = cols[ring_][7][o] = 0;
             }
         }
     }
@@ -166,17 +180,18 @@ struct DwarfGalaxies {
         if (!count) return;
         VkBuffer bufs[StarRenderer::kCols];
         VkDeviceSize offs[StarRenderer::kCols] = {};
-        for (int i = 0; i < StarRenderer::kCols; ++i) bufs[i] = vb[i].buf;
+        for (int i = 0; i < StarRenderer::kCols; ++i) bufs[i] = vb[ring_][i].buf;
         vkCmdBindVertexBuffers(cmd, 0, StarRenderer::kCols, bufs, offs);
         vkCmdDraw(cmd, count, 1, 0, 0);
     }
 
     void release(const Gpu& g) {
         if (!capacity) return;
-        for (auto& b : vb) {
-            vkUnmapMemory(g.dev, b.mem);
-            destroy(g, b);
-        }
+        for (int r = 0; r < kRing; ++r)
+            for (auto& b : vb[r]) {
+                vkUnmapMemory(g.dev, b.mem);
+                destroy(g, b);
+            }
     }
 };
 

@@ -183,16 +183,20 @@ struct ExactOrbits {
             return;
         }
         if (built) { ppa = pa; pva = va; ppb = pb; pvb = vb; prevIdx = idx; }
-        if (!built || std::labs(n) + 1 < std::labs(n - at)) {      // premier appel, ou plus court en repartant d'aujourd'hui
-            o = phys::galaxie::Orbites(g0, v0);
-            at = 0;
-            built = true;
-        }
         // Étoiles indépendantes (potentiel fixe) : partagées entre les cœurs, mêmes résultats (cadence, 20/11/2026 : 16 ms par image
         // sur un seul cœur quand le temps défile à 100 Ma/s).
         const unsigned fils = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 16u);
-        o.avance(static_cast<double>(n) * 1.0e-3, fils);
-        read(pa, va);
+        if (built && n == at) {
+            pa = pb; va = vb;
+        } else {
+            if (!built || std::labs(n) + 1 < std::labs(n - at)) {      // premier appel, ou plus court en repartant d'aujourd'hui
+                o = phys::galaxie::Orbites(g0, v0);
+                at = 0;
+                built = true;
+            }
+            o.avance(static_cast<double>(n) * 1.0e-3, fils);
+            read(pa, va);
+        }
         o.avance(static_cast<double>(n + 1) * 1.0e-3, fils);
         read(pb, vb);
         at = n + 1;
@@ -735,9 +739,20 @@ struct Sim {
 
     void refreshEphemeris() {
         ephemValid = spk != nullptr;
-        planetValid.assign(bodies.size(), 0);
-        planetComputed.assign(bodies.size(), 0);
-        for (size_t i = 0; i < bodies.size(); ++i) {
+        if (ephemIndicesBuilt_ != bodies.size()) {
+            ephemIndices_.clear();
+            for (size_t i = 0; i < bodies.size(); ++i)
+                if (bodies[i].kind == Kind::Planet || bodies[i].kind == Kind::Probe || bodies[i].kind == Kind::Asteroid)
+                    ephemIndices_.push_back(i);
+            ephemIndicesBuilt_ = bodies.size();
+        }
+        if (planetValid.size() != bodies.size()) {
+            planetValid.assign(bodies.size(), 0);
+            planetComputed.assign(bodies.size(), 0);
+        } else {
+            for (size_t i : ephemIndices_) { planetValid[i] = 0; planetComputed[i] = 0; }
+        }
+        for (size_t i : ephemIndices_) {
             if (bodies[i].kind == Kind::Asteroid) {      // astéroïde désigné : son orbite mesurée, à moins de 300 ans de sa date
                 const double jd = 2451545.0 + years * 365.25 + kTdbMinusUtc / 86400.0;
                 if (asteroidCat && asteroidSel >= 0 && std::fabs(jd - asteroidCat->epochJd) < 300.0 * 365.25) {
@@ -756,12 +771,16 @@ struct Sim {
                 }
                 continue;
             }
-            if (bodies[i].kind != Kind::Planet) continue;
             // Le centre de la planète vient du fichier de ses lunes, dont la plage de dates est plus courte que celle de
             // de440.bsp : hors de cette plage, on revient au centre de masse planète + lunes, toujours donné par de440.bsp.
             planetValid[i] = (planetAt(bodies[i].posNaif, years, planetPos[i]) || planetAt(bodies[i].naif, years, planetPos[i])) ? 1 : 0;
             if (bodies[i].naif == eph::kEarth && !planetValid[i]) ephemValid = false;      // la Terre sans position : hors de la plage de de440.bsp
         }
+        ephemCachedValid_ = true;
+        ephemCachedYears_ = years;
+        ephemCachedOuter_ = outer;
+        ephemCachedAst_ = asteroidSel;
+        ephemCachedBodies_ = bodies.size();
         // Hors des éphémérides de la NASA : suivi pas à pas dans les plages de calcul direct du fil physique (20 000 ans de
         // chaque côté de DE440), table précalculée au-delà, rien hors de la table.
         planetMethod = "";
@@ -785,7 +804,7 @@ struct Sim {
         const bool hasMoon = phys::lune::geocentrique(jd, moonGeo);
         Vec3 earth{0, 0, 0};
         bool hasEarth = false;
-        for (size_t i = 0; i < bodies.size(); ++i) {
+        for (size_t i : ephemIndices_) {
             const Body& b = bodies[i];
             if (b.kind != Kind::Planet || b.parent != 0 || planetValid[i]) continue;
             // Codes du calcul : centres de masse 1 à 9 (3 : Terre + Lune).
@@ -802,8 +821,8 @@ struct Sim {
             planetValid[i] = 1;
             planetComputed[i] = 1;
         }
-        for (size_t i = 0; hasEarth && i < bodies.size(); ++i)
-            if (bodies[i].kind == Kind::Planet && bodies[i].naif == eph::kMoon && !planetValid[i]) {
+        for (size_t i : ephemIndices_)
+            if (bodies[i].kind == Kind::Planet && bodies[i].naif == eph::kMoon && !planetValid[i] && hasEarth) {
                 planetPos[i] = {earth.x + moonGeo.x / kLyInKm, earth.y + moonGeo.y / kLyInKm, earth.z + moonGeo.z / kLyInKm};
                 planetValid[i] = 1;
                 planetComputed[i] = 1;
@@ -811,6 +830,13 @@ struct Sim {
     }
     std::unique_ptr<phys::Suivi> suivi_;
     const phys::SystemeSolaire* suiviOf_ = nullptr;
+    std::vector<size_t> ephemIndices_;
+    size_t ephemIndicesBuilt_ = 0;
+    bool ephemCachedValid_ = false;
+    double ephemCachedYears_ = 0;
+    const phys::SystemeSolaire* ephemCachedOuter_ = nullptr;
+    int ephemCachedAst_ = -1;
+    size_t ephemCachedBodies_ = 0;
 
     // ---------------------------------------------------------------- temps profond et Groupe local
     // Jusqu'à 3 millions d'années d'aujourd'hui, tout est montré dans le repère du Soleil. Au-delà (vers l'avenir, jusqu'à
@@ -972,23 +998,24 @@ struct Sim {
         return r;
     }
     void refreshGalaxies() {
-        galPos.assign(bodies.size(), {0, 0, 0});
-        galValid.assign(bodies.size(), 0);
+        if (galIndicesBuilt_ != bodies.size()) {
+            galIndices_.clear();
+            for (size_t i = 0; i < bodies.size(); ++i)
+                if (bodies[i].kind == Kind::Galaxy) galIndices_.push_back(i);
+            galIndicesBuilt_ = bodies.size();
+        }
+        if (galPos.size() != bodies.size()) {
+            galPos.assign(bodies.size(), {0, 0, 0});
+            galValid.assign(bodies.size(), 0);
+        } else {
+            for (size_t i : galIndices_) { galPos[i] = {0, 0, 0}; galValid[i] = 0; }
+        }
         const double tGa = replayGa();
         const bool deep = deepTime();
         const Vec3 shift = sunShift();
-        // audit C1 : au-delà de ±3 Ma, les galaxies sans mouvement calculé (relevés, Cosmicflows-4, amas, structures) gardent une
-        // place : celle d'aujourd'hui agrandie par l'expansion (même facteur que leur dessin, galaxies.h), au-delà de 10 Mal
-        // seulement ; plus près (Groupe local), leur mouvement n'est pas calculé et elles restent cachées comme avant.
-        // Avant, toutes devenaient impossibles à cliquer et à nommer.
-        // M77 « se balade » (Marc, 20/11/2026, deux fois) : le dessin des galaxies (formes, points des relevés) suit le facteur
-        // d'échelle posé par la fenêtre (galaxyScale, mis à jour tous les 100 000 ans), aussi entre -3 et +3 Ma, alors que le
-        // nom restait à sa place d'aujourd'hui puis sautait à 3 Ma. Le nom et la caméra prennent maintenant le même facteur, à
-        // toute date : une seule place, celle de l'expansion calculée (Hubble), partie de la distance mesurée d'aujourd'hui.
         const double scale = galaxyScale > 0 ? galaxyScale : deep ? cosmo::scaleFactorAt(cosmology, tGa) : 1.0;
-        for (size_t i = 0; i < bodies.size(); ++i) {
+        for (size_t i : galIndices_) {
             const Body& b = bodies[i];
-            if (b.kind != Kind::Galaxy) continue;
             if (b.nebula) {      // nébuleuse : dessinée à sa place d'aujourd'hui (nebuleuses.h), autour d'aujourd'hui seulement
                 galPos[i] = b.fixedPos;
                 galValid[i] = !deep;
@@ -996,7 +1023,7 @@ struct Sim {
             }
             // Centres de référence (centres_reference.h) : Andromède, Triangle, Nuages de Magellan, en bloc le long de leur
             // centre, à toute date calculée, aujourd'hui compris (mêmes valeurs que la table unique et que leurs étoiles).
-            const int ci = centres && centres->ready ? CentresReference::indexOf(b.name) : -1;
+            const int ci = centres && centres->ready && b.priority < 9 ? CentresReference::indexOf(b.name) : -1;
             if (ci >= 0) {
                 phys::Vec3 g;
                 bool ok = false;
@@ -1031,7 +1058,21 @@ struct Sim {
             galPos[i] = {w.x + shift.x, w.y + shift.y, w.z + shift.z};
             galValid[i] = 1;
         }
+        galCachedValid_ = true;
+        galCachedYears_ = years;
+        galCachedScale_ = galaxyScale;
+        galCachedReplay_ = replay;
+        galCachedCentres_ = centres;
+        galCachedFilmEnd_ = film.pret() ? film.finSureGa() : -1.0;
+        galCachedBodies_ = bodies.size();
     }
+    std::vector<size_t> galIndices_;
+    size_t galIndicesBuilt_ = 0;
+    bool galCachedValid_ = false;
+    double galCachedYears_ = 0, galCachedScale_ = -1, galCachedFilmEnd_ = -1;
+    const phys::fusion::Rejeu* galCachedReplay_ = nullptr;
+    const CentresReference* galCachedCentres_ = nullptr;
+    size_t galCachedBodies_ = 0;
 
     // Une planète ou une lune n'est montrée que si sa position est connue à la date courante.
     // Une étoile n'est montrée qu'à moins de 3 millions d'années d'aujourd'hui (au-delà, la ligne droite ne vaut plus) ;
@@ -1229,8 +1270,12 @@ struct Sim {
         years = std::clamp(years, minYears(), maxYears());
         lastAdvance = years - before;
         if (!touched) yaw += 0.035 * dt;      // lent tour d'horizon, 2 degrés par seconde
-        refreshEphemeris();
-        refreshGalaxies();
+        if (!ephemCachedValid_ || years != ephemCachedYears_ || outer != ephemCachedOuter_ || asteroidSel != ephemCachedAst_ || bodies.size() != ephemCachedBodies_)
+            refreshEphemeris();
+        const double filmEnd = film.pret() ? film.finSureGa() : -1.0;
+        if (!galCachedValid_ || years != galCachedYears_ || galaxyScale != galCachedScale_ || replay != galCachedReplay_ || centres != galCachedCentres_ ||
+            filmEnd != galCachedFilmEnd_ || bodies.size() != galCachedBodies_)
+            refreshGalaxies();
         stepFlight(dt);
         if (!visible(focus)) {                // l'astre suivi n'a plus de position connue : retour au Soleil, ou au centre de la Voie lactée
             lostName = bodies[static_cast<size_t>(focus)].name;

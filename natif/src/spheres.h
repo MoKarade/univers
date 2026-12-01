@@ -136,6 +136,14 @@ public:
 
     // À appeler entre deux images : envoie à la carte graphique au plus une carte décodée.
     void uploadPending(const Gpu& g) {
+        std::vector<Buffer> retired;
+        VkCommandBuffer cmd = beginOnce(g);
+        uploadPending(g, cmd, retired);
+        endOnce(g, cmd);
+        for (Buffer& b : retired) destroy(g, b);
+    }
+
+    void uploadPending(const Gpu& g, VkCommandBuffer cmd, std::vector<Buffer>& retired) {
         Decoded d{};
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -170,7 +178,6 @@ public:
         vkUnmapMemory(g.dev, staging.mem);
         stbi_image_free(d.pixels);
 
-        VkCommandBuffer cmd = beginOnce(g);
         auto barrier = [&](uint32_t level, VkImageLayout from, VkImageLayout to, VkAccessFlags sa, VkAccessFlags da, VkPipelineStageFlags ss, VkPipelineStageFlags ds2) {
             VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
             b.oldLayout = from;
@@ -207,8 +214,7 @@ public:
         }
         barrier(mips - 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-        endOnce(g, cmd);
-        destroy(g, staging);
+        retired.push_back(staging);
 
         VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         vi.image = t.image;
@@ -223,10 +229,18 @@ public:
         check(vkAllocateDescriptorSets(g.dev, &da, &t.set), "ressources de la carte");
         t.ready = true;
         // Chaque carte prête : sa propre image aux deux emplacements, sauf Saturne qui reçoit l'image de ses anneaux
-        // dès qu'elle est prête elle aussi.
+        // dès qu'elle est prête elle aussi (et la Terre celle des lumières de nuit).
+        bool waited = false;
         for (int k = 0; k < kSphereMapCount; ++k) {
             const Texture& own = textures_[k];
             if (!own.ready) continue;
+            const bool needRebind = k == d.index || (d.index == kRingMap && kSphereMaps[k].naif == eph::kSaturnBary) ||
+                                    (d.index == kNightMap && kSphereMaps[k].naif == eph::kEarth);
+            if (!needRebind) continue;
+            if (k != d.index && !waited) {
+                vkDeviceWaitIdle(g.dev);
+                waited = true;
+            }
             const bool ringed = kSphereMaps[k].naif == eph::kSaturnBary && textures_[kRingMap].ready;
             const bool lit = kSphereMaps[k].naif == eph::kEarth && textures_[kNightMap].ready;
             const VkDescriptorImageInfo info[2] = {{sampler_, own.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
@@ -265,6 +279,7 @@ public:
         const double days = sim.years * 365.25 + kTdbMinusUtc / 86400.0;
         for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i) {
             const Body& b = sim.bodies[static_cast<size_t>(i)];
+            if (b.kind != Kind::Sun && b.kind != Kind::Planet && b.kind != Kind::Star) continue;
             // rayon à la date montrée : celui du cycle de vie (cycle_appli.h) pour le Soleil et les étoiles nommées
             const double radiusKm = b.lifeOn ? b.lifeRadiusKm : b.radiusKm;
             if (((b.kind == Kind::Star || b.kind == Kind::Sun) && radiusKm <= 0) || !sim.visible(i)) continue;

@@ -32,13 +32,15 @@ struct Chrono {
         VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
         qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
         qi.queryCount = kMaxMarks;
-        check(vkCreateQueryPool(g.dev, &qi, nullptr, &pool_), "horodatages");
+        for (int s = 0; s < kFrames; ++s) check(vkCreateQueryPool(g.dev, &qi, nullptr, &pool_[s]), "horodatages");
         on = true;
         cpuT_ = std::chrono::steady_clock::now();
     }
     void release(const Gpu& g) {
-        if (pool_) vkDestroyQueryPool(g.dev, pool_, nullptr);
-        pool_ = VK_NULL_HANDLE;
+        for (int s = 0; s < kFrames; ++s) {
+            if (pool_[s]) vkDestroyQueryPool(g.dev, pool_[s], nullptr);
+            pool_[s] = VK_NULL_HANDLE;
+        }
         if (out_) std::fclose(out_);
         out_ = nullptr;
     }
@@ -52,33 +54,33 @@ struct Chrono {
     }
 
     // Carte : début des commandes de l'image (remet les horodatages à zéro), puis un repère après chaque étape.
-    void gpuBegin(VkCommandBuffer cmd) {
+    void gpuBegin(VkCommandBuffer cmd, int slot = 0) {
         if (!on) return;
-        vkCmdResetQueryPool(cmd, pool_, 0, kMaxMarks);
-        names_.clear();
+        vkCmdResetQueryPool(cmd, pool_[slot], 0, kMaxMarks);
+        names_[slot].clear();
         cpu("enreg. debut");
-        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, pool_, 0);
-        names_.push_back("debut");
+        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, pool_[slot], 0);
+        names_[slot].push_back("debut");
     }
-    void gpu(VkCommandBuffer cmd, const char* name) {
-        if (!on || names_.empty() || names_.size() >= kMaxMarks) return;
+    void gpu(VkCommandBuffer cmd, const char* name, int slot = 0) {
+        if (!on || names_[slot].empty() || names_[slot].size() >= kMaxMarks) return;
         cpu(("enreg. " + std::string(name)).c_str());      // part du processeur pour préparer cette étape
-        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool_, static_cast<uint32_t>(names_.size()));
-        names_.push_back(name);
+        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool_[slot], static_cast<uint32_t>(names_[slot].size()));
+        names_[slot].push_back(name);
     }
-    // Après l'envoi : ces repères seront lus à l'image suivante.
-    void gpuSubmitted() { submittedNames_ = names_; }
+    // Après l'envoi : ces repères seront lus deux images plus tard (pour cet emplacement en vol).
+    void gpuSubmitted(int slot = 0) { submittedNames_[slot] = names_[slot]; }
 
-    // Après la barrière de l'image précédente : lit ses horodatages (déjà prêts).
-    void gpuCollect(const Gpu& g) {
-        if (!on || submittedNames_.size() < 2) return;
-        std::vector<uint64_t> ts(submittedNames_.size());
-        const VkResult r = vkGetQueryPoolResults(g.dev, pool_, 0, static_cast<uint32_t>(ts.size()), ts.size() * sizeof(uint64_t), ts.data(), sizeof(uint64_t),
-                                                 VK_QUERY_RESULT_64_BIT);
+    // Après la barrière de l'emplacement `slot` : lit ses horodatages (déjà prêts).
+    void gpuCollect(const Gpu& g, int slot = 0) {
+        if (!on || submittedNames_[slot].size() < 2) return;
+        std::vector<uint64_t> ts(submittedNames_[slot].size());
+        const VkResult r = vkGetQueryPoolResults(g.dev, pool_[slot], 0, static_cast<uint32_t>(ts.size()), ts.size() * sizeof(uint64_t), ts.data(),
+                                                 sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
         if (r != VK_SUCCESS) return;
-        for (size_t k = 1; k < ts.size(); ++k) gpuRows_.emplace_back(submittedNames_[k], static_cast<double>(ts[k] - ts[k - 1]) * period_ * 1.0e-6);
+        for (size_t k = 1; k < ts.size(); ++k) gpuRows_.emplace_back(submittedNames_[slot][k], static_cast<double>(ts[k] - ts[k - 1]) * period_ * 1.0e-6);
         gpuRows_.emplace_back("total", static_cast<double>(ts.back() - ts.front()) * period_ * 1.0e-6);
-        submittedNames_.clear();
+        submittedNames_[slot].clear();
     }
 
     // Fin de l'image : écrit ses lignes. wallMs : durée réelle de l'image (horloge, d'un tour de boucle au suivant).
@@ -119,13 +121,14 @@ struct Chrono {
     }
 
 private:
+    static constexpr int kFrames = 2;
     FILE* out_ = nullptr;
-    VkQueryPool pool_ = VK_NULL_HANDLE;
+    VkQueryPool pool_[kFrames]{};
     float period_ = 1.0f;
     long frame_ = 0;
     std::chrono::steady_clock::time_point cpuT_;
     std::vector<std::pair<std::string, double>> cpuRows_, gpuRows_;
-    std::vector<std::string> names_, submittedNames_;
+    std::vector<std::string> names_[kFrames], submittedNames_[kFrames];
     std::map<std::string, std::vector<double>> stats_;
 };
 

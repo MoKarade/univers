@@ -17,33 +17,35 @@ public:
     int shown = 0;      // nébuleuses dessinées à la dernière image
 
     void create(const Gpu& g, VkFormat hdrFormat) {
-        buf_ = createBuffer(g, sizeof(float) * kFloats * kMax, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        check(vkMapMemory(g.dev, buf_.mem, 0, VK_WHOLE_SIZE, 0, reinterpret_cast<void**>(&map_)), "tampon des nébuleuses");
         const VkDescriptorSetLayoutBinding bind{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         dl.bindingCount = 1;
         dl.pBindings = &bind;
         check(vkCreateDescriptorSetLayout(g.dev, &dl, nullptr, &setLayout_), "agencement des nébuleuses");
-        const VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1};
+        const VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kRing};
         VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dp.maxSets = 1;
+        dp.maxSets = kRing;
         dp.poolSizeCount = 1;
         dp.pPoolSizes = &ps;
         check(vkCreateDescriptorPool(g.dev, &dp, nullptr, &pool_), "réserve des nébuleuses");
-        VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-        ai.descriptorPool = pool_;
-        ai.descriptorSetCount = 1;
-        ai.pSetLayouts = &setLayout_;
-        check(vkAllocateDescriptorSets(g.dev, &ai, &set_), "ensemble des nébuleuses");
-        const VkDescriptorBufferInfo bi{buf_.buf, 0, VK_WHOLE_SIZE};
-        VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        wr.dstSet = set_;
-        wr.dstBinding = 0;
-        wr.descriptorCount = 1;
-        wr.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        wr.pBufferInfo = &bi;
-        vkUpdateDescriptorSets(g.dev, 1, &wr, 0, nullptr);
+        for (int r = 0; r < kRing; ++r) {
+            buf_[r] = createBuffer(g, sizeof(float) * kFloats * kMax, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            check(vkMapMemory(g.dev, buf_[r].mem, 0, VK_WHOLE_SIZE, 0, reinterpret_cast<void**>(&map_[r])), "tampon des nébuleuses");
+            VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            ai.descriptorPool = pool_;
+            ai.descriptorSetCount = 1;
+            ai.pSetLayouts = &setLayout_;
+            check(vkAllocateDescriptorSets(g.dev, &ai, &set_[r]), "ensemble des nébuleuses");
+            const VkDescriptorBufferInfo bi{buf_[r].buf, 0, VK_WHOLE_SIZE};
+            VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            wr.dstSet = set_[r];
+            wr.dstBinding = 0;
+            wr.descriptorCount = 1;
+            wr.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            wr.pBufferInfo = &bi;
+            vkUpdateDescriptorSets(g.dev, 1, &wr, 0, nullptr);
+        }
         const VkPushConstantRange pcr{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push)};
         VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         li.setLayoutCount = 1;
@@ -57,10 +59,11 @@ public:
         emit_ = pipeline(g, hdrFormat, true);
     }
 
-    // À appeler pendant l'enregistrement de l'image (la carte a fini l'image précédente : le tampon peut être réécrit).
+    // À appeler pendant l'enregistrement de l'image (anneau > images en vol : la case écrite n'est pas lue par la carte).
     void draw(VkCommandBuffer cmd, const CycleAppli& cy, const Sim& sim, const Camera& cam, uint32_t width, uint32_t height, float exposure) {
         shown = 0;
         if (!cy.ready()) return;
+        ring_ = (ring_ + 1) % kRing;
         struct Item { Push pc; VkRect2D sc; };
         std::vector<Item> items;
         const double pixel = 2.0 * cam.tanHalf / height;
@@ -99,7 +102,7 @@ public:
             }
             // profil dans le tampon : r[0..n], rgb[n][3], ext[n]
             const int slot = static_cast<int>(items.size());
-            float* dst = map_ + static_cast<size_t>(slot) * kFloats;
+            float* dst = map_[ring_] + static_cast<size_t>(slot) * kFloats;
             for (int k = 0; k <= p.n; ++k) dst[k] = p.r[k];
             for (int k = 0; k < p.n; ++k)
                 for (int j = 0; j < 3; ++j) dst[p.n + 1 + 3 * k + j] = p.rgb[k][j];
@@ -119,7 +122,7 @@ public:
         vkCmdSetViewport(cmd, 0, 1, &vp);
         for (int mode = 0; mode < 2; ++mode) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, mode ? emit_ : absorb_);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_[ring_], 0, nullptr);
             for (Item& it : items) {
                 it.pc.par[3] = static_cast<float>(mode);
                 vkCmdSetScissor(cmd, 0, 1, &it.sc);
@@ -138,19 +141,23 @@ public:
         vkDestroyShaderModule(g.dev, fs_, nullptr);
         vkDestroyDescriptorPool(g.dev, pool_, nullptr);
         vkDestroyDescriptorSetLayout(g.dev, setLayout_, nullptr);
-        vkUnmapMemory(g.dev, buf_.mem);
-        destroy(g, buf_);
+        for (int r = 0; r < kRing; ++r) {
+            vkUnmapMemory(g.dev, buf_[r].mem);
+            destroy(g, buf_[r]);
+        }
     }
 
 private:
+    static constexpr int kRing = 3;
     struct Push {
         float centre[4], droite[4], haut[4], avant[4], par[4];
     };
-    Buffer buf_{};
-    float* map_ = nullptr;
+    Buffer buf_[kRing]{};
+    float* map_[kRing] = {};
+    int ring_ = 0;
     VkDescriptorSetLayout setLayout_{};
     VkDescriptorPool pool_{};
-    VkDescriptorSet set_{};
+    VkDescriptorSet set_[kRing]{};
     VkPipelineLayout layout_{};
     VkShaderModule vs_{}, fs_{};
     VkPipeline absorb_{}, emit_{};

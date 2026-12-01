@@ -11,8 +11,17 @@ EXE=$1; OUT=$2; shift 2
 DATES=("$@"); [ ${#DATES[@]} -eq 0 ] && DATES=(maintenant 1000027 100000027 4000000027)
 ICI="$(cd "$(dirname "$0")" && pwd)"
 D="${UNIVERS_PC_DIR:-$ICI/../donnees/pc}"
+PAUSE_FILE="${UNIVERS_PAUSE_CARTE:-/c/tmp/natif/pause_carte.txt}"
+if [ -f "$PAUSE_FILE" ]; then
+  echo "pause GPU active ($PAUSE_FILE) : mesure arretee sans lancer univers.exe"
+  exit 0
+fi
 mkdir -p "$OUT"
 for d in "${DATES[@]}"; do
+  if [ -f "$PAUSE_FILE" ]; then
+    echo "pause GPU active ($PAUSE_FILE) : arret avant date $d"
+    exit 0
+  fi
   args=()
   [ "$d" != maintenant ] && args=(--date "$d")
   mkdir -p "$OUT/vues_$d"; t0=$SECONDS

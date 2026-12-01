@@ -299,7 +299,7 @@ int runWindow(const WindowOptions& opt) {
     GaiaRenderer gaiaB;
     gaiaB.lazyOrbits = true;
     // gaiaB : 93,9 M étoiles à parallaxe entre 5 et 10 erreurs (gaia_b.bin), si le fichier est là
-    const bool gaiaBOk = gaiaOk && gaiaB.create(g, dataDir + "/gaia_b.bin", HdrTarget::kFormat, false);
+    const bool gaiaBOkCreate = gaiaOk && gaiaB.create(g, dataDir + "/gaia_b.bin", HdrTarget::kFormat, false);
     // Voie lactée faite d'étoiles (Marc, 13/11/2026 : « pas une image ») : 4 M étoiles visibles du modèle
     // (pipeline/natif/etoiles_visibles.py, contrat docs/contrat-etoiles-visibles.md), au format de Gaia : niveaux de
     // détail par l'arbre en huit, orbites exactes sur la carte graphique, sans lumière additionnée en double.
@@ -343,9 +343,12 @@ int runWindow(const WindowOptions& opt) {
     // addRest) ; les étoiles du modèle sont dessinées en un point par traceur, lumière gardée. Dit à l'écran.
     CartePartagee partage;
     partage.init(g);
+    const bool gaiaBOk = gaiaBOkCreate;
     auto applyLight = [&](bool on) {
         gaia.fluxMin = gaiaB.fluxMin = on ? 4e-4f : 3e-5f;
         milkyWayStars.forceCollapse = neighbourStars.forceCollapse = on;
+        gaia.setPointsEnabled(!on);
+        if (gaiaBOk) gaiaB.setPointsEnabled(!on);
         std::printf("mode leger : %s (autres programmes : %.1f Go sur la carte)\n", on ? "oui" : "non", partage.othersGo);
     };
     partage.update();
@@ -377,12 +380,15 @@ int runWindow(const WindowOptions& opt) {
     if (milkyWayStarsOk) milkyWayStars.attachDust(g, milkyWay.gridView(), milkyWay.gridSampler());
     if (gaiaOk) gaia.attachDust(g, milkyWay.gridView(), milkyWay.gridSampler());
     if (gaiaBOk) gaiaB.attachDust(g, milkyWay.gridView(), milkyWay.gridSampler());
-    // Étoiles Gaia calculées dans une somme par pixel plutôt que tracées en points (gaia_points.h ; cadence, 20/11/2026) :
-    // seulement avec UNIVERS_POINTS=calcul. Mesuré : à peine plus rapide carte libre (10 à 30 %), mais quand un autre
-    // programme calcule sur la carte (le grand calcul), ce calcul-ci passe après lui et l'image tombe à 0,3 image/s contre 4
-    // pour le tracé de points. Le tracé de points reste donc la règle.
+    // Étoiles Gaia calculées dans une somme par pixel plutôt que tracées en points (gaia_points.h) : allumées par défaut
+    // quand la carte le sait et que le mode léger est éteint (coupées avec UNIVERS_POINTS=points).
     GaiaPointsSum gaiaSum;
-    if (std::getenv("UNIVERS_POINTS") && std::string(std::getenv("UNIVERS_POINTS")) == "calcul") gaiaSum.create(g, HdrTarget::kFormat);
+    const char* ptsEnv = std::getenv("UNIVERS_POINTS");
+    if (!ptsEnv || std::string(ptsEnv) != "points") gaiaSum.create(g, HdrTarget::kFormat);
+    if (partage.light) {
+        gaia.setPointsEnabled(false);
+        if (gaiaBOk) gaiaB.setPointsEnabled(false);
+    }
     if (neighbourStarsOk) neighbourStars.attachDust(g, milkyWay.gridView(), milkyWay.gridSampler());
     // Galaxies voisines faites de leurs étoiles (Marc, 13/11/2026 : « plus aucune galaxie en image ») : table par galaxie pour
     // gaia.vert (centre à t = 0 et à la date montrée, axe et vitesse de rotation) ; rang = ordre de etoiles_visibles_photos.py.
@@ -478,6 +484,7 @@ int runWindow(const WindowOptions& opt) {
     galaxies.setCosmology(sim.cosmology, 1.0);      // table d'aujourd'hui, pour poser les noms sur les formes
     std::printf("galaxies proches : distance de z remplacee par Cosmicflows-4 : %d\n", galaxyShapes.fixNearbyDistances(sim.bodies));
     std::printf("noms poses au centre de leur forme : %d\n", galaxyShapes.snapNames(sim.bodies, galaxies));
+    sim.refreshGalaxies();
     // Grandes structures (Laniakea, flot, vides) et nuage d'Oort (modèle) : structures.h, structures.bin.
     StructureRenderer structuresR;
     const bool structuresOk = structuresR.create(g, dataDir, HdrTarget::kFormat);
@@ -594,29 +601,39 @@ int runWindow(const WindowOptions& opt) {
         gUiImages = &uiImages;
     }
 
+    static constexpr int kFrames = 2;
     VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     cai.commandPool = g.pool;
     cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    cai.commandBufferCount = 1;
-    VkCommandBuffer cmd;
-    check(vkAllocateCommandBuffers(g.dev, &cai, &cmd), "tampon de commandes");
+    cai.commandBufferCount = kFrames;
+    VkCommandBuffer cmdBufs[kFrames]{};
+    check(vkAllocateCommandBuffers(g.dev, &cai, cmdBufs), "tampon de commandes");
     VkSemaphoreCreateInfo semi{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-    VkSemaphore acquired, rendered;
-    check(vkCreateSemaphore(g.dev, &semi, nullptr, &acquired), "sémaphore");
-    check(vkCreateSemaphore(g.dev, &semi, nullptr, &rendered), "sémaphore");
+    VkSemaphore acquired[kFrames]{};
     VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-    VkFence fence;
-    check(vkCreateFence(g.dev, &fi, nullptr, &fence), "barrière");
+    VkFence fence[kFrames]{};
+    for (int s = 0; s < kFrames; ++s) {
+        check(vkCreateSemaphore(g.dev, &semi, nullptr, &acquired[s]), "sémaphore");
+        check(vkCreateFence(g.dev, &fi, nullptr, &fence[s]), "barrière");
+    }
+    std::vector<VkSemaphore> rendered(sc.images.size());
+    for (VkSemaphore& sem : rendered) check(vkCreateSemaphore(g.dev, &semi, nullptr, &sem), "sémaphore");
+    std::vector<Buffer> retired[kFrames];
+    int slot = 0;
     Chrono chrono;      /* UNIVERS_CHRONO=<fichier.csv> : temps par image et par étape (chrono.h) */
     chrono.init(g);
 
     auto rebuild = [&]() {
         vkDeviceWaitIdle(g.dev);
+        for (VkSemaphore sem : rendered) vkDestroySemaphore(g.dev, sem, nullptr);
+        rendered.clear();
         destroySwapchain(g, sc);
         hdr.release(g);
         final.release(g);
         if (!createSwapchain(g, surface, test, sc)) return false;
+        rendered.resize(sc.images.size());
+        for (VkSemaphore& sem : rendered) check(vkCreateSemaphore(g.dev, &semi, nullptr, &sem), "sémaphore");
         createTargets();
         screen.bindSource(g, hdr.view);
         autoPose.bindSource(g, hdr.view);
@@ -734,7 +751,7 @@ int runWindow(const WindowOptions& opt) {
         hasPending = false;
         VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
         present.waitSemaphoreCount = 1;
-        present.pWaitSemaphores = &rendered;
+        present.pWaitSemaphores = &rendered[pendingIndex];
         present.swapchainCount = 1;
         present.pSwapchains = &sc.chain;
         present.pImageIndices = &pendingIndex;
@@ -763,6 +780,43 @@ int runWindow(const WindowOptions& opt) {
                 Sleep(50);
                 continue;
             }
+        }
+        presentPending();      // image d'avant, envoyée au tour précédent
+        chrono.cpu("affichage");
+        vkWaitForFences(g.dev, 1, &fence[slot], VK_TRUE, UINT64_MAX);
+        chrono.cpu("attente de la carte");
+        chrono.gpuCollect(g, slot);
+        for (Buffer& b : retired[slot]) destroy(g, b);
+        retired[slot].clear();
+        uint32_t index = 0;
+        const VkResult ar = vkAcquireNextImageKHR(g.dev, sc.chain, UINT64_MAX, acquired[slot], VK_NULL_HANDLE, &index);
+        if (ar == VK_ERROR_OUT_OF_DATE_KHR) {
+            input.resized = true;
+            continue;
+        }
+        if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) fail("image d'écran", ar);
+        vkResetFences(g.dev, 1, &fence[slot]);
+        chrono.cpu("image d'ecran");
+        if (gaiaSum.resize(g, sc.extent.width, sc.extent.height)) {      // taille de l'image changée : somme refaite, reliée aux étoiles
+            gaia.attachPointsSum(g, gaiaSum.sum.buf);
+            if (gaiaBOk) gaiaB.attachPointsSum(g, gaiaSum.sum.buf);
+            gaia.setPointsEnabled(!partage.light);
+            if (gaiaBOk) gaiaB.setPointsEnabled(!partage.light);
+        }
+        VkCommandBuffer cmd = cmdBufs[slot];
+        vkResetCommandBuffer(cmd, 0);
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        vkBeginCommandBuffer(cmd, &begin);
+        chrono.gpuBegin(cmd, slot);
+        {      // barrière entre l'image précédente (toujours en vol) et les écritures de calcul/transfert de celle-ci
+            VkMemoryBarrier frameBarrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+            frameBarrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT |
+                                         VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+            frameBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+            vkCmdPipelineBarrier(cmd,
+                                 VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &frameBarrier, 0, nullptr, 0, nullptr);
         }
         const auto now = std::chrono::steady_clock::now();
         // Le temps suit l'horloge réelle : à 200 Ma/s, la date avance de 200 Ma par seconde quelle que soit la cadence d'images
@@ -829,20 +883,18 @@ int runWindow(const WindowOptions& opt) {
                                (static_cast<long>(std::floor((wanted - off) / OrbitGpu::kStepYears)) != milkyWayStars.orbitStep() || milkyWayStars.orbitLagSteps() != 0));
             chrono.cpu("dates (preparation)");
             if (need) {
-                VkCommandBuffer once = beginOnce(g);
                 if (gaiaLive) {
-                    gaia.advance(g, once, wanted, test && !opt.hasPath && !geste.on ? 1000000 : 64);      // le fil Gaia borne lui-même le travail par image
+                    gaia.advance(g, cmd, wanted, test && !opt.hasPath && !geste.on ? 1000000 : 64);      // le fil Gaia borne lui-même le travail par image
                     const double lo = static_cast<double>(gaia.orbitStep()) * OrbitGpu::kStepYears + off;
                     shownYears = std::clamp(wanted, lo, lo + OrbitGpu::kStepYears - 1.0);
-                    gaia.advance(g, once, shownYears, 0);      // retard recompté pour la date réellement montrée
+                    gaia.advance(g, cmd, shownYears, 0);      // retard recompté pour la date réellement montrée
                     // Les états de départ de Gaia se préparent pendant les premières secondes : d'ici là, la date reste à moins de
                     // 30 000 ans d'aujourd'hui, où le mouvement est la ligne droite mesurée (l'orbite y pèse moins de 1 %).
                     if (!gaia.orbitReady()) shownYears = std::clamp(shownYears, off - 3.0e4, off + 3.0e4);
                 }
-                orbits.advance(once, shownYears, gaiaOk || test ? 1000000 : 64);
+                orbits.advance(cmd, shownYears, gaiaOk || test ? 1000000 : 64);
                 const double lo = static_cast<double>(orbits.stepLo) * OrbitGpu::kStepYears;
                 if (orbits.lagSteps) shownYears = std::clamp(shownYears, lo, lo + OrbitGpu::kStepYears - 1.0);
-                endOnce(g, once);
             }
             chrono.cpu("orbites (rattrapage)");
             // Étoiles visibles du modèle : leurs orbites exactes avancent à CHAQUE image (le calcul ne fait que les feuilles
@@ -875,7 +927,7 @@ int runWindow(const WindowOptions& opt) {
                     const double y = shownYears, h = 1.0e3;
                     const phys::Vec3 s0 = sim.exact.position(0, y - h), s1 = sim.exact.position(0, y + h), s = sim.exact.position(0, y);
                     const double k = 3.0856775814913673e16 / (2.0 * h * kYearSeconds);      // kpc par an -> km/s
-                    if (filmGpu.update(g, filmStars, milkyWayStars.orbitsForFilm(), tExact, dir, gaPerSecond, s, {(s1.x - s0.x) * k, (s1.y - s0.y) * k, (s1.z - s0.z) * k}, gaiaOff, step)) {
+                    if (filmGpu.update(g, filmStars, milkyWayStars.orbitsForFilm(), tExact, dir, gaPerSecond, s, {(s1.x - s0.x) * k, (s1.y - s0.y) * k, (s1.z - s0.z) * k}, gaiaOff, step, (frame & 1) == 0)) {
                         filmStars.lastStep = step;
                         filmGpuT = tExact;
                     }
@@ -895,9 +947,7 @@ int runWindow(const WindowOptions& opt) {
                         milkyWayStars.leaveExternalStates();
                         filmStars.lastStep = LONG_MIN;
                     }
-                    VkCommandBuffer once = beginOnce(g);
-                    milkyWayStars.advance(g, once, shownYears, test && !opt.hasPath && !geste.on ? 1000000 : 64);
-                    endOnce(g, once);
+                    milkyWayStars.advance(g, cmd, shownYears, test && !opt.hasPath && !geste.on ? 1000000 : 64);
                 }
                 sim.filmLeads = byFilm && milkyWayStars.externalStates();
                 sim.gaiaFilmOff = sim.filmLeads ? gaiaOff : 0.0;
@@ -906,7 +956,7 @@ int runWindow(const WindowOptions& opt) {
                 if (filmNeighboursOk) {
                     filmNeighbours.reload(dt);
                     if (byFilm && filmGpuNeighboursOk && filmNeighbours.covers(tExact)) {
-                        if (filmGpuNeighbours.update(g, filmNeighbours, neighbourStars.orbitsForFilm(), tExact, dir, gaPerSecond, {}, {}, gaiaOff, step)) {
+                        if (filmGpuNeighbours.update(g, filmNeighbours, neighbourStars.orbitsForFilm(), tExact, dir, gaPerSecond, {}, {}, gaiaOff, step, (frame & 1) == 1)) {
                             filmNeighbours.lastStep = step;
                             filmGpuNeighboursT = tExact;
                         }
@@ -1045,6 +1095,13 @@ int runWindow(const WindowOptions& opt) {
             const bool skyOnlyNow = sim.skyBand >= 0 && sky.loaded && sim.skyBand == skyLoaded;
             gaia.improved = sim.bestLook;
             gaiaB.improved = sim.bestLook;
+            if (!partage.light) {
+                const float fmBase = 3.0e-5f + (1.0e-4f - 3.0e-5f) * static_cast<float>(std::clamp((std::log10(std::max(sim.dist, 1.0)) - 2.0) / 1.0, 0.0, 1.0));
+                const float fm = (fmBase / static_cast<float>(std::clamp(sim.autoPose, 0.001, 1.0))) * (sim.autoPose < 0.02 ? 20.0f : 1.0f);
+                gaia.fluxMin = fm;
+                gaiaB.fluxMin = fm;
+            }
+            if (milkyWayStarsOk) milkyWayStars.setSunGalacto(sim.sunGalacto());
             const double gaiaLeftNow = sim.starShare() * (1.0 - sim.gaiaFilmOff);
             if (!skyOnlyNow && sim.starShare() > 0 && gaiaLeftNow > 0) {
                 gaia.select(cam, pc.par[0] * static_cast<float>(gaiaLeftNow), sc.extent.height, sim.years);
@@ -1053,17 +1110,12 @@ int runWindow(const WindowOptions& opt) {
             if (milkyWayStarsOk && !skyOnlyNow && sim.bestLook) milkyWayStars.select(cam, pc.par[0], sc.extent.height, sim.years);
         }
         chrono.cpu("choix des etoiles (avant l'attente)");
-        presentPending();      // image d'avant, envoyée au tour précédent
-        chrono.cpu("affichage");
-        vkWaitForFences(g.dev, 1, &fence, VK_TRUE, UINT64_MAX);
-        chrono.cpu("attente de la carte");
-        chrono.gpuCollect(g);
         // mesure de l'image précédente, lue sans attente (la barrière vient d'être passée) ; relevée seulement aux échelles des
         // galaxies (au-delà de 10 millions d'al regardés), jamais pour les étoiles ; balayage du zoom du 20/11 : un plafond fixe
         // dès 10 Mal donnait ×2,1 d'éclat d'un cran de molette au suivant
         // plafond : ×4 pour les étoiles, puis comme l'échelle regardée (10 à 100 Mal, 1 000 à 10 Gal) : au plus ×1,26 d'un cran de
         // molette au suivant (en carré, le balayage mesurait ×1,6 par cran)
-        autoPose.update(dt, instant, true, std::clamp(sim.dist / 1.0e7, 4.0, pose_auto::kPoseMaxGalaxies),
+        autoPose.update(slot, dt, instant, true, std::clamp(sim.dist / 1.0e7, 4.0, pose_auto::kPoseMaxGalaxies),
                        sim.bestLook && sim.photoExposure ? (sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0, sim.photoNebula);      // ×4 au plus pour les étoiles
         sim.autoPose = autoPose.pose;
         sim.metreSat = autoPose.partSaturee;
@@ -1131,8 +1183,8 @@ int runWindow(const WindowOptions& opt) {
             sim.tasks = readTasks(dataDir + "/avancement");
         }
         chrono.cpu("couches (preparation)");
-        spheres.uploadPending(g);      // au plus une carte de surface par image, dès qu'elle est décodée
-        uiImages.uploadPending(g);      // au plus une image du panneau par image affichée
+        spheres.uploadPending(g, cmd, retired[slot]);      // au plus une carte de surface par image, dès qu'elle est décodée
+        uiImages.uploadPending(g, cmd, retired[slot]);      // au plus une image du panneau par image affichée
         chrono.cpu("envois (surfaces, images)");
         cycleApp.update(sim, cam);      // rayon, teinte, éclat et matière des étoiles à cette date (avant les sphères)
         chrono.cpu("astres : cycle de vie");
@@ -1157,36 +1209,19 @@ int runWindow(const WindowOptions& opt) {
         ImGui::Render();
         chrono.cpu("interface");
 
-        vkWaitForFences(g.dev, 1, &fence, VK_TRUE, UINT64_MAX);
-        uint32_t index = 0;
-        const VkResult ar = vkAcquireNextImageKHR(g.dev, sc.chain, UINT64_MAX, acquired, VK_NULL_HANDLE, &index);
-        if (ar == VK_ERROR_OUT_OF_DATE_KHR) {
-            input.resized = true;
-            continue;
-        }
-        if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) fail("image d'écran", ar);
-        vkResetFences(g.dev, 1, &fence);
-        chrono.cpu("image d'ecran");
-
-        if (gaiaSum.resize(g, sc.extent.width, sc.extent.height)) {      // taille de l'image changée : somme refaite, reliée aux étoiles
-            gaia.attachPointsSum(g, gaiaSum.sum.buf);
-            if (gaiaBOk) gaiaB.attachPointsSum(g, gaiaSum.sum.buf);
-        }
-        vkResetCommandBuffer(cmd, 0);
-        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        vkBeginCommandBuffer(cmd, &begin);
-        chrono.gpuBegin(cmd);
-        gaiaSum.clear(cmd);      // somme par pixel des étoiles Gaia remise à zéro
+        const bool skyOnly = sim.skyBand >= 0 && sky.loaded;
+        gaiaSum.resetUsed();
+        if (gaiaSum.ok && !partage.light && !skyOnly && sim.starShare() > 0 && (1.0 - sim.gaiaFilmOff) > 0)
+            gaiaSum.clear(cmd);      // somme par pixel des étoiles Gaia remise à zéro
         // Film du Groupe local : envois et calcul des états à la date de cette image, avant le dessin (film_carte.h).
         if (filmGpuOk) filmGpu.record(cmd);
         cycleApp.recordPoints(cmd, sim, sr);      // éclat et couleur des points du Soleil et des étoiles nommées à cette date
         if (filmGpuNeighboursOk) filmGpuNeighbours.record(cmd);
-        chrono.gpu(cmd, "film (etats)");
+        chrono.gpu(cmd, "film (etats)", slot);
         // 1. Les étoiles, en grande dynamique.
         transition(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
         // Orbites exactes : la carte rattrape la date montrée (tout d'un coup pendant un contrôle, 64 pas par image sinon).
-        const bool skyOnly = sim.skyBand >= 0 && sky.loaded;
         // Étoiles du modèle (Voie lactée, voisines) : leur partie propre à chaque étoile, calculée une fois avant le dessin
         // (gaia.h, precompute) ; mêmes conditions que leur dessin plus bas.
         // Table des galaxies voisines (centres, axes, film) : posée avant le choix des feuilles du précalcul, qui la lit.
@@ -1208,9 +1243,14 @@ int runWindow(const WindowOptions& opt) {
             neighbourStars.setGalaxies(table, 4);
             neighbourStars.setFreeNeighbours(neighbourStars.externalStates());
         }
+        float ageLum[16], ageTeff[16];
+        vieillissement.factors(sim.replayGa(), ageLum, ageTeff);
+        sim.ageingShown = vieillissement.ready && std::fabs(sim.replayGa()) > 0.05;
+        if (milkyWayStarsOk) { milkyWayStars.setAgeing(ageLum, ageTeff); milkyWayStars.setSunGalacto(sim.sunGalacto()); }
+        if (neighbourStarsOk) neighbourStars.setAgeing(ageLum, ageTeff);
         if (milkyWayStarsOk) milkyWayStars.precompute(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0], sim.years, !skyOnly && sim.bestLook);
         if (neighbourStarsOk) neighbourStars.precompute(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0], sim.years, !skyOnly && sim.bestLook);
-        chrono.gpu(cmd, "precalcul des etoiles du modele");
+        chrono.gpu(cmd, "precalcul des etoiles du modele", slot);
         {      // étoile suivie de près : ses copies Gaia cachées autour de sa place exacte (gaia.h, setHide ; audit A1)
             Vec3 rel{0, 0, 0};
             double r = 0;
@@ -1232,7 +1272,7 @@ int runWindow(const WindowOptions& opt) {
             }
             gaiaSum.ready(cmd);
         }
-        chrono.gpu(cmd, "Gaia (calcul des points)");
+        chrono.gpu(cmd, "Gaia (calcul des points)", slot);
         beginPass(cmd, hdr.view, sc.extent);
         if (skyOnly) sky.draw(cmd, cam, sc.extent.width, sc.extent.height);      // fond du ciel dans la lumière choisie, à la place des étoiles et des galaxies
         // Pose propre aux galaxies aux grandes échelles (galaxies_pose.h) : la pose totale des galaxies vaut
@@ -1240,7 +1280,7 @@ int runWindow(const WindowOptions& opt) {
         const float galFactor = static_cast<float>(galaxies_pose::facteur(sim.dist, sim.autoPose));
         sim.galaxyPose = galaxies_pose::gain(sim.dist);
         if (!skyOnly) galaxies.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0], galFactor, sim.dist);      // exposition des étoiles, relevée aux grandes échelles
-        chrono.gpu(cmd, "ciel et galaxies lointaines");
+        chrono.gpu(cmd, "ciel et galaxies lointaines", slot);
         if (!skyOnly && galaxyShapes.ready) {
             galaxyShapes.deepTime = sim.deepTime();
             galaxyShapes.prepare(cam, galaxies, sc.extent.height);
@@ -1250,7 +1290,7 @@ int runWindow(const WindowOptions& opt) {
             galaxyShapes.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * galFactor);
             sim.galaxyShapesShown = galaxyShapes.shown;
         }
-        chrono.gpu(cmd, "formes des galaxies");
+        chrono.gpu(cmd, "formes des galaxies", slot);
         // Grandes structures et nuage d'Oort : repères dessinés par-dessus la lumière des galaxies, selon l'échelle regardée.
         structuresClock += dt;
         {
@@ -1263,16 +1303,11 @@ int runWindow(const WindowOptions& opt) {
                                  sim.years, structuresClock, sim.dist,
                                 sim.structures.showSpheres);
         }
-        chrono.gpu(cmd, "structures et Oort");
-        float ageLum[16], ageTeff[16];
-        vieillissement.factors(sim.replayGa(), ageLum, ageTeff);
-        sim.ageingShown = vieillissement.ready && std::fabs(sim.replayGa()) > 0.05;
-        if (milkyWayStarsOk) { milkyWayStars.setAgeing(ageLum, ageTeff); milkyWayStars.setSunGalacto(sim.sunGalacto()); }
-        if (neighbourStarsOk) neighbourStars.setAgeing(ageLum, ageTeff);
+        chrono.gpu(cmd, "structures et Oort", slot);
         if (!skyOnly && neighbourStarsOk && sim.bestLook) {      // galaxies voisines faites d'étoiles, à toute date (gaia.vert, drapeau 32)
             neighbourStars.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0], sim.years);
         }
-        chrono.gpu(cmd, "etoiles des voisines");
+        chrono.gpu(cmd, "etoiles des voisines", slot);
         if (!skyOnly && sim.starShare() > 0) {      // étoiles Gaia sur leur orbite calculée ; part qui baisse quand le calcul de la fusion prend le relais
             // Même facteur d'éclat pour la lueur de la Galaxie et pour les étoiles : la lueur est le complément exact des
             // étoiles dessinées (fil Gaia) ; le facteur revient à 1 entre 3 000 et 30 000 années-lumière (Sim::brightnessBoost).
@@ -1292,7 +1327,7 @@ int runWindow(const WindowOptions& opt) {
                                : 0.0;
             if (sim.gasShare > 0)
                 milkyWay.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * static_cast<float>(0.3 * sim.gasShare), sim.years, true);      // 0,3 : sans quoi le gaz couvrait les étoiles de taches roses (contrôle en image)
-            chrono.gpu(cmd, "lueur de la Voie lactee");
+            chrono.gpu(cmd, "lueur de la Voie lactee", slot);
             gaia.improved = sim.bestLook;
             gaiaSky.update(cam, sim.fovDeg, !sim.deepTime());
             gaia.hideSkyOnly = gaiaSky.active && gaiaSky.shownStars > 0;
@@ -1305,14 +1340,14 @@ int runWindow(const WindowOptions& opt) {
             // plus le tri des feuilles à chaque image.
             if (gaiaLeft > 0) gaia.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * static_cast<float>(gaiaLeft), sim.years);
             gaiaSum.resolve(cmd);      // étoiles Gaia (et Gaia B) calculées avant la passe : leur somme par pixel
-            chrono.gpu(cmd, "Gaia");
+            chrono.gpu(cmd, "Gaia", slot);
             if (sim.gaiaFilmOff < 1.0) gaiaSky.draw(cmd, cam, sc.extent.height, pc.par[0] * static_cast<float>(1.0 - sim.gaiaFilmOff));
-            chrono.gpu(cmd, "Gaia (ciel)");
+            chrono.gpu(cmd, "Gaia (ciel)", slot);
             if (gaiaBOk && gaiaLeft > 0) {
                 gaiaB.improved = sim.bestLook;
                 gaiaB.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * static_cast<float>(gaiaLeft), sim.years);
             }
-            chrono.gpu(cmd, "Gaia B");
+            chrono.gpu(cmd, "Gaia B", slot);
         }
         // Étoiles visibles de la Voie lactée (contrat docs/contrat-etoiles-visibles.md : toujours dessinées, à toute date) : sur
         // leur orbite exacte, leur lumière vieillie (vieillissement.h). Elles remplacent alors les points du calcul de la fusion
@@ -1320,7 +1355,7 @@ int runWindow(const WindowOptions& opt) {
         sim.milkyWayStarShare = milkyWayStarsOk && sim.bestLook ? 1.0 : 0.0;
         if (!skyOnly && sim.milkyWayStarShare > 0)
             milkyWayStars.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * static_cast<float>(sim.milkyWayStarShare), sim.years);
-        chrono.gpu(cmd, "etoiles visibles (modele)");
+        chrono.gpu(cmd, "etoiles visibles (modele)", slot);
         if (!skyOnly && sim.starShare() > 0) {      // étoiles mesurées, chacune sur son orbite calculée autour de la Galaxie (orbite_galactique.glsl)
             PushConstants orbiting = pc;
             orbiting.par[0] *= static_cast<float>(sim.starShare());
@@ -1334,7 +1369,7 @@ int runWindow(const WindowOptions& opt) {
             }
             orbits.draw(cmd, sr, orbiting, sc.extent.width, sc.extent.height, sim.years, orbite::poidsOrbite(sim.years), focusStar, focusRel);      // années depuis J2000, date des positions
         }
-        chrono.gpu(cmd, "etoiles principales");
+        chrono.gpu(cmd, "etoiles principales", slot);
         if (!skyOnly && loneGalaxy.count && milkyWayCentre >= 0 && sim.milkyWayStarShare <= 0)
             loneGalaxy.draw(cmd, cam, sim.position(milkyWayCentre), pc.par[0], 0.35f, loneShare, sc.extent.width, sc.extent.height);
         if (!skyOnly && fusionCloud.count && milkyWayCentre >= 0 && !(sim.milkyWayStarShare > 0 && neighbourStarsOk))
@@ -1366,20 +1401,20 @@ int runWindow(const WindowOptions& opt) {
             if (dustPart > 0.002) milkyWay.draw(cmd, cam, sc.extent.width, sc.extent.height, static_cast<float>(dustPart), sim.years, false, true);
             sr.bind(cmd, pc, sc.extent.width, sc.extent.height);      // le dessin des étoiles reprend ensuite
         }
-        chrono.gpu(cmd, "fusion, clones, traceurs");
+        chrono.gpu(cmd, "fusion, clones, traceurs", slot);
         asteroids.draw(cmd, cam, {cam.pos.x / kAuInLy, cam.pos.y / kAuInLy, cam.pos.z / kAuInLy}, 2451545.0 + sim.years * 365.25 - asteroids.epochJd,
                        sc.extent.width, sc.extent.height, asteroids.ready && !skyOnly ? pc.par[0] * static_cast<float>(sim.asteroidGain(asteroids.epochJd)) : 0.0f);      // pose des étoiles × fondu en temps (audit A6, C4) ; seulement en lumière visible
-        chrono.gpu(cmd, "asteroides");
+        chrono.gpu(cmd, "asteroides", slot);
         // (l'ordre compte : après les astéroïdes, le dessin des étoiles n'est plus lié ; les planètes le relient)
         sr.bind(cmd, pc, sc.extent.width, sc.extent.height);
         planets.draw(cmd);
         if (!skyOnly) dwarfGalaxies.draw(cmd);
         if (!skyOnly) blackHoles.draw(cmd, sr, pc, sc.extent.width, sc.extent.height);
         if (!skyOnly) exoplanets.draw(cmd, sr, pc, sc.extent.width, sc.extent.height);
-        chrono.gpu(cmd, "planetes, naines, trous noirs, exoplanetes");
+        chrono.gpu(cmd, "planetes, naines, trous noirs, exoplanetes", slot);
         spheres.draw(cmd, sc.extent.width, sc.extent.height);
         if (!skyOnly) starMatter.draw(cmd, cycleApp, sim, cam, sc.extent.width, sc.extent.height, pc.par[0]);      // nuage, vents, nébuleuse, reste de supernova
-        chrono.gpu(cmd, "spheres");
+        chrono.gpu(cmd, "spheres", slot);
         if (planets.count > planets.backCount) {      // lunes et planètes devant la sphère la plus proche (audit E2)
             sr.bind(cmd, pc, sc.extent.width, sc.extent.height);
             planets.draw(cmd, true);
@@ -1393,12 +1428,12 @@ int runWindow(const WindowOptions& opt) {
         beginPass(cmd, final.view, sc.extent);
         screen.draw(cmd, sc.extent, sim.bestLook && sim.photoExposure ? static_cast<float>(sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0f,
                     static_cast<float>(autoPose.pose));      // étirement « photo » fondu avec le poids des objets qui règlent la pose
-        chrono.gpu(cmd, "conversion pour l'ecran");
+        chrono.gpu(cmd, "conversion pour l'ecran", slot);
         ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
         vkCmdEndRendering(cmd);
-        chrono.gpu(cmd, "interface (dessin)");
-        autoPose.measure(cmd, sc.extent);      // histogramme de cette image, lu à la suivante
-        chrono.gpu(cmd, "pose automatique");
+        chrono.gpu(cmd, "interface (dessin)", slot);
+        autoPose.measure(cmd, sc.extent, slot);      // histogramme de cette image, lu à la suivante
+        chrono.gpu(cmd, "pose automatique", slot);
         // 3. Copie dans la fenêtre.
         transition(cmd, final.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                    VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -1410,28 +1445,29 @@ int runWindow(const WindowOptions& opt) {
         vkCmdBlitImage(cmd, final.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sc.images[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
         transition(cmd, sc.images[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
-        chrono.gpu(cmd, "copie dans la fenetre");
+        chrono.gpu(cmd, "copie dans la fenetre", slot);
         check(vkEndCommandBuffer(cmd), "fin des commandes");
         chrono.cpu("enregistrement des commandes");
 
         const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.waitSemaphoreCount = 1;
-        submit.pWaitSemaphores = &acquired;
+        submit.pWaitSemaphores = &acquired[slot];
         submit.pWaitDstStageMask = &waitStage;
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &cmd;
         submit.signalSemaphoreCount = 1;
-        submit.pSignalSemaphores = &rendered;
-        check(vkQueueSubmit(g.queue, 1, &submit, fence), "envoi");
+        submit.pSignalSemaphores = &rendered[index];
+        check(vkQueueSubmit(g.queue, 1, &submit, fence[slot]), "envoi");
         chrono.cpu("envoi");
         // Affichage remis au tour suivant, après le travail du processeur qui ne touche pas à la carte (gestes, date, caméra,
         // choix des étoiles) : ce travail se fait pendant que la carte dessine cette image (cadence, 20/11/2026 : l'affichage
         // attendait la fin du dessin, et tout ce travail venait après). Affichée au plus quelques ms plus tard.
         pendingIndex = index;
         hasPending = true;
-        chrono.gpuSubmitted();
+        chrono.gpuSubmitted(slot);
         chrono.endFrame(frameWallMs, sim.dist, sim.years);
+        slot = 1 - slot;
 
         ++frame;
         if (test && pathActive) {      // mesure du trajet : années parcourues et images, à l'horloge réelle
@@ -1459,6 +1495,7 @@ int runWindow(const WindowOptions& opt) {
     }
     presentPending();
     vkDeviceWaitIdle(g.dev);
+    chrono.gpuCollect(g, 1 - slot);
     if (opt.checkFilm) {      // contrôle : états écrits sur la carte par le film, comparés au lecteur du processeur (même date) ; AVANT toute libération : le tampon relu appartient à milkyWayStars / neighbourStars
         vkDeviceWaitIdle(g.dev);
         auto controle = [&](const char* nom, FilmStars& fs, GaiaRenderer& r, double t) {
@@ -1549,11 +1586,15 @@ int runWindow(const WindowOptions& opt) {
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
     vkDestroyDescriptorPool(g.dev, uiPool, nullptr);
-    vkDestroyFence(g.dev, fence, nullptr);
+    for (int i = 0; i < kFrames; ++i) {
+        for (Buffer& b : retired[i]) destroy(g, b);
+        retired[i].clear();
+        vkDestroyFence(g.dev, fence[i], nullptr);
+        vkDestroySemaphore(g.dev, acquired[i], nullptr);
+    }
     chrono.summary();
     chrono.release(g);
-    vkDestroySemaphore(g.dev, acquired, nullptr);
-    vkDestroySemaphore(g.dev, rendered, nullptr);
+    for (VkSemaphore s : rendered) vkDestroySemaphore(g.dev, s, nullptr);
     screen.release(g);
     gaiaSum.release(g);
     autoPose.release(g);

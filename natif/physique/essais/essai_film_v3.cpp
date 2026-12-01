@@ -40,9 +40,15 @@ int main(int argc, char** argv) {
         double saut = 0, mw = 0;
         for (int k = 1; k + 1 < f.dates(); ++k)
             for (int g = 0; g < f.galaxies(); ++g) {
-                phys::Vec3 a, b; f.centre(g, f.date(k) - 1e-9, a); f.centre(g, f.date(k) + 1e-9, b);
-                saut = std::fmax(saut, std::hypot(a.x - b.x, a.y - b.y, a.z - b.z));
-                if (g == 0) mw = std::fmax(mw, std::hypot(a.x, a.y, a.z));
+                phys::Vec3 a, b, c, vc;
+                const double tk = f.date(k), dt = 1e-9;
+                f.centre(g, tk - dt, a);
+                f.centre(g, tk, c, &vc);
+                f.centre(g, tk + dt, b);
+                const double vx = dt * F::kKmsEnKpcGa * vc.x, vy = dt * F::kKmsEnKpcGa * vc.y, vz = dt * F::kKmsEnKpcGa * vc.z;
+                saut = std::fmax(saut, std::hypot(a.x - (c.x - vx), a.y - (c.y - vy), a.z - (c.z - vz)));
+                saut = std::fmax(saut, std::hypot(b.x - (c.x + vx), b.y - (c.y + vy), b.z - (c.z + vz)));
+                if (g == 0) mw = std::fmax(mw, std::hypot(c.x, c.y, c.z));
             }
         ok(saut < 1e-6 && mw < 1e-9, "centres : continus aux dates, Voie lactée à l'origine");
     }

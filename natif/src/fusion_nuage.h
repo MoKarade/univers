@@ -121,6 +121,8 @@ struct FusionCloud {
     // coûtait ~25 ms au fil principal). Une image absente est écrite tout de suite, comme avant ; mêmes valeurs.
     void update(const Gpu& g, double tGa, double share) {
         (void)g;
+        prevA_ = count ? a_ : -1;
+        prevB_ = count ? b_ : -1;
         count = 0;
         if (!ready || share <= 0 || tGa < 0 || tGa > endGa()) return;
         const double x = tGa / stepGa;
@@ -217,11 +219,11 @@ private:
     std::vector<File> files_;
     std::vector<double> centres_;      // images x 4 galaxies x 3 (kpc, repère du centre de masse)
     long available_ = 0;
-    static constexpr int kBufs = 4;
+    static constexpr int kBufs = 6;
     Buffer pos_[kBufs], mag_, col_;
     float* mapped_[kBufs] = {};
-    long held_[kBufs] = {-1, -1, -1, -1};      // image tenue par chaque tampon (-1 : aucune, ou en cours d'écriture)
-    int a_ = 0, b_ = 1;                          // tampons des images i et i + 1 à cette image
+    long held_[kBufs] = {-1, -1, -1, -1, -1, -1};      // image tenue par chaque tampon (-1 : aucune, ou en cours d'écriture)
+    int a_ = 0, b_ = 1, prevA_ = -1, prevB_ = -1;     // tampons des images i et i + 1 (et de l'image précédente en vol)
     double lastT_ = -1.0;
     // Fil de lecture d'avance : une image à la fois (jobImage_ dans le tampon jobBuf_), sous m_.
     std::thread worker_;
@@ -236,11 +238,11 @@ private:
             if (held_[k] == frame) return k;
         return -1;
     }
-    // Tampon libre : ni en cours d'écriture, ni tenant une image de cette image affichée.
+    // Tampon libre : ni en cours d'écriture, ni tenant une image de cette image affichée ou de l'image précédente en vol.
     int freeBuffer() const {
         int best = -1;
         for (int k = 0; k < kBufs; ++k) {
-            if (k == jobBuf_ || k == a_ || k == b_) continue;
+            if (k == jobBuf_ || k == a_ || k == b_ || k == prevA_ || k == prevB_) continue;
             if (best < 0 || held_[k] < 0) best = k;
         }
         return best;
@@ -252,7 +254,7 @@ private:
         if (k >= 0) return k;
         int best = -1;
         for (int c = 0; c < kBufs; ++c) {
-            if (c == jobBuf_ || c == keep) continue;
+            if (c == jobBuf_ || c == keep || c == prevA_ || c == prevB_) continue;
             if (best < 0 || held_[c] < 0) best = c;
         }
         fill(best, frame);

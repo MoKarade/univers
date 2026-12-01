@@ -122,7 +122,16 @@ public:
 
     // Début des commandes de l'image, hors passe : somme remise à zéro, prête pour les calculs des étoiles.
     void clear(VkCommandBuffer cmd) {
+        used_ = false;
         if (!ok || !sum.buf) return;
+        VkBufferMemoryBarrier pre{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        pre.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        pre.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        pre.srcQueueFamilyIndex = pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        pre.buffer = sum.buf;
+        pre.size = VK_WHOLE_SIZE;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &pre, 0, nullptr);
         vkCmdFillBuffer(cmd, sum.buf, 0, VK_WHOLE_SIZE, 0);
         VkBufferMemoryBarrier b{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
         b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -131,8 +140,8 @@ public:
         b.buffer = sum.buf;
         b.size = VK_WHOLE_SIZE;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &b, 0, nullptr);
-        used_ = false;
     }
+    void resetUsed() { used_ = false; }
     void markUsed() { used_ = true; }
     // Après les calculs des étoiles, hors passe : la somme sera lue par le versement.
     void ready(VkCommandBuffer cmd) const {

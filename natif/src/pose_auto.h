@@ -132,10 +132,12 @@ public:
     bool ready = false;
 
     void create(const Gpu& g) {
-        out_ = createBuffer(g, kBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        check(vkMapMemory(g.dev, out_.mem, 0, kBytes, 0, &mapped_), "pose automatique : accès au tampon");
-        std::memset(mapped_, 0, kBytes);
+        for (int s = 0; s < kFrames; ++s) {
+            out_[s] = createBuffer(g, kBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            check(vkMapMemory(g.dev, out_[s].mem, 0, kBytes, 0, &mapped_[s]), "pose automatique : accès au tampon");
+            std::memset(mapped_[s], 0, kBytes);
+        }
         VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         sci.magFilter = sci.minFilter = VK_FILTER_NEAREST;
         sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -146,25 +148,27 @@ public:
         dl.bindingCount = 2;
         dl.pBindings = b;
         check(vkCreateDescriptorSetLayout(g.dev, &dl, nullptr, &setLayout_), "pose automatique : agencement");
-        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kFrames}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFrames}};
         VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dp.maxSets = 1;
+        dp.maxSets = kFrames;
         dp.poolSizeCount = 2;
         dp.pPoolSizes = ps;
         check(vkCreateDescriptorPool(g.dev, &dp, nullptr, &pool_), "pose automatique : réserve");
-        VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-        da.descriptorPool = pool_;
-        da.descriptorSetCount = 1;
-        da.pSetLayouts = &setLayout_;
-        check(vkAllocateDescriptorSets(g.dev, &da, &set_), "pose automatique : jeu");
-        const VkDescriptorBufferInfo bi{out_.buf, 0, kBytes};
-        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        w.dstSet = set_;
-        w.dstBinding = 1;
-        w.descriptorCount = 1;
-        w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        w.pBufferInfo = &bi;
-        vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+        for (int s = 0; s < kFrames; ++s) {
+            VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            da.descriptorPool = pool_;
+            da.descriptorSetCount = 1;
+            da.pSetLayouts = &setLayout_;
+            check(vkAllocateDescriptorSets(g.dev, &da, &set_[s]), "pose automatique : jeu");
+            const VkDescriptorBufferInfo bi{out_[s].buf, 0, kBytes};
+            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = set_[s];
+            w.dstBinding = 1;
+            w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            w.pBufferInfo = &bi;
+            vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+        }
         cs_ = shader(g, "pose.comp.spv");
         VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         li.setLayoutCount = 1;
@@ -183,23 +187,26 @@ public:
     void bindSource(const Gpu& g, VkImageView hdr) {
         if (!ready) return;
         const VkDescriptorImageInfo info{sampler_, hdr, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        w.dstSet = set_;
-        w.dstBinding = 0;
-        w.descriptorCount = 1;
-        w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        w.pImageInfo = &info;
-        vkUpdateDescriptorSets(g.dev, 1, &w, 0, nullptr);
+        VkWriteDescriptorSet w[kFrames]{};
+        for (int s = 0; s < kFrames; ++s) {
+            w[s].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w[s].dstSet = set_[s];
+            w[s].dstBinding = 0;
+            w[s].descriptorCount = 1;
+            w[s].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            w[s].pImageInfo = &info;
+        }
+        vkUpdateDescriptorSets(g.dev, kFrames, w, 0, nullptr);
     }
-    // Après l'attente de la barrière de l'image précédente : lit son histogramme et règle la pose. actif = faux : pose 1.
+    // Après l'attente de la barrière de l'emplacement `slot` : lit son histogramme et règle la pose. actif = faux : pose 1.
     // photo : part de l'étirement « photo » dans la courbe de l'écran (0 à 1, comme ecran.frag).
-    void update(double dt, bool instant, bool actif, double poseMax = 1.0, double photo = 0.0, double nebuleuse = 0.0) {
+    void update(int slot, double dt, bool instant, bool actif, double poseMax = 1.0, double photo = 0.0, double nebuleuse = 0.0) {
         if (!ready || !actif) {
             pose = 1.0;
             return;
         }
         uint32_t h[pose_auto::kCases];
-        std::memcpy(h, mapped_, sizeof(h));
+        std::memcpy(h, mapped_[slot], sizeof(h));
         uint64_t n = 0;
         for (uint32_t c : h) n += c;
         if (n == 0) return;      // pas encore de mesure
@@ -211,15 +218,15 @@ public:
         moyenne = s.moy;
     }
     // Dans le tampon de commandes, quand l'image en grande dynamique est en lecture (après sa passe).
-    void measure(VkCommandBuffer cmd, VkExtent2D extent) const {
+    void measure(VkCommandBuffer cmd, VkExtent2D extent, int slot = 0) const {
         if (!ready) return;
-        vkCmdFillBuffer(cmd, out_.buf, 0, kBytes, 0);
+        vkCmdFillBuffer(cmd, out_[slot].buf, 0, kBytes, 0);
         VkMemoryBarrier clear{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         clear.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         clear.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &clear, 0, nullptr, 0, nullptr);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_, 0, nullptr);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_[slot], 0, nullptr);
         vkCmdDispatch(cmd, (extent.width + 31) / 32, (extent.height + 31) / 32, 1);      // 32 x 32 pixels par équipe
         VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
@@ -234,19 +241,22 @@ public:
         vkDestroyDescriptorPool(g.dev, pool_, nullptr);
         vkDestroyDescriptorSetLayout(g.dev, setLayout_, nullptr);
         vkDestroySampler(g.dev, sampler_, nullptr);
-        vkUnmapMemory(g.dev, out_.mem);
-        destroy(g, out_);
+        for (int s = 0; s < kFrames; ++s) {
+            vkUnmapMemory(g.dev, out_[s].mem);
+            destroy(g, out_[s]);
+        }
         ready = false;
     }
 
 private:
+    static constexpr int kFrames = 2;
     static constexpr VkDeviceSize kBytes = sizeof(uint32_t) * pose_auto::kCases;
-    Buffer out_;
-    void* mapped_ = nullptr;
+    Buffer out_[kFrames];
+    void* mapped_[kFrames]{};
     VkSampler sampler_{};
     VkDescriptorSetLayout setLayout_{};
     VkDescriptorPool pool_{};
-    VkDescriptorSet set_{};
+    VkDescriptorSet set_[kFrames]{};
     VkPipelineLayout layout_{};
     VkPipeline pipe_{};
     VkShaderModule cs_{};
