@@ -60,7 +60,7 @@ if ($existant) {
 
 New-Item -ItemType Directory -Force $baseDir | Out-Null
 $py = (Get-Command python).Source
-$cmd = "cmd /c `"`"$py`" -B `"$scriptPy`" --simultanes $Simultanes > `"$logFile`" 2> `"$errFile`"`""
+$cmd = "cmd /c `"`"$py`" -B `"$scriptPy`" --simultanes $Simultanes --pause-fichier `"`" > `"$logFile`" 2> `"$errFile`"`""
 $startup = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly
 $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
     CommandLine = $cmd
