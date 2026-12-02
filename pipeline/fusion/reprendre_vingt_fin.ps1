@@ -264,7 +264,7 @@ function Invoke-Lancer {
     $pwshExe = if (Get-Command pwsh -ErrorAction SilentlyContinue) { (Get-Command pwsh).Source } else { (Get-Command powershell).Source }
     $argList = @(
         '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
-        '-File', "`"$($MyInvocation.MyCommand.Path)`"",
+        '-File', "`"$PSCommandPath`"",
         '-VeilleurInterne',
         '-Sortie', "`"$Sortie`"",
         '-PythonExe', "`"$PythonExe`"",
