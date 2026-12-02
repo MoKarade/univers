@@ -274,14 +274,30 @@ function Invoke-Lancer {
         '-SauvegardeMa', $SauvegardeMa,
         '-PasRencontreMa', $PasRencontreMa
     )
-    if ($ChangerCode) {
-        $argList += '-ChangerCode:$true'
-    } else {
-        $argList += '-ChangerCode:$false'
+    if (-not $ChangerCode) {
+        $argList += @('-ChangerCode', '0')
     }
 
-    $proc = Start-Process -FilePath $pwshExe -ArgumentList $argList -WindowStyle Hidden -PassThru
-    Write-Output "OK reprise detachee lancee sans fenetre (PID=$($proc.Id))"
+    $procId = $null
+    try {
+        $cmdLine = "`"$pwshExe`" " + ($argList -join ' ')
+        $startup = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly
+        $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+            CommandLine = $cmdLine
+            CurrentDirectory = $Racine
+            ProcessStartupInformation = $startup
+        }
+        if ($res.ReturnValue -eq 0 -and $res.ProcessId) {
+            $procId = [int]$res.ProcessId
+        }
+    } catch {
+        $procId = $null
+    }
+    if (-not $procId) {
+        $proc = Start-Process -FilePath $pwshExe -ArgumentList $argList -WindowStyle Hidden -PassThru
+        $procId = $proc.Id
+    }
+    Write-Output "OK reprise detachee lancee sans fenetre (PID=$procId)"
     Write-Output "  Journal calcul   : $JournalTxt"
     Write-Output "  Journal veilleur : $LogVeilleur"
     Write-Output "  Avancement appli : $(Join-Path $AvancementDir 'groupe_local.txt')"
