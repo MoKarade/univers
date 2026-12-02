@@ -2,6 +2,7 @@
 dist/
 web/
 infra/storage.rules
+.firebase/
 __pycache__/
 *.pyc
 # Clé Firebase : jamais dans le dépôt

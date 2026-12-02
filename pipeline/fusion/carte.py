@@ -94,6 +94,15 @@ PROCESSUS_SYSTEME_IGNORES: frozenset[str] = frozenset({
     'dwm.exe',
     'csrss',
     'csrss.exe',
+    'msedgewebview2',
+    'msedgewebview2.',
+    'msedgewebview2.exe',
+    'lively',
+    'lively.exe',
+    'explorer',
+    'explorer.exe',
+    'antigravity',
+    'antigravity.',
 })
 
 MEMOIRE_PROCESSUS_AUTRE_MO = 1500.0   # 1,5 Go max pour un seul autre processus (attrape les jeux)

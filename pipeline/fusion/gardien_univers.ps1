@@ -234,7 +234,7 @@ function Get-SignalArret {
                 $cols = $t -split '\s+'
                 if ($cols.Count -lt 5) { continue }
                 $cmd = $cols[$cols.Count - 1].ToLowerInvariant()
-                if ($cmd -in @('python', 'python.exe', 'univers', 'univers.exe', 'dwm', 'dwm.exe', 'csrss.exe')) { continue }
+                if ($cmd -in @('python', 'python.exe', 'univers', 'univers.exe', 'dwm', 'dwm.exe', 'csrss.exe', 'msedgewebview2.', 'msedgewebview2', 'msedgewebview2.exe', 'lively', 'lively.exe', 'explorer', 'explorer.exe', 'antigravity', 'antigravity.')) { continue }
                 if ($cols[3] -match '^\d+(\.\d+)?$') {
                     $sm = [double]::Parse($cols[3], [System.Globalization.CultureInfo]::InvariantCulture)
                     if ($sm -gt $GpuUtilAutrePct) {
