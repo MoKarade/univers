@@ -918,7 +918,7 @@
     <div class="container">
       <div class="header-top">
         <div>
-          <p class="brand-eyebrow">MoKarade/univers · Branche active appli-pc (c4f5c5e) · +1 doc-sync</p>
+          <p class="brand-eyebrow">MoKarade/univers · Branche active appli-pc (6d2fc7e) · +1 doc-sync</p>
           <p class="brand-sub">Analyse des 35 dossiers, consolidation vérifiée sans perte et feuille de route technique</p>
         </div>
         <button type="button" id="theme-toggle" class="theme-btn" aria-pressed="false">
@@ -968,8 +968,8 @@
   <main class="container">
     <h1 id="contenu-principal" tabindex="-1">Rapport consolidé du projet « Univers »</h1>
     <p class="lead">
-      État vérifié sur disque et dans Git au 30 novembre 2026 après regroupement des 35 dossiers de <code>c:\dev</code>
-      dans l'espace actif unique <code>c:\dev\univers</code> (<code>appli-pc</code>, code/tests vérifiés @ <code>c4f5c5e</code> + commit de synchronisation documentaire <code>HEAD</code>, <code>693</code> commits sur la branche active, <code>832</code> commits toutes branches confondues).
+      État vérifié sur disque et dans Git au 2 décembre 2026 après regroupement des 35 dossiers de <code>c:\dev</code>
+      dans l'espace actif unique <code>c:\dev\univers</code> (<code>appli-pc</code>, code/tests vérifiés @ <code>6d2fc7e</code> + commit de synchronisation documentaire <code>HEAD</code>, <code>697</code> commits sur la branche active, <code>836</code> commits toutes branches confondues).
     </p>
 
     <!-- PANNEAU 0 : VUE D'ENSEMBLE -->
@@ -1189,10 +1189,10 @@
 
       <figure>
         <svg viewBox="0 0 920 260" role="img" aria-labelledby="svg-commits-title svg-commits-desc">
-          <title id="svg-commits-title">Activité Git chronologique du 11 au 30 novembre 2026 (832 commits)</title>
-          <desc id="svg-commits-desc">Histogramme des 832 commits répartis sur 16 journées actives, avec un pic de 303 commits le 12 novembre, 126 commits le 20 novembre et 13 commits le 30 novembre.</desc>
+          <title id="svg-commits-title">Activité Git chronologique du 11 novembre au 2 décembre 2026 (836 commits)</title>
+          <desc id="svg-commits-desc">Histogramme des 834 commits répartis sur 16 journées actives jusqu'au 30 novembre (pic de 303 commits le 12 novembre, 126 le 20 novembre et 15 le 30 novembre), suivis de 2 commits de finalisation le 2 décembre (total 836 commits).</desc>
           <rect x="0" y="0" width="920" height="260" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
-          <text x="24" y="30" fill="var(--text-primary)" font-size="15" font-weight="700">Commits par journée active (git log --all : 832 commits · branche appli-pc : 693 commits)</text>
+          <text x="24" y="30" fill="var(--text-primary)" font-size="15" font-weight="700">Commits par journée active (git log --all : 836 commits · branche appli-pc : 697 commits)</text>
 
           <!-- Axe horizontal base y=206, hauteur max 150px pour 303 commits -->
           <line x1="32" y1="206" x2="896" y2="206" stroke="var(--border-strong)" stroke-width="1.5" />
@@ -1272,9 +1272,9 @@
           <text x="851" y="194" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">3</text>
           <text x="851" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">28</text>
 
-          <!-- 30 nov: 13 -->
-          <rect x="870" y="194" width="24" height="12" rx="2" fill="var(--chart-4)" />
-          <text x="882" y="188" text-anchor="middle" fill="var(--text-primary)" font-size="10.5" font-weight="700">13</text>
+          <!-- 30 nov: 15 -->
+          <rect x="870" y="192" width="24" height="14" rx="2" fill="var(--chart-4)" />
+          <text x="882" y="186" text-anchor="middle" fill="var(--text-primary)" font-size="10.5" font-weight="700">15</text>
           <text x="882" y="224" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">30</text>
 
           <!-- Légende -->
@@ -1283,12 +1283,12 @@
           <rect x="310" y="238" width="11" height="11" fill="var(--chart-3)" /><text x="326" y="248" fill="var(--text-secondary)" font-size="11.5">Pipelines &amp; Film v3</text>
           <rect x="480" y="238" width="11" height="11" fill="var(--chart-4)" /><text x="496" y="248" fill="var(--text-secondary)" font-size="11.5">Consolidation (30/11)</text>
         </svg>
-        <figcaption>Figure 3 : Activité mesurée sur les 16 dates de l'historique unifié (<code>git log --all --date=short</code>).</figcaption>
+        <figcaption>Figure 3 : Activité mesurée jusqu'au 30/11 (834 commits sur 16 dates) + 2 commits Phase 2 le 02/12 = 836 commits (<code>git log --all --date=short</code>).</figcaption>
       </figure>
 
-      <h3>Frise chronologique filtrable (11–30 novembre 2026)</h3>
+      <h3>Frise chronologique filtrable (11 nov. – 2 déc. 2026)</h3>
       <div class="filter-bar" role="group" aria-label="Filtrer la frise chronologique par phase">
-        <button type="button" class="pill-btn timeline-filter" data-phase="all" aria-pressed="true">Toutes les phases (16 dates)</button>
+        <button type="button" class="pill-btn timeline-filter" data-phase="all" aria-pressed="true">Toutes les phases (17 dates)</button>
         <button type="button" class="pill-btn timeline-filter" data-phase="web" aria-pressed="false">Genèse Web</button>
         <button type="button" class="pill-btn timeline-filter" data-phase="natif" aria-pressed="false">Appli PC Vulkan</button>
         <button type="button" class="pill-btn timeline-filter" data-phase="pipelines" aria-pressed="false">Pipelines &amp; Film v3</button>
@@ -1337,8 +1337,12 @@
           <p><code>interface-accessible</code> (<code>f0046f0b</code> : Okabe-Ito, contraste WCAG, texte agrandi) et <code>carte-partagee</code> (<code>fd79a731</code> : priorité GPU &amp; mode léger sur RTX 5080).</p>
         </li>
         <li class="timeline-item" data-phase="consolidation">
-          <div class="timeline-head"><span>2026-11-30</span><span class="badge badge-purple"><span aria-hidden="true">★</span> Consolidation &amp; Durcissement</span><span>13 commits</span></div>
-          <p>7 merges ordonnés sur <code>origin/appli-pc</code>, préservation de <code>etoiles-vie</code> et <code>galaxie-entiere</code>, refactorisation des chemins vers <code>donnees/</code> (<code>410e2b0</code>), durcissement Tier 5 (<code>c4f5c5e</code>, <code>GAP-01</code>..<code>GAP-08</code> + <code>pipeline/test_hardening_tier5.py</code>) et synchronisation documentaire <code>HEAD</code>.</p>
+          <div class="timeline-head"><span>2026-11-30</span><span class="badge badge-purple"><span aria-hidden="true">★</span> Consolidation, Durcissement &amp; Phase 2 CPU</span><span>15 commits</span></div>
+          <p>7 merges ordonnés sur <code>origin/appli-pc</code>, préservation de <code>etoiles-vie</code> et <code>galaxie-entiere</code>, refactorisation des chemins vers <code>donnees/</code> (<code>410e2b0</code>), durcissement Tier 5 (<code>c4f5c5e</code>, <code>GAP-01</code>..<code>GAP-08</code>), synchronisation <code>f001784</code>, Phase 2a (<code>6eb41ea</code>) et portage lentille/trous noirs (<code>c8fb889</code>).</p>
+        </li>
+        <li class="timeline-item" data-phase="natif">
+          <div class="timeline-head"><span>2026-12-02</span><span class="badge badge-ok"><span aria-hidden="true">◆</span> Finalisation Phases 1–2 (60 ips &amp; Lentille)</span><span>2 commits</span></div>
+          <p>Finalisation RTX 5080 à 60 ips constants, validation Vulkan (<code>--validation</code> / <code>--validation-gpu</code>, 0 erreur), captures de preuve lentille, installation dans <code>donnees/pc/</code> (<code>6d2fc7e</code>) et synchronisation documentaire <code>HEAD</code>.</p>
         </li>
       </ol>
 
@@ -1346,7 +1350,7 @@
       <figure>
         <svg viewBox="0 0 920 270" role="img" aria-labelledby="svg-git-title svg-git-desc">
           <title id="svg-git-title">Graphe de convergence Git des 7 branches fusionnées et 2 branches préservées</title>
-          <desc id="svg-git-desc">Schéma montrant origin/appli-pc (129446e8) recevant 7 merges ordonnés puis le durcissement Tier 5 jusqu'à c4f5c5e (+1 doc-sync), et deux branches nommées conservées sans fusion : etoiles-vie (16 conflits) et galaxie-entiere (11 conflits).</desc>
+          <desc id="svg-git-desc">Schéma montrant origin/appli-pc (129446e8) recevant 7 merges ordonnés, le durcissement Tier 5 (c4f5c5e) et la finalisation Phases 1–2 jusqu'à 6d2fc7e (+1 doc-sync), avec deux branches nommées conservées sans fusion : etoiles-vie (16 conflits) et galaxie-entiere (11 conflits).</desc>
           <rect x="0" y="0" width="920" height="270" rx="10" fill="var(--bg-elevated)" stroke="var(--border)" />
 
           <!-- Ligne principale appli-pc -->
@@ -1366,7 +1370,7 @@
 
           <!-- HEAD final appli-pc -->
           <circle cx="860" cy="95" r="9" fill="var(--chart-4)" stroke="var(--text-primary)" stroke-width="2" />
-          <text x="860" y="70" text-anchor="middle" fill="var(--text-primary)" font-size="12" font-weight="700">c4f5c5e</text>
+          <text x="860" y="70" text-anchor="middle" fill="var(--text-primary)" font-size="12" font-weight="700">6d2fc7e</text>
           <text x="860" y="122" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">appli-pc (+1 doc)</text>
 
           <!-- Note résolution 3 hunks -->
@@ -1693,7 +1697,7 @@
               <td class="num" data-label="Fichiers" data-value="725">725</td>
               <td class="num" data-label="Volume" data-value="295628791">281,93 MiB</td>
               <td data-label="Branche / État Git"><code>main</code> @ <code>8ae3cc8d</code> (82 commits, propre)</td>
-              <td data-label="Sort & destination"><span class="badge badge-purple"><span aria-hidden="true">★</span> Cible unique</span> Dépôt consolidé sur <code>appli-pc</code> (<code>c4f5c5e</code> + doc-sync)</td>
+              <td data-label="Sort & destination"><span class="badge badge-purple"><span aria-hidden="true">★</span> Cible unique</span> Dépôt consolidé sur <code>appli-pc</code> (<code>6d2fc7e</code> + doc-sync)</td>
             </tr>
             <tr data-cat="wt_natif" data-fate="already_merged">
               <th scope="row">univers-arbitres</th>
@@ -2070,8 +2074,8 @@ python pipeline/natif/test_etoiles.py donnees/pc</code></pre>
         <article class="card">
           <h3>Branches Git retenues</h3>
           <ul>
-            <li><strong><code>appli-pc</code> (active, code/tests <code>c4f5c5e</code>, <code>693</code> commits) :</strong> intègre <code>main</code>, <code>interface-accessible</code>, <code>carte-partagee</code>, <code>forme-nuages</code>, <code>depart-contraint</code>, <code>gaz-physique-film-3</code>, <code>film-3-precision</code>, la consolidation <code>35 → 1</code> et le durcissement Tier 5.</li>
-            <li><strong><code>etoiles-vie</code> (<code>c877e36c</code>) :</strong> conservée sans fusion (16 conflits) — prototype lentille gravitationnelle Schwarzschild (<code>essai_lentille.cpp</code>, <code>test_vie_etoiles.py</code>) à porter ultérieurement si souhaité.</li>
+            <li><strong><code>appli-pc</code> (active, code/tests <code>6d2fc7e</code>, <code>697</code> commits) :</strong> intègre <code>main</code>, <code>interface-accessible</code>, <code>carte-partagee</code>, <code>forme-nuages</code>, <code>depart-contraint</code>, <code>gaz-physique-film-3</code>, <code>film-3-precision</code>, la consolidation <code>35 → 1</code>, le durcissement Tier 5 et les Phases 1–2 (60 ips RTX 5080, lentille gravitationnelle et trous noirs stellaires).</li>
+            <li><strong><code>etoiles-vie</code> (<code>c877e36c</code>) :</strong> conservée sans fusion (16 conflits) — prototype lentille gravitationnelle Schwarzschild (<code>essai_lentille.cpp</code>, <code>test_vie_etoiles.py</code>), dont la lentille et les trous noirs stellaires ont été portés sur <code>appli-pc</code> en Phase 2b (<code>6d2fc7e</code>).</li>
             <li><strong><code>galaxie-entiere</code> (<code>9c7e401b</code>) :</strong> conservée sans fusion (11 conflits) — <code>depart_passe.py</code> et <code>masse_liee.py</code>.</li>
           </ul>
         </article>
@@ -2080,7 +2084,7 @@ python pipeline/natif/test_etoiles.py donnees/pc</code></pre>
           <ul>
             <li><strong><code>test_gaia_unitaire.py</code> :</strong> <strong>16/18 PASS</strong> (2 échecs amont <code>bras 3-kpc</code> / <code>bras Local</code> préexistants depuis <code>129446e8</code>).</li>
             <li><strong>Dépendances optionnelles :</strong> <code>test_gaia.py</code> et <code>test_gaia_tuiles.py</code> ignorés sans fichiers bruts <code>part_*.fits</code> / <code>p*.bin</code> ; GPU <code>CuPy</code> (<code>C:\tmp\venv-cupy</code>) et arbitres <code>GADGET-4</code>/<code>GIZMO</code>/<code>REBOUND</code> sous WSL2.</li>
-            <li><strong>Binaire <code>donnees/pc/UniversPC.exe</code> :</strong> date du 20 nov. 2026 (préservation des 256 hardlinks) jusqu'à reconstruction complète + exécution de <code>natif/installer.ps1</code>.</li>
+            <li><strong>Binaire <code>donnees/pc/UniversPC.exe</code> :</strong> reconstruit et réinstallé le 2 déc. 2026 via <code>natif/installer.ps1</code> (<code>UniversPC.exe</code>, <code>univers.exe</code>, <code>38</code> <code>.spv</code> actifs à jour et <code>256</code> liens physiques NTFS préservés).</li>
             <li><strong><code>essai_fusion.cpp</code> :</strong> échoue sur <code>fusion-toutes</code> en raison du plafond 512 MiB dans <code>groupe_local.h:72</code> (passe sur <code>fusion-3m</code>).</li>
           </ul>
         </article>

@@ -1,8 +1,8 @@
 # Inventaire et Traçabilité de la Consolidation (35 dossiers → `c:\dev\univers`)
 
 - **Date de vérification :** 2026-11-30T19:39:08Z (`consolidation_traceability_report.json`)
-- **Commit code/tests vérifié (`<C1>`) :** `c4f5c5e` sur `appli-pc` (`692` commits sur la branche active, `831` commits toutes branches confondues ; avec le présent commit de synchronisation documentaire `HEAD` : `appli-pc` (693 commits), total `--all` (832 commits))
-- **État disque réel (`c4f5c5e` → `HEAD` doc-sync) :** `2 344` fichiers hors `.git/` (`2 728` fichiers incl. `.git/` à `c4f5c5e` ; `28 376 162 928` octets / `26,43 GiB`)
+- **Commit code/tests vérifié (`<C1>`) :** `6d2fc7e` sur `appli-pc` (`696` commits sur la branche active, `835` commits toutes branches confondues ; consolidation tracée à `c4f5c5e` ; avec le présent commit de synchronisation documentaire `HEAD` : `appli-pc` (697 commits), total `--all` (836 commits))
+- **État disque réel mesuré lors de la consolidation (`c4f5c5e`) :** `2 344` fichiers hors `.git/` (`2 728` fichiers incl. `.git/` à `c4f5c5e` ; `28 376 162 928` octets / `26,43 GiB`)
 - **Manifeste de référence :** `baseline_35_manifest.json` (`21067` entrées, `33 137 802 711` octets)
 - **Entrées non tracées (`untraced_count`) :** **0**
 - **Dossiers restants dans `c:\dev` hors `univers` :** `[]` (aucun des 34 autres dossiers ne subsiste)
