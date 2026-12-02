@@ -116,7 +116,7 @@ inline void drawFicheRows(const std::vector<fiches::Ligne>& lignes, const UiStat
     for (size_t g = 0; g < groupes.size(); ++g) {
         const std::string titre = (groupes[g].empty() ? std::string("Autres données") : groupes[g]) + "##fiche-" + std::to_string(g);
         if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
-        if (!ImGui::CollapsingHeader(titre.c_str(), g == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0)) continue;
+        if (!ImGui::CollapsingHeader(titre.c_str(), 0)) continue;
         ImGui::PushID(static_cast<int>(g));
         for (const auto& l : lignes)
             if (l.groupe == groupes[g]) row(l.libelle.c_str(), fiches::valeurFr(l), fiches::statutFr(l).c_str(), ui.s);
@@ -186,7 +186,7 @@ inline void groupeScienceRecente(const Sim& sim, const UiState& ui, int f, const
             }
         }
         if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
-        if (ImGui::CollapsingHeader("Avenir du Groupe local (Sawala et al. 2025)##fiche-sawala", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (ImGui::CollapsingHeader("Avenir du Groupe local (Sawala et al. 2025)##fiche-sawala", 0)) {
             row("Probabilité de fusion sur 10 Ga", "~50 % (environ une chance sur deux)",
                 "modèle — Sawala et al. 2025 (Nature Astronomy)", ui.s);
             row("Probabilité de fusion sous 5 Ga", "< 2 %",
@@ -255,7 +255,7 @@ inline void groupeScienceRecente(const Sim& sim, const UiState& ui, int f, const
     if (b.kind == Kind::Star) {
         if (const PassingStar* ps = findPassingStar(b.name, b.star)) {
             if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
-            if (ImGui::CollapsingHeader("Rencontre proche avec le Soleil##fiche-froleuse", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (ImGui::CollapsingHeader("Rencontre proche avec le Soleil##fiche-froleuse", 0)) {
                 const std::string srcPass = std::string("calculé — ") + ps->source;
                 row("Passage au plus près", formatPassTimeFr(ps->tYears) + ", à " + formatPassDistFr(ps->dPc), srcPass.c_str(), ui.s);
                 row("Incertitude de distance (5 %–95 %)",

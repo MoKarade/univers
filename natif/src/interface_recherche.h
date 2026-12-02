@@ -88,6 +88,58 @@ inline void goToBody(Sim& sim, UiState& ui, int i, double distLy = 0) {
     sim.flyTo(i, distLy);
 }
 
+// Vol direct vers un astre ou une destination phare par nom (utilisé par le menu « Aller à » et par --flux-web).
+inline bool flyToNamedTarget(Sim& sim, UiState& ui, const std::string& rawName) {
+    const std::string q = ui_outils::fold(rawName);
+    if (q.empty()) return false;
+    if (q == "soleil" || q == "sun") {
+        goToBody(sim, ui, 0, 45.0 * kAuInLy);
+        return true;
+    }
+    if (q == "ceinture de kuiper" || q == "kuiper" || q == "kuiper belt") {
+        sim.asteroidBeltGuides = true;
+        goToBody(sim, ui, 0, 90.0 * kAuInLy);
+        return true;
+    }
+    if (q.find("passe contraint") != std::string::npos || q == "passe" || q == "hestia") {
+        if (!sim.passeContraint.pret()) return false;
+        ui.reqConstrainedPast = true;
+        ui.reqPastGa = q.find("13") != std::string::npos ? sim.passeContraint.tMinGa() : -6.0;
+        ui.reqPanelTab = 1;
+        return true;
+    }
+    if (q == "sagittarius a*" || q == "sgr a*" || q == "sagittarius a") {
+        const int sgr = bodyByName(sim, "Centre de la Voie lactée");
+        if (sgr >= 0 && sim.visible(sgr)) {
+            const Body& b = sim.bodies[static_cast<size_t>(sgr)];
+            goToBody(sim, ui, sgr, b.blackHoleRsLy > 0 ? 40.0 * b.blackHoleRsLy : 0);
+            return true;
+        }
+    }
+    if (q == "m87*" || q == "m87") {
+        const int m87 = bodyByName(sim, "M87 (NGC 4486)");
+        if (m87 >= 0 && sim.visible(m87)) {
+            const Body& b = sim.bodies[static_cast<size_t>(m87)];
+            goToBody(sim, ui, m87, b.blackHoleRsLy > 0 ? 40.0 * b.blackHoleRsLy : 0);
+            return true;
+        }
+    }
+    if (q == "laniakea") {
+        sim.structures.showLarge = true;
+        const int lan = bodyByName(sim, "Laniakea");
+        if (lan >= 0 && sim.visible(lan)) {
+            goToBody(sim, ui, lan);
+            return true;
+        }
+    }
+    const std::vector<int> res = searchResults(sim, rawName.c_str());
+    if (!res.empty()) {
+        goToBody(sim, ui, res[0]);
+        return true;
+    }
+    return false;
+}
+
 // Couleur du petit rond devant un résultat : la famille de l'astre, la même partout dans l'interface.
 inline ImU32 kindColor(const Body& b) {
     switch (b.kind) {
@@ -299,6 +351,25 @@ inline void drawGoToMenu(Sim& sim, UiState& ui) {
     }
     ImGui::SetNextWindowPos(ui.goToAnchor, ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("aller")) return;
+    sectionLabel("Destinations phares");
+    struct Phare { const char* label; const char* target; const char* tag; };
+    const Phare phares[] = {
+        {"Soleil", "Soleil", "45 UA"},
+        {"Terre", "Terre", "planète"},
+        {"Ceinture de Kuiper", "Ceinture de Kuiper", "repères"},
+        {"Pluton", "Pluton", "planète naine"},
+        {"Sagittarius A*", "Sagittarius A*", "Kerr 40 r_s"},
+        {"M87*", "M87*", "Kerr 40 r_s"},
+        {"Gaia BH3", "Gaia BH3", "Gaia DR4"},
+        {"Andromède (M31)", "Andromède (M31)", "2,5 Mal"},
+        {"Passé contraint (−13,2 Ga)", "Passé contraint -13.2", "modèle"},
+        {"Laniakea", "Laniakea", "superamas"},
+    };
+    for (const Phare& p : phares) {
+        const bool enabled = std::string(p.target).find("Passé") == std::string::npos || sim.passeContraint.pret();
+        if (ImGui::MenuItem(p.label, p.tag, false, enabled)) flyToNamedTarget(sim, ui, p.target);
+    }
+    ImGui::Separator();
     sectionLabel(sim.visible(0) ? "Échelles, vues depuis le Soleil" : "Échelles, vues depuis le centre de la Voie lactée");
     for (int k = 0; k < kScaleCount; ++k) {
         const char key[2] = {static_cast<char>('1' + k), 0};
@@ -417,63 +488,98 @@ inline void toolbarDivider(const UiState& ui) {
     ImGui::SameLine(0, px(ui, 8));
 }
 
-// En haut à gauche : la barre d'outils. Recherche (avec ses résultats en dessous), puis des boutons-icônes : retour,
-// aller à, affichage, lumière, exposition, visite guidée, aide. Chaque bouton ouvre son menu juste en dessous.
+// En haut à gauche : barre supérieure fine en pilules compactes (astre suivi + distance + recherche + raccourcis courts).
 inline void drawTopLeft(Sim& sim, UiState& ui, ImGuiWindowFlags fixed) {
-    ImGui::SetNextWindowPos({px(ui, 16), px(ui, 16)});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 8), px(ui, 8)});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {px(ui, 4), px(ui, 6)});
+    ImGui::SetNextWindowPos({px(ui, 12), px(ui, 12)});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 7), px(ui, 5)});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {px(ui, 4), px(ui, 4)});
     ImGui::Begin("chercher", nullptr, fixed);
     cardShadow();
-    // Champ de recherche, la loupe dessinée dedans.
+    // Pilule astre suivi + distance : clic ouvre la fiche dans le panneau latéral.
+    if (sim.focus >= 0 && sim.focus < static_cast<int>(sim.bodies.size())) {
+        const Body& fb = sim.bodies[static_cast<size_t>(sim.focus)];
+        const std::string tag = fb.name + (sim.flying ? " …" : (" · " + frDistance(sim.dist)));
+        ImGui::PushStyleColor(ImGuiCol_Button, theme::v4(theme::alpha(theme::kAccent, 0.14f)));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::v4(theme::alpha(theme::kAccent, 0.26f)));
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::v4(theme::kAccent));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
+        if (ImGui::Button(tag.c_str())) {
+            ui.reqPanelTab = 0;
+        }
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(3);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Astre suivi · Clic pour ouvrir sa fiche");
+        toolbarDivider(ui);
+    }
+    // Champ de recherche compact, s'élargit quand on tape.
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::SetNextItemWidth(px(ui, 330));
+    const bool wideSearch = ui.search[0] != 0 || ui.focusSearch;
+    ImGui::SetNextItemWidth(px(ui, wideSearch ? 240 : 155));
     if (ui.focusSearch) {
         ImGui::SetKeyboardFocusHere();
         ui.focusSearch = false;
     }
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {px(ui, gIcons ? 36 : 12), ImGui::GetStyle().FramePadding.y});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {px(ui, gIcons ? 30 : 10), ImGui::GetStyle().FramePadding.y});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
-    const bool entered = ImGui::InputTextWithHint("##q", "Rechercher un astre…", ui.search, sizeof(ui.search),
+    const bool entered = ImGui::InputTextWithHint("##q", "Chercher…", ui.search, sizeof(ui.search),
                                                   ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_EscapeClearsAll | ImGuiInputTextFlags_CallbackAlways, moveCursorToEnd, &ui);
     ImGui::PopStyleVar(2);
     const bool active = ImGui::IsItemActive();
     if (ImGui::IsItemEdited()) ui.searchSel = 0;
     if (!active && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ui.search[0] = 0;
     if (gIcons)
-        ImGui::GetWindowDrawList()->AddText({at.x + px(ui, 13), at.y + ImGui::GetStyle().FramePadding.y}, active ? theme::kAccent : theme::kMuted, ico::kSearch);
+        ImGui::GetWindowDrawList()->AddText({at.x + px(ui, 10), at.y + ImGui::GetStyle().FramePadding.y}, active ? theme::kAccent : theme::kMuted, ico::kSearch);
 
-    // Boutons-icônes.
-    ImGui::SameLine(0, px(ui, 8));
+    // Raccourcis courts / icônes : Aller à, Panneau, Cosmo, Ceintures, Passé, Afficher, Lumière, Exposition, Accessibilité, Cinéma (H).
+    ImGui::SameLine(0, px(ui, 5));
     ImGui::BeginDisabled(sim.history.empty());
-    if (iconButton("retour", ico::kBack, "Retour", "Revenir à la vue précédente (Retour arrière)")) {
+    if (iconButton("retour", ico::kBack, "←", "Vue précédente (Retour arrière)")) {
         ui.tour = -1;
         sim.back();
     }
     ImGui::EndDisabled();
-    toolbarDivider(ui);
-    if (iconButton("aller", ico::kLocation, "Aller à", "Aller à : échelles, système solaire, étoiles, galaxies, sondes, éclipses", ImGui::IsPopupOpen("aller")))
-        popupUnder(ui, "aller");
-    if (ui.keepGoTo) ui.goToAnchor = {ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(ui, 8)};
     ImGui::SameLine();
-    if (iconButton("couches", ico::kLayers, "Afficher", "Afficher : Laniakea et les vides, nuage d'Oort, routes possibles, explications", ImGui::IsPopupOpen("couches")))
+    if (iconButton("aller", ico::kLocation, "Aller à", "Aller à : 10 destinations phares, échelles, planètes, trous noirs", ImGui::IsPopupOpen("aller")))
+        popupUnder(ui, "aller");
+    if (ui.keepGoTo) ui.goToAnchor = {ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(ui, 6)};
+    ImGui::SameLine();
+    if (iconButton("panneau-btn", ico::kInfo, "Panneau", "Ouvrir ou fermer le panneau latéral (Astre / Univers / Réglages)", ui.panelOpen))
+        ui.reqTogglePanel = true;
+    ImGui::SameLine();
+    if (iconButton("cosmo-btn", ico::kGlobe, "Cosmo", "Cosmologie (Planck / DESI DR2 / SH0ES / ACT DR6)", false))
+        ui.reqPanelTab = 1;
+    ImGui::SameLine();
+    if (iconButton("ceintures-btn", ico::kLayers, "Ceintures", "Ceintures repères : Kuiper, ceinture principale et comètes (repère amplifié)", sim.asteroidBeltGuides))
+        sim.asteroidBeltGuides = !sim.asteroidBeltGuides;
+    if (sim.passeContraint.pret()) {
+        ImGui::SameLine();
+        if (iconButton("passe-btn", ico::kClock, "Passé", "Passé cosmologique contraint HESTIA/CLUES (−13,2 → −1 Ga, modèle)", sim.inConstrainedPast())) {
+            ui.reqConstrainedPast = true;
+            ui.reqPastGa = -6.0;
+            ui.reqPanelTab = 1;
+        }
+    }
+    toolbarDivider(ui);
+    if (iconButton("couches", ico::kLayers, "Couches", "Afficher : Laniakea, Oort, gaz HII, nébuleuses, explications", ImGui::IsPopupOpen("couches")))
         popupUnder(ui, "couches");
     if (!sim.skyBandLabels.empty()) {
         ImGui::SameLine();
-        if (iconButton("lumiere", ico::kGlobe, "Lumière", "Voir le ciel dans une autre lumière : radio, infrarouge, X, gamma… (F2 / F3)", sim.skyBand >= 0))
+        if (iconButton("lumiere", ico::kEye, "Bandes", "27 cartes du ciel (radio, infrarouge, X, gamma… F2 / F3)", sim.skyBand >= 0))
             popupUnder(ui, "lumiere");
     }
     ImGui::SameLine();
-    if (iconButton("expo", ico::kSun, "Exposition", "Exposition de l'image : plus claire, plus sombre, automatique", sim.exposureEv != 0)) popupUnder(ui, "exposition");
-    toolbarDivider(ui);
-    if (iconButton("visite", ico::kTour, "Découvrir", ui.tour >= 0 ? "Arrêter la visite guidée" : "Découvrir : visites guidées et moments à revivre", ui.tour >= 0 || ui.discover)) {
+    if (iconButton("expo", ico::kSun, "Pose", "Exposition : plus claire, plus sombre, photo automatique", sim.exposureEv != 0)) popupUnder(ui, "exposition");
+    ImGui::SameLine();
+    if (iconButton("visite", ico::kTour, "Visites", ui.tour >= 0 ? "Arrêter la visite guidée" : "Visites guidées", ui.tour >= 0 || ui.discover)) {
         if (ui.tour >= 0) ui.tour = -1;
         else ui.discover = !ui.discover;
     }
     ImGui::SameLine();
-    if (iconButton("acces", ico::kAccess, "Accessibilité", "Accessibilité : taille du texte, contraste, mouvements", ImGui::IsPopupOpen("acces"))) popupUnder(ui, "acces");
+    if (iconButton("acces", ico::kAccess, "Accès", "Accessibilité : taille du texte, contraste élevé, mouvements réduits", ImGui::IsPopupOpen("acces"))) popupUnder(ui, "acces");
     ImGui::SameLine();
-    if (iconButton("aide", ico::kHelp, "Aide", "Toutes les commandes (F1)", ui.help)) ui.help = !ui.help;
+    if (iconButton("cinema", ico::kEye, "H", "Mode cinéma : masquer toute l'interface (touche H)", ui.cinema)) ui.cinema = !ui.cinema;
+    ImGui::SameLine();
+    if (iconButton("aide", ico::kHelp, "?", "Toutes les commandes (F1)", ui.help)) ui.help = !ui.help;
     ui.searchRight = ImGui::GetItemRectMax().x;
     if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F4, false)) sim.bestLook = !sim.bestLook;
 

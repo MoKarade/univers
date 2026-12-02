@@ -128,46 +128,31 @@ inline void whatYouSee(const Sim& sim) {
 }
 
 inline void drawStatus(const Sim& sim, UiState& ui, float w, ImGuiWindowFlags fixed) {
-    // En haut, entre la barre d'outils et le mode de vue : où l'on est. Si la place manque, sous la barre d'outils.
-    const float gapL = ui.searchRight + px(ui, 24), gapR = w - px(ui, 16) - ui.completenessW - px(ui, 24);
-    const bool fits = gapR - gapL >= std::max(ui.statusW, px(ui, 260));
-    if (fits) ImGui::SetNextWindowPos({(gapL + gapR) * 0.5f, px(ui, 16)}, 0, {0.5f, 0});
-    else ImGui::SetNextWindowPos({px(ui, 16), ui.toolbarBottom + px(ui, 10)}, 0, {0, 0});
-    ImGui::SetNextWindowSizeConstraints({0, 0}, {std::max(px(ui, 300), fits ? gapR - gapL : w * 0.5f), FLT_MAX});
+    // L'astre suivi et la distance sont dans la pilule supérieure : ici on n'affiche un bandeau discret que s'il y a
+    // un avis utile (astre perdu, éclipse, explications détaillées demandées) afin de laisser >= 90 % de l'écran libre.
+    const bool hasLost = !sim.lostName.empty() && !sim.flying && sim.focus == sim.lostFallback;
+    const int ecl = eclipseNow(sim.years);
+    if (!ui.details && !hasLost && ecl < 0) {
+        ui.statusW = 0.0f;
+        return;
+    }
+    ImGui::SetNextWindowPos({px(ui, 12), ui.toolbarBottom + px(ui, 6)}, 0, {0, 0});
+    ImGui::SetNextWindowSizeConstraints({0, 0}, {std::min(px(ui, 440), w * 0.45f), FLT_MAX});
     ImGui::Begin("aide", nullptr, fixed);
     cardShadow();
     const Body& fb = sim.bodies[static_cast<size_t>(sim.focus)];
-    ImGui::PushFont(gFontSmall ? gFontSmall : ImGui::GetFont());
-    ImGui::TextColored(theme::v4(theme::kFaint), "%s", sim.flying ? "EN ROUTE VERS" : "TU REGARDES");
-    ImGui::PopFont();
-    ImGui::PushFont(gFontBold ? gFontBold : ImGui::GetFont());
-    ImGui::TextColored(theme::v4(theme::kAccent), "%s", fb.name.c_str());
-    ImGui::PopFont();
-    if (!sim.flying) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("depuis %s", frDistance(sim.dist).c_str());
-    }
     ImGui::PushTextWrapPos(0.0f);
-    if (!sim.lostName.empty() && !sim.flying && sim.focus == sim.lostFallback)      // audit B4 : on ne change pas d'astre sans le dire
+    if (hasLost)
         ImGui::TextDisabled("« %s » n'a pas de position connue à cette date : la vue est revenue sur « %s ».", sim.lostName.c_str(), fb.name.c_str());
-    if (sim.autoPose < 0.95)      // audit A2 : la pose baissée est dite, comme toute retouche de l'image
-        ImGui::TextDisabled("Pose baissée ×%s : l'image saturait (comme l'œil qui s'habitue à la lumière).", frNum(sim.autoPose, sim.autoPose < 0.1 ? 3 : 2).c_str());
-    else if (sim.autoPose > 1.05)
-        ImGui::TextDisabled("Pose relevée ×%s : %s", frNum(sim.autoPose, sim.autoPose < 10 ? 1 : 0).c_str(),
-                            sim.dist > 1.0e7 ? "vues de si loin, les galaxies sont très faibles (comme une longue pose photo)." : "la scène est sombre (comme l'œil qui s'habitue au noir).");
-    if (sim.galaxyPose > 1.05 && sim.galaxyPose > sim.autoPose)      // la pose des galaxies est dite, comme celle de l'écran
-        ImGui::TextDisabled("Galaxies en longue pose ×%s : chaque galaxie est à sa place mesurée ; éclats relatifs réels, mais tous relevés pour être vus de si loin.",
-                            frNum(sim.galaxyPose, 0).c_str());
-    if (const int k = eclipseNow(sim.years); k >= 0) ImGui::TextDisabled("%s, de Soleil : %s.", kEclipses[k].label, kEclipseStatus);
-    if (!ui.details) {      // interface minimaliste : seules les hypothèses du « meilleur rendu » restent toujours écrites
-        ImGui::PopTextWrapPos();
-        ui.statusW = ImGui::GetWindowWidth();
-        ImGui::End();
-        return;
+    if (ecl >= 0) ImGui::TextDisabled("%s, de Soleil : %s.", kEclipses[ecl].label, kEclipseStatus);
+    if (ui.details) {
+        if (sim.autoPose < 0.95)
+            ImGui::TextDisabled("Pose baissée ×%s (anti-saturation).", frNum(sim.autoPose, sim.autoPose < 0.1 ? 3 : 2).c_str());
+        else if (sim.autoPose > 1.05)
+            ImGui::TextDisabled("Pose relevée ×%s.", frNum(sim.autoPose, sim.autoPose < 10 ? 1 : 0).c_str());
+        whatYouSee(sim);
+        armLegend(sim);
     }
-    whatYouSee(sim);
-    armLegend(sim);
-    ImGui::TextDisabled("Clic sur un astre : y aller   •   Molette : zoomer   •   Glisser : tourner   •   Tape un nom : chercher   •   F1 : aide");
     ImGui::PopTextWrapPos();
     ui.statusW = ImGui::GetWindowWidth();
     ImGui::End();
@@ -404,8 +389,9 @@ inline void drawHelp(UiState& ui, float w, float h) {
     helpLine(ui, "F2  F3", "lumière du ciel précédente / suivante (radio … gamma)");
     helpLine(ui, "Ctrl +  Ctrl −", "texte plus grand / plus petit (Ctrl 0 : par défaut)");
     helpLine(ui, "F4", "vue 100 % mesuré / meilleur rendu");
+    helpLine(ui, "H", "mode cinéma (masquer ou réafficher toute l'interface)");
     helpLine(ui, "F1", "afficher ou cacher cette aide");
-    helpLine(ui, "Échap", "fermer la recherche ou un menu ; sinon quitter");
+    helpLine(ui, "Échap", "quitter le mode cinéma, fermer la recherche ou quitter");
     ImGui::Spacing();
     if (ImGui::Button("Fermer")) ui.help = false;
     ImGui::End();
@@ -446,15 +432,15 @@ inline void viewModeSwitch(Sim& sim, const UiState& ui) {
 // En haut à droite (choix de Marc : toujours visible) : le mode de vue, puis ce qui est présent à l'échelle regardée,
 // comparé à ce qui est connu. Un clic sur la ligne ouvre le détail.
 inline void drawCompleteness(Sim& sim, UiState& ui, float w, ImGuiWindowFlags fixed) {
-    ImGui::SetNextWindowPos({w - px(ui, 16), px(ui, 16)}, 0, {1, 0});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 8), px(ui, 8)});
+    ImGui::SetNextWindowPos({w - px(ui, 12), px(ui, 12)}, 0, {1, 0});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 7), px(ui, 5)});
     ImGui::Begin("completude-ligne", nullptr, fixed);
     cardShadow();
     viewModeSwitch(sim, ui);
     const float switchW = ImGui::GetItemRectSize().x;
-    if (sim.bestLook && !sim.deepTime()) {      // les hypothèses du « meilleur rendu » sont dites juste sous le sélecteur
+    if (sim.bestLook && !sim.deepTime() && (sim.dist > 3000.0 || ui.details)) {      // visible aux échelles où les rayons Gaia apparaissent
         ImGui::PushFont(gFontSmall ? gFontSmall : ImGui::GetFont());
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(switchW, px(ui, 260)));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(switchW, px(ui, 240)));
         raysNote(sim);
         ImGui::PopTextWrapPos();
         ImGui::PopFont();

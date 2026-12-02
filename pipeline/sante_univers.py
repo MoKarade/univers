@@ -6,8 +6,8 @@ Vérifie la fiabilité et la durabilité des 6 étages du projet :
   2. Application PC (donnees/pc/ : exécutables, shaders .spv, liens physiques NTFS, catalogues 2026)
   3. Film 20 M (C:\\tmp\\natif\\vingt-fin : intégrité ZIP reprise.npz sans charger 2,3 Go en RAM, journal, avancement, processus)
   4. Gaia DR4 & Stockage (espace libre C: / G:, donnees/raw/gaia_dr4_bh.json, avancement Gaia DR4)
-  5. Web / Mobile & Firebase (dist/index.html, stack infra/, workflow deployer.yml, zéro secret/e-mail en dur)
-  6. Sécurité GPU & Pause (C:/tmp/natif/pause_carte.txt libre/auto/manuelle, lecture seule nvidia-smi)
+  5. Web / Mobile & Accès à distance (pipeline/web_bridge/, /health pont 8765, tunnel cloudflared, zéro secret/token dans Git)
+  6. Sécurité GPU & Pause (C:/tmp/natif/pause_carte.txt libre/auto/web-live/manuelle, lecture seule nvidia-smi)
 
 Usage :
   python pipeline/sante_univers.py
@@ -29,6 +29,8 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 import zipfile
 from typing import Any
 
@@ -46,11 +48,13 @@ CLES_REPRISE_ATTENDUES = (
     'kind.npy', 'gid.npy', 'h_gaz.npy', 'naissance.npy', 'age0.npy',
 )
 
-# Motifs de secrets / clés privées / e-mails personnels interdits en clair dans infra/ et workflows
+# Motifs de secrets / clés privées / tokens / e-mails personnels interdits en clair dans le dépôt
 _MOTIFS_SECRETS = (
     (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'), 'clé privée PEM'),
     (re.compile(r'"private_key"\s*:\s*"[^"]{20,}"'), 'clé privée JSON service account'),
     (re.compile(r'\bAIza[0-9A-Za-z_-]{25,}\b'), 'clé API Google/Firebase'),
+    (re.compile(r'\beyJhIjoi[A-Za-z0-9+/=_-]{40,}\b'), 'token Cloudflare Tunnel'),
+    (re.compile(r'--token\s+eyJ[A-Za-z0-9+/=_-]{24,}'), 'token Cloudflare en ligne de commande'),
     (re.compile(r'\b[A-Za-z0-9._%+-]+@(?:gmail|googlemail|outlook|hotmail|live|icloud|yahoo|proton|protonmail)\.[a-z]{2,}\b', re.I), 'adresse e-mail personnelle'),
 )
 
@@ -76,6 +80,8 @@ class ConfigSante:
     check_git: bool = True
     check_nvidia: bool = True
     check_hardlinks: bool = True
+    check_web_live: bool = True
+    web_bridge_health_url: str = 'http://127.0.0.1:8765/health'
     cible_film_ga: float = 10.0
 
 
@@ -501,42 +507,100 @@ def verifier_gaia_stockage(cfg: ConfigSante) -> dict[str, Any]:
     return {'id': 'gaia_stockage', 'titre': 'Gaia DR4 & Stockage', 'statut': statut, 'resume': resume, 'details': details, 'notes': notes}
 
 
+def _interroger_web_health(url: str, timeout: float = 0.35) -> dict[str, Any]:
+    """Interroge en lecture seule l'endpoint local `/health` du pont web Univers (timeout court)."""
+    if not url:
+        return {'actif': False, 'http_status': None, 'erreur': 'url vide'}
+    req = urllib.request.Request(url, method='GET')
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = getattr(resp, 'status', 200)
+            corps = resp.read(16384).decode('utf-8', errors='replace')
+            data = json.loads(corps)
+            if not isinstance(data, dict):
+                return {'actif': False, 'http_status': status, 'erreur': 'réponse JSON non objet'}
+            return {
+                'actif': bool(data.get('ok', False)),
+                'http_status': status,
+                'engine_running': bool(data.get('engine_running', False)),
+                'clients': int(data.get('clients', 0) or 0),
+                'pause_owner': data.get('pause_owner'),
+                'idle_seconds': data.get('idle_seconds'),
+                'ok_champ': data.get('ok'),
+            }
+    except (OSError, urllib.error.URLError, ValueError, TimeoutError) as exc:
+        return {'actif': False, 'http_status': None, 'erreur': str(exc)}
+
+
+def _detecter_cloudflared(tmp_natif_dir: pathlib.Path, check_live: bool = True) -> dict[str, Any]:
+    """Détecte si un processus `cloudflared` est actif (via fichiers PID puis tasklist lecture seule)."""
+    for nom_pid in ('cloudflared_univers.pid', 'cloudflared.pid', 'tunnel_univers.pid'):
+        pid, vivant = _lire_pid_fichier(tmp_natif_dir / nom_pid)
+        if vivant:
+            return {'actif': True, 'pid': pid, 'source': nom_pid}
+    if check_live and os.name == 'nt':
+        rc, out, _ = _run_ro(['tasklist', '/FI', 'IMAGENAME eq cloudflared.exe', '/FO', 'CSV', '/NH'], timeout=1.5)
+        if rc == 0:
+            for ligne in out.splitlines():
+                l = ligne.strip()
+                if l.lower().startswith('"cloudflared.exe"'):
+                    champs = [c.strip('"') for c in l.split('","')]
+                    pid_val = int(champs[1]) if len(champs) >= 2 and champs[1].isdigit() else None
+                    return {'actif': True, 'pid': pid_val, 'source': 'tasklist'}
+    return {'actif': False, 'pid': None, 'source': None}
+
+
 def verifier_web_firebase(cfg: ConfigSante) -> dict[str, Any]:
     repo = cfg.repo_dir
     details: dict[str, Any] = {}
     notes: list[str] = []
     statut = OK
 
-    dist_html = repo / 'dist' / 'index.html'
-    if dist_html.is_file() and dist_html.stat().st_size > 100_000:
-        details['dist_index_ko'] = round(dist_html.stat().st_size / 1024.0, 1)
-    else:
-        details['dist_index_ko'] = 0.0
-        statut = _pire(statut, ALERTE)
-        notes.append('dist/index.html manquant ou trop petit')
-
-    requis = (
-        repo / 'infra' / 'firebase.json',
-        repo / 'infra' / 'storage.rules.tpl',
-        repo / '.github' / 'workflows' / 'deployer.yml',
+    # 1. Fichiers de la nouvelle architecture Web/Mobile live (`pipeline/web_bridge/`)
+    requis_bridge = (
+        repo / 'pipeline' / 'web_bridge' / 'serveur_univers.py',
+        repo / 'pipeline' / 'web_bridge' / 'client.html',
+        repo / 'pipeline' / 'web_bridge' / 'lancer_tunnel_univers.ps1',
     )
     manquants: list[str] = []
-    for p in requis:
+    for p in requis_bridge:
         if not p.is_file():
-            manquants.append(str(p.relative_to(repo)))
-    details['fichiers_manquants'] = manquants
+            manquants.append(str(p.relative_to(repo)).replace('\\', '/'))
+    details['web_bridge_fichiers_manquants'] = manquants
+    details['fichiers_manquants'] = list(manquants)
     if manquants:
         statut = _pire(statut, ALERTE)
-        notes.append('manquant(s) : ' + ', '.join(manquants))
+        notes.append('web_bridge manquant(s) : ' + ', '.join(manquants))
 
-    # Contrôle zéro secret / e-mail personnel codé en dur dans infra/ et deployer.yml
+    # Info optionnelle sur l'archive HTML hors-ligne (si construite localement)
+    dist_html = repo / 'dist' / 'index.html'
+    details['dist_index_ko'] = round(dist_html.stat().st_size / 1024.0, 1) if dist_html.is_file() else 0.0
+
+    # 2. État en direct du pont web local (http://127.0.0.1:8765/health) et du tunnel cloudflared
+    if cfg.check_web_live:
+        pont = _interroger_web_health(cfg.web_bridge_health_url, timeout=0.35)
+        cf = _detecter_cloudflared(cfg.tmp_natif_dir, check_live=True)
+    else:
+        pont = {'actif': False, 'http_status': None, 'erreur': 'contrôle désactivé'}
+        cf = _detecter_cloudflared(cfg.tmp_natif_dir, check_live=False)
+    details['pont_web'] = pont
+    details['cloudflared'] = cf
+
+    if pont.get('http_status') == 200 and not pont.get('actif'):
+        statut = _pire(statut, ALERTE)
+        notes.append('pont web /health répond ok=false')
+
+    # 3. Contrôle zéro secret / token Cloudflare / e-mail personnel codé en dur dans le dépôt
     fuites: list[str] = []
     a_scanner: list[pathlib.Path] = []
-    infra_dir = repo / 'infra'
-    if infra_dir.is_dir():
-        for p in sorted(infra_dir.iterdir()):
-            if p.is_file() and p.name != 'test_firebase_config.py':
-                a_scanner.append(p)
+    for dossier, ignores in (
+        (repo / 'pipeline' / 'web_bridge', {'test_web_bridge.py'}),
+        (repo / 'infra', {'test_firebase_config.py'}),
+    ):
+        if dossier.is_dir():
+            for p in sorted(dossier.rglob('*')):
+                if p.is_file() and p.name not in ignores:
+                    a_scanner.append(p)
     dep_yml = repo / '.github' / 'workflows' / 'deployer.yml'
     if dep_yml.is_file():
         a_scanner.append(dep_yml)
@@ -556,10 +620,16 @@ def verifier_web_firebase(cfg: ConfigSante) -> dict[str, Any]:
     details['fuites_secrets'] = fuites
     if fuites:
         statut = _pire(statut, ALERTE)
-        notes.append('secret/e-mail détecté : ' + '; '.join(fuites))
+        notes.append('secret/token détecté : ' + '; '.join(fuites))
 
-    resume = f"dist/index.html ({details['dist_index_ko']} ko), stack Firebase {'OK' if not manquants else 'incomplète'}, {len(fuites)} secret en dur"
-    return {'id': 'web_firebase', 'titre': 'Web / Mobile & Firebase', 'statut': statut, 'resume': resume, 'details': details, 'notes': notes}
+    if pont.get('actif'):
+        moteur_txt = 'moteur actif' if pont.get('engine_running') else 'moteur repos'
+        pont_txt = f"pont 8765 actif ({pont.get('clients', 0)} client, {moteur_txt})"
+    else:
+        pont_txt = 'pont 8765 arrêté'
+    cf_txt = f"cloudflared actif (PID {cf['pid']})" if cf.get('actif') and cf.get('pid') else ('cloudflared actif' if cf.get('actif') else 'cloudflared inactif')
+    resume = f"web_bridge {'OK' if not manquants else 'incomplet'}, {pont_txt}, {cf_txt}, {len(fuites)} secret/token"
+    return {'id': 'web_firebase', 'titre': 'Web / Mobile & Accès à distance', 'statut': statut, 'resume': resume, 'details': details, 'notes': notes}
 
 
 def verifier_gpu_pause(cfg: ConfigSante) -> dict[str, Any]:

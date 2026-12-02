@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#05070d">
+<meta name="robots" content="noindex, nofollow">
+<title>Univers — Atlas scientifique temps réel</title>
+<link rel="manifest" href="/manifest.json">
+<style>
+:root{color-scheme: dark;--bg:#05070d;--sf:rgba(11,16,28,.86);--sfh:rgba(20,29,48,.94);--bd:rgba(148,179,224,.24);--tx:#eef3ff;--mu:#a6b6d4;--ac:#56b4e9;--am:#e69f00;--ok:#009e73;--er:#d55e00;--target-size:24px;--sbt:#0b101c;--sbh:#4b5d80;accent-color:var(--ac);scrollbar-color:var(--sbh) var(--sbt)}
+@media (pointer: coarse){:root{--target-size: 44px}}
+@media (prefers-contrast: more){:root{--sf:rgba(5,7,13,.96);--bd:rgba(238,243,255,.65);--mu:#d6e2ff}}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;inline-size:100%;block-size:100%;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:break-word;-webkit-tap-highlight-color:transparent}
+h1,h2{text-wrap:balance;margin:0}
+p{text-wrap:pretty;margin:0}
+:where(button,input,select){min-block-size:var(--target-size);min-inline-size:var(--target-size);font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#view{position:fixed;inset:0;inline-size:100%;block-size:100dvh;display:block;background:var(--bg);touch-action: none;user-select:none;-webkit-user-select:none;cursor:grab}
+#view:active{cursor:grabbing}
+#boot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:max(1.2rem,env(safe-area-inset-top,0px)) max(1.2rem,env(safe-area-inset-right,0px)) max(1.2rem,env(safe-area-inset-bottom,0px)) max(1.2rem,env(safe-area-inset-left,0px));background:radial-gradient(circle at 50% 38%,rgba(28,49,86,.42),#05070d 68%);transition:opacity .35s ease,visibility .35s ease}
+#boot.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.card{inline-size:min(26rem,100%);padding:1.3rem;border-radius:1rem;background:var(--sf);border:1px solid var(--bd);backdrop-filter:blur(12px);display:grid;gap:.85rem}
+.brand{display:flex;align-items:center;gap:.75rem}
+.orb{inline-size:2.1rem;block-size:2.1rem;border-radius:50%;border:2px solid rgba(86,180,233,.35);border-top-color:var(--am);animation:spin 1.4s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.card h1{font-size:1.18rem;font-weight:600}
+.sub,.hint{font-size:.82rem;color:var(--mu)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:.4rem;font-size:.86rem}
+.steps li{display:flex;align-items:center;gap:.5rem;color:var(--mu)}
+.steps li[data-state="active"]{color:var(--tx);font-weight:600}
+.steps li[data-state="done"]{color:var(--ok)}
+.dot{inline-size:.5rem;block-size:.5rem;border-radius:50%;background:currentColor;flex:none}
+#bootMsg{font-size:.86rem;color:var(--ac);min-block-size:1.3em}
+#retryBtn{display:none;justify-self:start;padding:.4rem .9rem;border-radius:999px;border:1px solid var(--ac);background:rgba(86,180,233,.14);cursor:pointer}
+#retryBtn.show{display:inline-flex;align-items:center}
+#dock{position:fixed;right:max(.75rem,env(safe-area-inset-right,0px));bottom:max(.75rem,env(safe-area-inset-bottom,0px));z-index:10;display:flex;align-items:center;gap:.4rem}
+.pill{display:inline-flex;align-items:center;gap:.45rem;padding:.38rem .82rem;border-radius:999px;border:1px solid var(--bd);background:var(--sf);backdrop-filter:blur(10px);font-size:.84rem;cursor:pointer;white-space:nowrap}
+.pill:hover{background:var(--sfh);border-color:var(--ac)}
+.ld{inline-size:.5rem;block-size:.5rem;border-radius:50%;background:var(--am)}
+.ld.ok{background:var(--ok)}
+.ld.err{background:var(--er)}
+#sheetWrap{position:fixed;right:max(.75rem,env(safe-area-inset-right,0px));left:max(.75rem,env(safe-area-inset-left,0px));bottom:calc(3.8rem + env(safe-area-inset-bottom,0px));z-index:11;display:flex;justify-content:flex-end;pointer-events:none}
+#sheet{container: sheet / inline-size;inline-size:min(30rem,100%);max-block-size:min(68dvh,32rem);overflow-y:auto;padding:.85rem;border-radius:1rem;border:1px solid var(--bd);background:var(--sf);backdrop-filter:blur(14px);display:grid;gap:.7rem;pointer-events:auto;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+#sheet[hidden]{display:none}
+.sh{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.sh h2{font-size:.94rem;font-weight:600}
+.meta{font-size:.78rem;color:var(--mu);display:flex;flex-wrap:wrap;gap:.4rem .8rem}
+.sr{display:flex;gap:.4rem}
+.sr input{flex:1;min-inline-size:0;padding:.38rem .65rem;border-radius:.6rem;border:1px solid var(--bd);background:rgba(5,7,13,.75)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;padding:.32rem .65rem;border-radius:.6rem;border:1px solid var(--bd);background:rgba(255,255,255,.05);font-size:.81rem;cursor:pointer}
+.btn:hover{border-color:var(--ac);background:rgba(86,180,233,.14)}
+.btn[aria-pressed="true"]{border-color:var(--ac);background:rgba(86,180,233,.24);color:#fff}
+.btn.pri{border-color:var(--ac);background:rgba(86,180,233,.18)}
+.gd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.38rem}
+@container sheet (inline-size > 24rem){.gd{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tb{display:flex;flex-wrap:wrap;gap:.38rem;align-items:center}
+.lbl{font-size:.73rem;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.25rem}
+select.btn{background:rgba(11,16,28,.95)}
+@supports not (scrollbar-color:auto){#sheet{scrollbar-width:auto}#sheet::-webkit-scrollbar{width:8px}#sheet::-webkit-scrollbar-thumb{background:var(--sbh);border-radius:4px}#sheet::-webkit-scrollbar-track{background:var(--sbt)}}
+@media (prefers-reduced-motion: reduce){.orb{animation:none}#boot{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Vue temps réel du moteur scientifique UniversPC"></canvas>
+<section id="boot" role="status" aria-live="polite">
+  <div class="card">
+    <div class="brand">
+      <div class="orb" aria-hidden="true"></div>
+      <div><h1>Univers — Moteur PC</h1><p class="sub">Flux temps réel sur RTX 5080</p></div>
+    </div>
+    <ol class="steps">
+      <li id="sP" data-state="active"><span class="dot" aria-hidden="true"></span>Pause automatique du film 20 M</li>
+      <li id="sE"><span class="dot" aria-hidden="true"></span>Lancement d’UniversPC.exe (Vulkan)</li>
+      <li id="sL"><span class="dot" aria-hidden="true"></span>Flux vidéo basse latence actif</li>
+    </ol>
+    <p id="bootMsg">Connexion au serveur local…</p>
+    <button id="retryBtn" type="button">Reconnecter</button>
+  </div>
+</section>
+<div id="sheetWrap">
+  <aside id="sheet" hidden aria-label="Commandes rapides et destinations">
+    <div class="sh">
+      <h2>Navigation rapide</h2>
+      <button id="closeSheet" class="btn" type="button" aria-label="Fermer le panneau">Fermer</button>
+    </div>
+    <div class="meta">
+      <span id="mT">Cible : —</span><span id="mD">Dist. : —</span><span id="mDt">Date : —</span><span id="mF">— ips</span>
+    </div>
+    <form class="sr" id="sf">
+      <input id="si" type="search" placeholder="Aller à un astre (Mars, Titan, M31…)" autocomplete="off" aria-label="Rechercher un astre">
+      <button class="btn pri" type="submit">Aller</button>
+    </form>
+    <div><p class="lbl">10 destinations phares</p><div class="gd" id="dg"></div></div>
+    <div>
+      <p class="lbl">Affichage &amp; flux</p>
+      <div class="tb">
+        <button class="btn" type="button" data-act="belts" aria-pressed="false">Ceintures repères</button>
+        <button class="btn" type="button" data-act="past" aria-pressed="false">Passé contraint</button>
+        <button class="btn" type="button" data-act="pause_time" aria-pressed="false">Pause temps</button>
+        <button class="btn" type="button" data-act="cinema" aria-pressed="false">Cinéma (H)</button>
+        <button class="btn" type="button" data-act="reset">Réinitialiser</button>
+        <select id="qs" class="btn" aria-label="Qualité du flux vidéo">
+          <option value="auto">Qualité : Auto</option>
+          <option value="high">Qualité : Haute</option>
+          <option value="eco">Qualité : Éco</option>
+        </select>
+      </div>
+    </div>
+    <p class="hint">Tactile : 1 doigt orbiter, tap cliquer, 2 doigts pincer. Bureau : souris, molette, clavier.</p>
+  </aside>
+</div>
+<div id="dock">
+  <button id="menuBtn" class="pill" type="button" aria-expanded="false" aria-controls="sheet" aria-label="Ouvrir la navigation rapide">
+    <span id="ld" class="ld" aria-hidden="true"></span><span id="pl">Univers</span>
+  </button>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const DESTS = [
+    ['Soleil', 'Soleil'], ['Terre', 'Terre'], ['Ceinture de Kuiper', 'Ceinture de Kuiper'],
+    ['Pluton', 'Pluton'], ['Sagittarius A*', 'Sagittarius A*'], ['M87*', 'M87*'],
+    ['Gaia BH3', 'Gaia BH3'], ['Andromède', 'Andromède'],
+    ['Passé contraint (−13,2 Ga)', null, 'past'], ['Laniakea', 'Laniakea'],
+  ];
+  const QUAL = { auto: [1600, 900, 78], high: [1920, 1080, 88], eco: [960, 540, 58] };
+  const cv = $('view'), ctx = cv.getContext('2d', { alpha: false, desynchronized: true }) || cv.getContext('2d');
+  const boot = $('boot'), bMsg = $('bootMsg'), rBtn = $('retryBtn'), sheet = $('sheet'), mBtn = $('menuBtn');
+  const ld = $('ld'), pl = $('pl'), si = $('si'), qs = $('qs');
+  let ws = null, rMs = 1000, rT = 0, okF = false, eW = 1280, eH = 720, dec = false, pBlob = null, qM = 'auto', rzT = 0;
+
+  const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+  const steps = (p) => {
+    const m = { pausing_gpu: ['active','',''], starting_engine: ['done','active',''], live: ['done','done','active'], frame: ['done','done','done'] }[p] || ['active','',''];
+    $('sP').dataset.state = m[0]; $('sE').dataset.state = m[1]; $('sL').dataset.state = m[2];
+  };
+  const sendResize = (now) => {
+    clearTimeout(rzT);
+    const run = () => {
+      const [mW, mH, q] = QUAL[qM] || QUAL.auto;
+      const dpr = Math.min(devicePixelRatio || 1, qM === 'high' ? 1.5 : 1.25);
+      const rw = Math.round(innerWidth * dpr), rh = Math.round(innerHeight * dpr);
+      const sc = Math.min(1, mW / Math.max(1, rw), mH / Math.max(1, rh));
+      const w = Math.max(320, Math.min(1920, Math.round((rw * sc) / 2) * 2));
+      const h = Math.max(240, Math.min(1080, Math.round((rh * sc) / 2) * 2));
+      send({ t: 'resize', w, h, q });
+    };
+    if (now) run(); else rzT = setTimeout(run, 180);
+  };
+  const coords = (cx, cy) => {
+    const r = cv.getBoundingClientRect();
+    return { x: Math.round(((cx - r.left) / Math.max(1, r.width)) * eW * 10) / 10, y: Math.round(((cy - r.top) / Math.max(1, r.height)) * eH * 10) / 10 };
+  };
+  async function pump() {
+    if (dec || !pBlob) return;
+    dec = true;
+    while (pBlob) {
+      const b = pBlob; pBlob = null;
+      try {
+        const bmp = await createImageBitmap(b);
+        eW = bmp.width || eW; eH = bmp.height || eH;
+        if (cv.width !== eW || cv.height !== eH) { cv.width = eW; cv.height = eH; }
+        ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+        bmp.close();
+        if (!okF) { okF = true; steps('frame'); boot.classList.add('hidden'); ld.className = 'ld ok'; }
+      } catch (_) {}
+    }
+    dec = false;
+  }
+  function onState(s) {
+    if (s.t === 'status') {
+      bMsg.textContent = s.msg || ''; steps(s.phase);
+      if (s.phase === 'error' || s.phase === 'disconnected') {
+        boot.classList.remove('hidden'); okF = false; ld.className = 'ld err'; rBtn.classList.add('show');
+      }
+      return;
+    }
+    if (s.target) { $('mT').textContent = 'Cible : ' + s.target; pl.textContent = String(s.target).slice(0, 22); }
+    if (s.dist !== undefined) $('mD').textContent = 'Dist. : ' + s.dist;
+    if (s.date !== undefined) $('mDt').textContent = 'Date : ' + s.date;
+    if (s.fps !== undefined) $('mF').textContent = Math.round(Number(s.fps)) + ' ips';
+    for (const [k, v] of [['belts', s.belts], ['cinema', s.cinema], ['pause_time', s.paused]]) {
+      const el = sheet.querySelector('[data-act="' + k + '"]');
+      if (el) el.setAttribute('aria-pressed', String(Boolean(v)));
+    }
+  }
+  function connect() {
+    clearTimeout(rT); rBtn.classList.remove('show');
+    ld.className = 'ld'; bMsg.textContent = 'Connexion au pont UniversPC…'; steps('pausing_gpu');
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.binaryType = 'blob';
+    ws.onopen = () => { rMs = 1000; sendResize(true); };
+    ws.onmessage = (e) => {
+      if (typeof e.data === 'string') { try { onState(JSON.parse(e.data)); } catch (_) {} }
+      else { pBlob = e.data; pump(); }
+    };
+    ws.onclose = () => {
+      okF = false; ld.className = 'ld err'; boot.classList.remove('hidden');
+      bMsg.textContent = 'Flux interrompu — reconnexion dans ' + Math.round(rMs / 1000) + ' s…';
+      rBtn.classList.add('show'); rT = setTimeout(connect, rMs); rMs = Math.min(8000, Math.round(rMs * 1.7));
+    };
+    ws.onerror = () => { ld.className = 'ld err'; };
+  }
+  const toggle = (f) => { const o = f !== undefined ? f : sheet.hidden; sheet.hidden = !o; mBtn.setAttribute('aria-expanded', String(o)); };
+  rBtn.onclick = () => { rMs = 1000; connect(); };
+  mBtn.onclick = () => toggle();
+  $('closeSheet').onclick = () => toggle(false);
+  qs.onchange = () => { qM = qs.value; sendResize(true); };
+  $('sf').onsubmit = (e) => { e.preventDefault(); const q = si.value.trim(); if (q) { send({ t: 'goto', name: q }); si.blur(); toggle(false); } };
+  for (const [lbl, go, act] of DESTS) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = lbl;
+    b.onclick = () => { send(act ? { t: 'action', cmd: act } : { t: 'goto', name: go }); toggle(false); };
+    $('dg').appendChild(b);
+  }
+  sheet.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => send({ t: 'action', cmd: b.dataset.act }); });
+
+  const ts = new Map(); let pPinch = 0, qMv = null, mvR = 0;
+  const pDist = () => { const a = [...ts.values()]; return a.length < 2 ? 0 : Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
+  const btnMap = (b) => (b === 2 ? 1 : (b === 1 ? 2 : 0));
+  cv.oncontextmenu = (e) => e.preventDefault();
+  cv.onpointerdown = (e) => {
+    cv.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'touch') {
+      ts.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), m: false });
+      if (ts.size === 2) pPinch = pDist();
+      return;
+    }
+    const p = coords(e.clientX, e.clientY);
+    send({ t: 'mouse_btn', b: btnMap(e.button), down: true, x: p.x, y: p.y });
+  };
+  cv.onpointermove = (e) => {
+    if (e.pointerType === 'touch') {
+      const r = ts.get(e.pointerId); if (!r) return;
+      const dx = e.clientX - r.x, dy = e.clientY - r.y; r.x = e.clientX; r.y = e.clientY;
+      if (Math.hypot(r.x - r.sx, r.y - r.sy) > 8) r.m = true;
+      if (ts.size === 1 && (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2)) {
+        send({ t: 'orbit', dx: Math.round(dx * 10) / 10, dy: Math.round(dy * 10) / 10 });
+      } else if (ts.size === 2) {
+        const d = pDist();
+        if (pPinch > 8 && d > 8 && Math.abs(d / pPinch - 1) > 0.005) send({ t: 'zoom', factor: Math.round((d / pPinch) * 1000) / 1000 });
+        pPinch = d;
+      }
+      return;
+    }
+    qMv = coords(e.clientX, e.clientY);
+    if (!mvR) mvR = requestAnimationFrame(() => { mvR = 0; if (qMv) { send({ t: 'mouse_move', x: qMv.x, y: qMv.y }); qMv = null; } });
+  };
+  const endPtr = (e, cancel) => {
+    if (e.pointerType === 'touch') {
+      const r = ts.get(e.pointerId); ts.delete(e.pointerId);
+      if (!cancel && r && !r.m && ts.size === 0 && (performance.now() - r.t) < 350) {
+        const p = coords(r.x, r.y);
+        send({ t: 'mouse_btn', b: 0, down: true, x: p.x, y: p.y });
+        send({ t: 'mouse_btn', b: 0, down: false, x: p.x, y: p.y });
+      }
+      pPinch = ts.size === 2 ? pDist() : 0;
+      return;
+    }
+    const p = coords(e.clientX, e.clientY);
+    send({ t: 'mouse_btn', b: btnMap(e.button), down: false, x: p.x, y: p.y });
+  };
+  cv.onpointerup = (e) => endPtr(e, false);
+  cv.onpointercancel = (e) => endPtr(e, true);
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = coords(e.clientX, e.clientY);
+    send({ t: 'wheel', dy: Math.max(-5, Math.min(5, Math.round((-e.deltaY / 100) * 100) / 100)), ctrl: Boolean(e.ctrlKey), x: p.x, y: p.y });
+  }, { passive: false });
+  const inField = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName); };
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !sheet.hidden) { toggle(false); return; }
+    if (inField()) return;
+    if (e.keyCode > 0 && e.keyCode < 256) send({ t: 'key', vk: e.keyCode, down: true });
+    if (e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) send({ t: 'text', s: e.key });
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  });
+  addEventListener('keyup', (e) => { if (!inField() && e.keyCode > 0 && e.keyCode < 256) send({ t: 'key', vk: e.keyCode, down: false }); });
+  addEventListener('resize', () => sendResize(false));
+  connect();
+})();
+</script>
+</body>
+</html>

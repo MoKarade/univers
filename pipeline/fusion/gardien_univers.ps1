@@ -36,6 +36,7 @@ param(
     [switch]$InstallerTache,
     [switch]$Simuler,
     [switch]$BoucleInterne,
+    [switch]$ChargerFonctionsSeulement,
     [int]$IntervalleSecondes = 5,
     [int]$CalmeSecondes = 120,
     [double]$TempMaxC = 83.0,
@@ -47,7 +48,9 @@ param(
     [string]$LogFichier = 'C:\tmp\natif\gardien_univers.log',
     [string]$SortieFilm = 'C:\tmp\natif\vingt-fin',
     [string]$DossierBureau = '',
-    [string]$NomTache = 'Univers-Gardien-GPU'
+    [string]$NomTache = 'Univers-Gardien-GPU',
+    [string]$WebHealthUrl = 'http://127.0.0.1:8765/health',
+    [int]$WebOrphelinSecondes = 120
 )
 
 Set-StrictMode -Version Latest
@@ -98,9 +101,47 @@ function Get-PauseEtat([string]$Chemin = $PauseFichier) {
     return [pscustomobject]@{ Actif = $true; Mode = 'manuel'; Raison = $premiere; Horodatage = ''; Brut = $brut }
 }
 
+function Test-EstPauseWebLive($Etat) {
+    return ($null -ne $Etat -and $Etat.Actif -and $Etat.Mode -eq 'auto' -and $Etat.Brut.Trim().StartsWith('auto:web-live'))
+}
+
+function Test-ServeurWebActif {
+    # 1. Interrogation rapide /health (timeout 1 s)
+    if ($WebHealthUrl) {
+        try {
+            $resp = Invoke-RestMethod -Uri $WebHealthUrl -TimeoutSec 1 -ErrorAction Stop
+            if ($null -ne $resp -and $resp.ok -eq $true) {
+                return $true
+            }
+        } catch {}
+    }
+    # 2. Fichiers PID connus du pont web
+    foreach ($pf in @('C:\tmp\natif\web_bridge.pid', 'C:\tmp\natif\serveur_univers.pid')) {
+        if (Test-Path -LiteralPath $pf) {
+            $wpid = (Get-Content -LiteralPath $pf -ErrorAction SilentlyContinue | Select-Object -First 1)
+            if ($wpid -and ($wpid -match '^\d+$') -and (Get-Process -Id ([int]$wpid) -ErrorAction SilentlyContinue)) {
+                return $true
+            }
+        }
+    }
+    # 3. Repli : processus Python executant serveur_univers.py
+    try {
+        $procs = Get-CimInstance -ClassName Win32_Process -Filter "Name like 'python%.exe'" -ErrorAction SilentlyContinue
+        foreach ($p in $procs) {
+            if ($p.CommandLine -and $p.CommandLine -match 'serveur_univers\.py') {
+                return $true
+            }
+        }
+    } catch {}
+    return $false
+}
+
 function Set-PauseAuto([string]$Raison, [string]$Chemin = $PauseFichier) {
     $etat = Get-PauseEtat $Chemin
     if ($etat.Actif -and $etat.Mode -eq 'manuel') {
+        return $false
+    }
+    if (Test-EstPauseWebLive $etat) {
         return $false
     }
     $dir = Split-Path -Parent $Chemin
@@ -126,13 +167,26 @@ function Set-PauseManuelle([string]$Raison = 'pause manuelle (raccourci Bureau)'
     Move-Item -LiteralPath $tmp -Destination $Chemin -Force
 }
 
-function Clear-PauseAuto([string]$Chemin = $PauseFichier) {
+function Clear-PauseAuto(
+    [string]$Chemin = $PauseFichier,
+    [string]$PrefixeAuto = 'auto:',
+    [string[]]$ExclurePrefixes = @('auto:web-live')
+) {
     $etat = Get-PauseEtat $Chemin
-    if ($etat.Actif -and $etat.Mode -eq 'auto') {
-        Remove-Item -LiteralPath $Chemin -Force -ErrorAction SilentlyContinue
-        return $true
+    if (-not ($etat.Actif -and $etat.Mode -eq 'auto')) {
+        return $false
     }
-    return $false
+    $premiere = if ($etat.Brut) { ($etat.Brut -split "`r?`n")[0].Trim() } else { '' }
+    if ($PrefixeAuto -and -not $premiere.StartsWith($PrefixeAuto)) {
+        return $false
+    }
+    foreach ($ex in $ExclurePrefixes) {
+        if ($ex -and $premiere.StartsWith($ex)) {
+            return $false
+        }
+    }
+    Remove-Item -LiteralPath $Chemin -Force -ErrorAction SilentlyContinue
+    return $true
 }
 
 function Get-PleinEcranEtat {
@@ -257,22 +311,46 @@ function Invoke-BoucleInterne {
     Write-GardienLog "Gardien demarre (PID=$PID, intervalle=${IntervalleSecondes}s, calme=${CalmeSecondes}s, tempMax=${TempMaxC}C, disqueMin=${DisqueMinGo}Go)"
 
     $debutCalme = $null
+    $debutOrphelinWeb = $null
     $derniereRaison = ''
     try {
         while ($true) {
             $raison = Get-SignalArret
-            if ($raison) {
+            $etat = Get-PauseEtat $PauseFichier
+
+            if (Test-EstPauseWebLive $etat) {
+                # Pause possedee par le pont web (https://univers.hubperso.com) :
+                # ne jamais ecraser ni retirer tant que serveur_univers.py est vivant.
                 $debutCalme = $null
-                $etat = Get-PauseEtat $PauseFichier
+                if (Test-ServeurWebActif) {
+                    $debutOrphelinWeb = $null
+                } elseif ($raison) {
+                    $debutOrphelinWeb = $null
+                } else {
+                    if ($null -eq $debutOrphelinWeb) {
+                        $debutOrphelinWeb = Get-Date
+                        Write-GardienLog "Pause auto:web-live orpheline (serveur_univers.py arrete) : attente securite ${WebOrphelinSecondes} s..."
+                    } elseif (((Get-Date) - $debutOrphelinWeb).TotalSeconds -ge $WebOrphelinSecondes) {
+                        if (Clear-PauseAuto $PauseFichier -PrefixeAuto 'auto:web-live' -ExclurePrefixes @()) {
+                            Write-GardienLog "REPRISE AUTO (securite orphelin web-live) : pause_carte.txt retiree apres ${WebOrphelinSecondes} s sans serveur_univers.py."
+                        }
+                        $debutOrphelinWeb = $null
+                        $derniereRaison = ''
+                    }
+                }
+            } elseif ($raison) {
+                $debutCalme = $null
+                $debutOrphelinWeb = $null
                 if ($etat.Mode -ne 'manuel') {
                     if (-not $etat.Actif -or $raison -ne $derniereRaison) {
-                        [void](Set-PauseAuto $raison $PauseFichier)
-                        Write-GardienLog "PAUSE AUTO posee : $raison"
-                        $derniereRaison = $raison
+                        if (Set-PauseAuto $raison $PauseFichier) {
+                            Write-GardienLog "PAUSE AUTO posee : $raison"
+                            $derniereRaison = $raison
+                        }
                     }
                 }
             } else {
-                $etat = Get-PauseEtat $PauseFichier
+                $debutOrphelinWeb = $null
                 if ($etat.Actif -and $etat.Mode -eq 'auto') {
                     if ($null -eq $debutCalme) {
                         $debutCalme = Get-Date
@@ -421,6 +499,8 @@ function Invoke-Statut {
     $etat = Get-PauseEtat $PauseFichier
     if (-not $etat.Actif) {
         Write-Output 'Pause GPU    : LIBRE (aucun fichier pause_carte.txt)'
+    } elseif (Test-EstPauseWebLive $etat) {
+        Write-Output "Pause GPU    : PAUSE WEB LIVE ($($etat.Raison), depuis $($etat.Horodatage))"
     } elseif ($etat.Mode -eq 'auto') {
         Write-Output "Pause GPU    : PAUSE AUTOMATIQUE ($($etat.Raison), depuis $($etat.Horodatage))"
     } else {
@@ -459,6 +539,7 @@ function Invoke-Statut {
     } catch {}
 }
 
+if ($ChargerFonctionsSeulement) { return }
 if ($BoucleInterne) { Invoke-BoucleInterne; exit 0 }
 if ($Demarrer) { Invoke-Demarrer; exit 0 }
 if ($Arreter) { Invoke-Arreter; exit 0 }

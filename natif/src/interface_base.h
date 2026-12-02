@@ -171,6 +171,12 @@ struct UiState {
     int gwCount = 0;                // ondes gravitationnelles chargées (interface_ondes.h)
     bool gwOpen = false;            // leur fenêtre est ouverte
     bool details = false;           // interface minimaliste (Marc, 13/11/2026) : textes détaillés à l'écran seulement sur demande
+    bool cinema = false;            // mode cinéma (touche H) : masque toute l'interface pour l'univers 3D plein écran
+    bool panelOpen = false;         // reflet de gBac.open pour la barre d'outils supérieure
+    bool reqTogglePanel = false;    // demande de bascule du panneau latéral depuis la barre supérieure
+    int reqPanelTab = -1;           // demande d'ouverture d'un onglet précis (0 Astre, 1 Univers, 2 Réglages)
+    bool reqConstrainedPast = false; // demande de saut vers le passé contraint (−13,2 → −1 Ga)
+    double reqPastGa = -6.0;        // date visée (Ga) lors d'un saut vers le passé contraint
     bool openDate = false;          // « Aller à une date… » choisi dans le menu « … » de la barre du temps
     double tourClock = 0;
     float dockTop = 1e9f, dockLeft = 1e9f;
@@ -206,7 +212,7 @@ inline void applyAccess(Sim& sim, UiState& ui) {
 }
 
 inline void applyScale(UiState& ui, float h) {
-    const float s = std::clamp(h / 1000.0f, 1.0f, gScreenScale) * gAccess.texte;
+    const float s = std::clamp(h / 1080.0f, 0.85f, gScreenScale) * gAccess.texte;
     ImGui::GetIO().FontGlobalScale = s / gFontMaxScale;
     if (std::fabs(s - ui.s) < 0.01f && ui.started) return;
     ui.s = s;
@@ -594,6 +600,14 @@ inline void handleKeys(Sim& sim, UiState& ui) {
     ImGuiIO& io = ImGui::GetIO();
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) ui.help = !ui.help;
     if (io.WantTextInput) return;      // on écrit dans un champ : les touches lui appartiennent
+    if (ui.cinema && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        ui.cinema = false;
+        return;
+    }
+    if (!io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
+        ui.cinema = !ui.cinema;
+        return;
+    }
     // Ctrl et + / Ctrl et − / Ctrl et 0 : taille du texte (menu Accessibilité), gardée d'un lancement à l'autre.
     if (io.KeyCtrl) {
         float t = gAccess.texte;
@@ -616,6 +630,7 @@ inline void handleKeys(Sim& sim, UiState& ui) {
     std::string typed;
     for (const ImWchar c : io.InputQueueCharacters) {
         if (io.KeyCtrl || io.KeyAlt) break;
+        if (c == 'h' || c == 'H') continue;      // touche H réservée au mode cinéma
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c <= 0xFF && c != 0xD7 && c != 0xF7)) {
             if (c < 0x80) typed += static_cast<char>(c);
             else {

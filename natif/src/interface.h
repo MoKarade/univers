@@ -21,9 +21,31 @@ inline int drawInterface(Sim& sim, UiState& ui, const Camera& cam, float w, floa
     const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar |
                                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
     ImGuiIO& io = ImGui::GetIO();
-    // Bas de l'écran : la frise prend une bande ; les fenêtres posées en bas se calent au-dessus.
-    const float friseH = ImGui::GetFontSize() * 2.0f + px(ui, 42);
-    const float hUp = h - friseH - px(ui, 10);
+    // Mode cinéma (touche H) : masque toute l'interface sauf une pastille discrète en haut à droite.
+    if (ui.cinema) {
+        handleKeys(sim, ui);
+        lightKeys(sim);
+        gBac.panelLeft = w;
+        gBac.friseTop = h;
+        ui.dockTop = h;
+        ui.dockLeft = w;
+        ui.completenessBottom = 0.0f;
+        ImGui::SetNextWindowPos({w - px(ui, 12), px(ui, 12)}, 0, {1.0f, 0.0f});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 8), px(ui, 4)});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, px(ui, 12));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::v4(theme::alpha(theme::kSurface, 0.55f)));
+        ImGui::Begin("cinema-pill", nullptr, fixed);
+        ImGui::PushFont(gFontSmall ? gFontSmall : ImGui::GetFont());
+        if (ImGui::SmallButton("H · Quitter cinéma")) ui.cinema = false;
+        ImGui::PopFont();
+        ImGui::End();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+        return -1;
+    }
+    // Bas de l'écran : la barre flottante compacte (temps + mini-frise) prend ~70 px ; le reste se cale au-dessus.
+    const float dockReserve = ImGui::GetFontSize() * 2.0f + px(ui, 46);
+    const float hUp = h - dockReserve;
 
     drawOrbits(sim, ui, cam, w, h);
     drawObjectOrbit(sim, ui, cam, w, h);
@@ -50,21 +72,21 @@ inline int drawInterface(Sim& sim, UiState& ui, const Camera& cam, float w, floa
     // En haut à droite : mode de vue et complétude, puis les calculs en cours ; le panneau de l'astre se cale dessous.
     drawCompleteness(sim, ui, w, fixed);
     drawHow(sim, ui, w, fixed);
-    const float panelTop = std::max(px(ui, 110), ui.completenessBottom + px(ui, 12));
+    const float panelTop = std::max(px(ui, 82), ui.completenessBottom + px(ui, 8));
     drawPanel(sim, ui, cam, w, h, panelTop, hUp);
-    drawFrise(sim, ui, h, friseH);
-    // En bas : le temps au-dessus de la frise, centré dans la place laissée par le panneau ; « tu regardes » à gauche.
+    // En bas : barre flottante compacte centrée (lecteur du temps + mini-frise).
     const float freeRight = std::min(gBac.panelLeft, w);
-    drawTimeBar(sim, ui, 0.0f, freeRight, std::min(hUp + px(ui, 10), gBac.friseTop), fixed);
+    drawCompactTimeDock(sim, ui, 0.0f, freeRight, h, fixed);
+    const float bottomSafe = std::min(hUp, gBac.friseTop - px(ui, 6));
     drawStatus(sim, ui, w, fixed);
     drawScaleLadder(sim, ui, h, fixed);
-    drawLightLegend(sim, ui, freeRight, hUp, fixed);
-    drawArmCard(sim, ui, cam, freeRight, hUp, fixed);
-    drawWelcome(sim, ui, freeRight, hUp, fixed);
+    drawLightLegend(sim, ui, freeRight, bottomSafe, fixed);
+    drawArmCard(sim, ui, cam, freeRight, bottomSafe, fixed);
+    drawWelcome(sim, ui, freeRight, bottomSafe, fixed);
     drawDiscover(sim, ui, freeRight, h);
     drawHelp(ui, w, h);
-    drawGravWaves(ui, w, hUp);
-    drawFieldChip(sim, ui, freeRight, hUp, fixed);
+    drawGravWaves(ui, w, bottomSafe);
+    drawFieldChip(sim, ui, freeRight, bottomSafe, fixed);
     return -1;
 }
 

@@ -4,6 +4,9 @@
 // convertie pour l'écran et l'interface (interface.h) est dessinée par-dessus, dans une image finale ;
 // (3) l'image finale est copiée dans la fenêtre. En contrôle (`--fenetre-test`), la fenêtre reste cachée et
 // l'image finale peut être écrite dans un fichier (`--capture`) : c'est exactement ce que Marc verrait.
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "flux_web.h"
+
 #include <chrono>
 #include <imgui.h>
 #include <imgui_impl_vulkan.h>
@@ -54,7 +57,36 @@ struct Input {
     int lastX = 0, lastY = 0;
     double dragX = 0, dragY = 0, wheel = 0, wheelField = 0;      // wheelField : Ctrl + molette (champ de vision)
     bool touched = false;
+    bool* cinema = nullptr;
 };
+
+ImGuiKey winVkToImGuiKey(int vk) {
+    if (vk >= 'A' && vk <= 'Z') return static_cast<ImGuiKey>(ImGuiKey_A + (vk - 'A'));
+    if (vk >= '0' && vk <= '9') return static_cast<ImGuiKey>(ImGuiKey_0 + (vk - '0'));
+    switch (vk) {
+        case VK_TAB: return ImGuiKey_Tab;
+        case VK_LEFT: return ImGuiKey_LeftArrow;
+        case VK_RIGHT: return ImGuiKey_RightArrow;
+        case VK_UP: return ImGuiKey_UpArrow;
+        case VK_DOWN: return ImGuiKey_DownArrow;
+        case VK_PRIOR: return ImGuiKey_PageUp;
+        case VK_NEXT: return ImGuiKey_PageDown;
+        case VK_HOME: return ImGuiKey_Home;
+        case VK_END: return ImGuiKey_End;
+        case VK_INSERT: return ImGuiKey_Insert;
+        case VK_DELETE: return ImGuiKey_Delete;
+        case VK_BACK: return ImGuiKey_Backspace;
+        case VK_SPACE: return ImGuiKey_Space;
+        case VK_RETURN: return ImGuiKey_Enter;
+        case VK_ESCAPE: return ImGuiKey_Escape;
+        case VK_SHIFT: return ImGuiKey_LeftShift;
+        case VK_CONTROL: return ImGuiKey_LeftCtrl;
+        case VK_MENU: return ImGuiKey_LeftAlt;
+        case VK_OEM_PLUS: return ImGuiKey_Equal;
+        case VK_OEM_MINUS: return ImGuiKey_Minus;
+        default: return ImGuiKey_None;
+    }
+}
 
 LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (ImGui::GetCurrentContext() && ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
@@ -66,7 +98,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CLOSE: in->quit = true; return 0;
         case WM_SIZE: in->resized = true; return 0;
         case WM_KEYDOWN:
-            if (wp == VK_ESCAPE && !uiKeys) in->quit = true;      // dans la recherche ou un menu, Échap ferme d'abord la recherche ou le menu
+            if (wp == VK_ESCAPE && !uiKeys) {
+                if (in->cinema && *in->cinema) *in->cinema = false;
+                else in->quit = true;      // dans la recherche ou un menu, Échap ferme d'abord la recherche, le menu ou le mode cinéma
+            }
             if (!uiKeys && wp == VK_HOME) in->home = true;
             if (!uiKeys && wp == VK_SPACE && !(lp & (1 << 30))) in->space = true;
             in->touched = true;
@@ -129,9 +164,18 @@ static std::string sansAccents(const std::string& t) {
 
 int runWindow(const WindowOptions& opt) {
     const bool test = opt.testFrames > 0;
-    gWindowMode = !test;      // dès le début : même un fichier d'étoiles absent est dit à l'écran
-    chargement::Ecran ecran;      // écran de chargement (chargement.h) : rien ne s'ouvre en contrôle
-    ecran.ouvrir(!test);
+    const int fluxPort = test ? 0 : flux_web::detectFluxPort();
+    const bool fluxMode = fluxPort > 0;
+    const bool headless = test || fluxMode;
+    flux_web::Server fluxServer;
+    if (fluxMode) {
+        if (!fluxServer.start(fluxPort)) fail("serveur --flux-web impossible sur 127.0.0.1:" + std::to_string(fluxPort));
+        std::printf("flux web actif sur 127.0.0.1:%d\n", fluxPort);
+        std::fflush(stdout);
+    }
+    gWindowMode = !headless;      // dès le début : même un fichier d'étoiles absent est dit à l'écran
+    chargement::Ecran ecran;      // écran de chargement (chargement.h) : rien ne s'ouvre en contrôle ou flux web
+    ecran.ouvrir(!headless);
     ecran.etape(L"Catalogue d'étoiles", 0.01f);
     const Stars stars = openStars(opt.starsPath.c_str());
 
@@ -252,6 +296,8 @@ int runWindow(const WindowOptions& opt) {
     if (test) {
         sim.paused = true;
         sim.touched = true;      // contrôle : image fixe, reproductible
+    } else if (fluxMode) {
+        sim.touched = true;      // flux web : pas de tour automatique ni de bandeau d'accueil
     }
     bool pathActive = test && opt.hasPath && opt.hasYears;      // contrôle : aller à la date en laissant défiler le temps
     if (pathActive) {
@@ -273,7 +319,7 @@ int runWindow(const WindowOptions& opt) {
     wc.lpszClassName = "UniversFenetre";
     wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
     RegisterClassA(&wc);
-    RECT r{0, 0, 1600, 900};
+    RECT r{0, 0, fluxMode ? flux_web::kDefaultW : 1600, fluxMode ? flux_web::kDefaultH : 900};
     if (const char* sz = std::getenv("UNIVERS_TAILLE"); sz && test) std::sscanf(sz, "%ldx%ld", &r.right, &r.bottom);      /* contrôle : taille de l'écran mesuré */
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     HWND hwnd = CreateWindowExA(0, wc.lpszClassName, "Univers", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr,
@@ -293,8 +339,8 @@ int runWindow(const WindowOptions& opt) {
     if (!canPresent) fail("la carte ne peut pas afficher dans cette fenêtre");
 
     Swapchain sc;
-    while (!createSwapchain(g, surface, test, sc)) {      // fenêtre réduite : on attend qu'elle ait une surface
-        if (test) fail("fenêtre sans surface");
+    while (!createSwapchain(g, surface, headless, sc)) {      // fenêtre réduite : on attend qu'elle ait une surface
+        if (headless) fail("fenêtre sans surface");
         pumpMessages();
         if (input.quit) return 0;
         Sleep(50);
@@ -561,9 +607,32 @@ int runWindow(const WindowOptions& opt) {
             Sleep(10);
         }
     Target hdr, final;
+    Buffer fluxRb{};
+    uint8_t* fluxMapped = nullptr;
+    auto releaseFluxRb = [&]() {
+        if (fluxMapped) {
+            vkUnmapMemory(g.dev, fluxRb.mem);
+            fluxMapped = nullptr;
+        }
+        if (fluxRb.buf) {
+            destroy(g, fluxRb);
+            fluxRb = Buffer{};
+        }
+    };
+    auto createFluxRb = [&]() {
+        releaseFluxRb();
+        if (!fluxMode) return;
+        const VkDeviceSize bytes = static_cast<VkDeviceSize>(sc.extent.width) * sc.extent.height * 4;
+        fluxRb = createBuffer(g, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        void* p = nullptr;
+        check(vkMapMemory(g.dev, fluxRb.mem, 0, bytes, 0, &p), "tampon de lecture flux web");
+        fluxMapped = static_cast<uint8_t*>(p);
+    };
     auto createTargets = [&]() {
         hdr.create(g, HdrTarget::kFormat, sc.extent, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
         final.create(g, kFinalFormat, sc.extent, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        createFluxRb();
     };
     createTargets();
     ScreenPass screen;
@@ -611,6 +680,8 @@ int runWindow(const WindowOptions& opt) {
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;      // aucun fichier de réglages écrit sur le disque
     UiState ui;
+    input.cinema = &ui.cinema;
+    if (fluxMode) ui.welcome = false;
     loadFonts(ui.normal, ui.big);
     applyStyle();
     ImGui_ImplWin32_Init(hwnd);
@@ -676,9 +747,10 @@ int runWindow(const WindowOptions& opt) {
         for (VkSemaphore sem : rendered) vkDestroySemaphore(g.dev, sem, nullptr);
         rendered.clear();
         destroySwapchain(g, sc);
+        releaseFluxRb();
         hdr.release(g);
         final.release(g);
-        if (!createSwapchain(g, surface, test, sc)) return false;
+        if (!createSwapchain(g, surface, headless, sc)) return false;
         rendered.resize(sc.images.size());
         for (VkSemaphore& sem : rendered) check(vkCreateSemaphore(g.dev, &semi, nullptr, &sem), "sémaphore");
         createTargets();
@@ -814,16 +886,101 @@ int runWindow(const WindowOptions& opt) {
     // Tout est chargé : l'écran de chargement se ferme, la fenêtre de l'appli apparaît à sa place.
     ecran.etape(L"Prêt", 1.0f);
     ecran.fermer();
-    if (!test) {
+    if (!headless) {
         // Deux appels : Windows impose au premier l'état demandé par le lanceur (un raccourci « réduit » donnait une
-        // fenêtre réduite, sans surface à dessiner). Le second s'applique toujours. En contrôle, rien ne s'ouvre.
+        // fenêtre réduite, sans surface à dessiner). Le second s'applique toujours. En contrôle ou flux web, rien ne s'ouvre.
         ShowWindow(hwnd, SW_SHOWMAXIMIZED);
         ShowWindow(hwnd, SW_SHOWMAXIMIZED);
         SetForegroundWindow(hwnd);
         input.resized = true;      // la fenêtre a pris sa vraie taille : refaire la surface de dessin
     }
+    int fluxQuality = flux_web::kDefaultQ;
+    float fluxMouseX = static_cast<float>(sc.extent.width) * 0.5f, fluxMouseY = static_cast<float>(sc.extent.height) * 0.5f;
+    bool fluxDrag = false, fluxPrevWantMouse = false, fluxPrevWantKeys = false, fluxWarmFrame = false;
+    double fluxLastX = 0.0, fluxLastY = 0.0, fluxStateTimer = 10.0, fluxFpsTimer = 0.0, fluxFps = 0.0;
+    int fluxFrameCount = 0;
+    auto fluxLastActivity = std::chrono::steady_clock::now();
+    std::string fluxLastStateJson;
+    std::vector<flux_web::WebCmd> fluxCmds, fluxGuiCmds;
+    std::vector<uint8_t> fluxRgb, fluxJpeg;
     while (!input.quit) {
         pumpMessages();
+        if (fluxMode) {
+            fluxCmds.clear();
+            fluxServer.poll(fluxCmds);
+            if (!fluxServer.hasClient() && fluxWarmFrame && fluxCmds.empty()) {
+                Sleep(30);
+                continue;
+            }
+            if (fluxServer.hasClient() && fluxWarmFrame && fluxCmds.empty() && sim.paused && !sim.flying) {
+                const double idleSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - fluxLastActivity).count();
+                if (idleSec > 1.5) {
+                    // Repos : ~5 ips (attente réactive par tranches de 20 ms pour réveil immédiat sur commande).
+                    for (int slice = 0; slice < 9 && fluxCmds.empty() && !input.quit; ++slice) {
+                        Sleep(20);
+                        pumpMessages();
+                        fluxServer.poll(fluxCmds);
+                        if (!fluxServer.hasClient()) break;
+                    }
+                    if (!fluxServer.hasClient() && fluxCmds.empty()) continue;
+                }
+            }
+            if (!fluxCmds.empty()) fluxLastActivity = std::chrono::steady_clock::now();
+            for (const flux_web::WebCmd& c : fluxCmds) {
+                switch (c.type) {
+                    case flux_web::CmdType::Quit:
+                        input.quit = true;
+                        break;
+                    case flux_web::CmdType::Resize:
+                        if (c.q > 0) fluxQuality = c.q;
+                        if (c.w > 0 && c.h > 0 && (c.w != static_cast<int>(sc.extent.width) || c.h != static_cast<int>(sc.extent.height))) {
+                            RECT nr{0, 0, c.w, c.h};
+                            AdjustWindowRect(&nr, WS_OVERLAPPEDWINDOW, FALSE);
+                            SetWindowPos(hwnd, nullptr, 0, 0, nr.right - nr.left, nr.bottom - nr.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                            input.resized = true;
+                        }
+                        break;
+                    case flux_web::CmdType::Orbit:
+                        sim.orbit(c.dx, c.dy);
+                        sim.touched = true;
+                        break;
+                    case flux_web::CmdType::Zoom:
+                        sim.dist = std::clamp(sim.dist / c.factor, sim.minDist(sim.focus), Sim::kMaxDist);
+                        sim.touched = true;
+                        break;
+                    case flux_web::CmdType::Goto:
+                        flyToNamedTarget(sim, ui, c.text);
+                        break;
+                    case flux_web::CmdType::Action:
+                        if (c.text == "pause_time") sim.paused = !sim.paused;
+                        else if (c.text == "cinema") ui.cinema = !ui.cinema;
+                        else if (c.text == "belts") sim.asteroidBeltGuides = !sim.asteroidBeltGuides;
+                        else if (c.text == "past") { ui.reqConstrainedPast = true; ui.reqPastGa = -6.0; sim.touched = true; }
+                        else if (c.text == "desi") { sim.cosmology = cosmo::kPresets[1].params; sim.cosmologyDirty = true; }
+                        else if (c.text == "planck") { sim.cosmology = cosmo::kPresets[0].params; sim.cosmologyDirty = true; }
+                        else if (c.text == "reset") {
+                            sim.years = kStartYears;
+                            sim.backward = false;
+                            sim.paused = true;
+                            ui.cinema = false;
+                            sim.follow(0);
+                            sim.dist = 45.0 * kAuInLy;
+                            sim.touched = true;
+                        }
+                        break;
+                    case flux_web::CmdType::MouseMove:
+                    case flux_web::CmdType::MouseBtn:
+                    case flux_web::CmdType::Wheel:
+                    case flux_web::CmdType::Key:
+                    case flux_web::CmdType::Text:
+                        fluxGuiCmds.push_back(c);
+                        break;
+                    case flux_web::CmdType::None:
+                        break;
+                }
+            }
+            if (input.quit) break;
+        }
         if (input.resized || !drawable) {
             presentPending();      // avant de refaire la chaîne d'images
             input.resized = false;
@@ -1266,7 +1423,61 @@ int runWindow(const WindowOptions& opt) {
 
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplWin32_NewFrame();
-        if (test) ImGui::GetIO().DisplaySize = {static_cast<float>(sc.extent.width), static_cast<float>(sc.extent.height)};
+        if (headless) ImGui::GetIO().DisplaySize = {static_cast<float>(sc.extent.width), static_cast<float>(sc.extent.height)};
+        if (fluxMode) {
+            ImGuiIO& fio = ImGui::GetIO();
+            fio.AddMousePosEvent(fluxMouseX, fluxMouseY);
+            for (const flux_web::WebCmd& c : fluxGuiCmds) {
+                if (c.type == flux_web::CmdType::MouseMove) {
+                    fluxMouseX = static_cast<float>(std::clamp(c.x, 0.0, static_cast<double>(sc.extent.width)));
+                    fluxMouseY = static_cast<float>(std::clamp(c.y, 0.0, static_cast<double>(sc.extent.height)));
+                    fio.AddMousePosEvent(fluxMouseX, fluxMouseY);
+                    if (fluxDrag) {
+                        sim.orbit(c.x - fluxLastX, c.y - fluxLastY);
+                        fluxLastX = c.x;
+                        fluxLastY = c.y;
+                    }
+                } else if (c.type == flux_web::CmdType::MouseBtn) {
+                    fluxMouseX = static_cast<float>(std::clamp(c.x, 0.0, static_cast<double>(sc.extent.width)));
+                    fluxMouseY = static_cast<float>(std::clamp(c.y, 0.0, static_cast<double>(sc.extent.height)));
+                    fio.AddMousePosEvent(fluxMouseX, fluxMouseY);
+                    fio.AddMouseButtonEvent(c.button, c.down);
+                    if (c.button == 0) {
+                        if (c.down && !fluxPrevWantMouse) {
+                            fluxDrag = true;
+                            fluxLastX = c.x;
+                            fluxLastY = c.y;
+                            sim.touched = true;
+                        } else if (!c.down) {
+                            fluxDrag = false;
+                        }
+                    }
+                } else if (c.type == flux_web::CmdType::Wheel) {
+                    fluxMouseX = static_cast<float>(std::clamp(c.x, 0.0, static_cast<double>(sc.extent.width)));
+                    fluxMouseY = static_cast<float>(std::clamp(c.y, 0.0, static_cast<double>(sc.extent.height)));
+                    fio.AddMousePosEvent(fluxMouseX, fluxMouseY);
+                    fio.AddMouseWheelEvent(0.0f, static_cast<float>(c.dy));
+                    if (!fluxPrevWantMouse) {
+                        if (c.ctrl) sim.zoomField(c.dy);
+                        else sim.zoom(c.dy);
+                        sim.touched = true;
+                    }
+                } else if (c.type == flux_web::CmdType::Key) {
+                    if (c.vk == VK_CONTROL) fio.AddKeyEvent(ImGuiMod_Ctrl, c.down);
+                    if (c.vk == VK_SHIFT) fio.AddKeyEvent(ImGuiMod_Shift, c.down);
+                    if (c.vk == VK_MENU) fio.AddKeyEvent(ImGuiMod_Alt, c.down);
+                    const ImGuiKey ik = winVkToImGuiKey(c.vk);
+                    if (ik != ImGuiKey_None) fio.AddKeyEvent(ik, c.down);
+                    if (c.down && !fluxPrevWantKeys) {
+                        if (c.vk == VK_SPACE) sim.paused = !sim.paused;
+                        else if (c.vk == VK_HOME) sim.follow(0);
+                    }
+                } else if (c.type == flux_web::CmdType::Text) {
+                    if (!c.text.empty()) fio.AddInputCharactersUTF8(c.text.c_str());
+                }
+            }
+            fluxGuiCmds.clear();
+        }
         ImGui::NewFrame();
         const int clicked = drawInterface(sim, ui, cam, static_cast<float>(sc.extent.width), static_cast<float>(sc.extent.height));
         if (clicked >= 0) {
@@ -1274,6 +1485,8 @@ int runWindow(const WindowOptions& opt) {
             sim.touched = true;
         }
         ImGui::Render();
+        fluxPrevWantMouse = ImGui::GetIO().WantCaptureMouse;
+        fluxPrevWantKeys = ImGui::GetIO().WantCaptureKeyboard;
         chrono.cpu("interface");
 
         gaiaSum.resetUsed();
@@ -1529,6 +1742,22 @@ int runWindow(const WindowOptions& opt) {
         blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         blit.srcOffsets[1] = blit.dstOffsets[1] = {static_cast<int32_t>(sc.extent.width), static_cast<int32_t>(sc.extent.height), 1};
         vkCmdBlitImage(cmd, final.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sc.images[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+        const bool fluxReadThisFrame = fluxMode && fluxRb.buf != VK_NULL_HANDLE && fluxServer.hasClient();
+        if (fluxReadThisFrame) {
+            VkBufferImageCopy region{};
+            region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            region.imageExtent = {sc.extent.width, sc.extent.height, 1};
+            vkCmdCopyImageToBuffer(cmd, final.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, fluxRb.buf, 1, &region);
+            VkBufferMemoryBarrier rbBarrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            rbBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            rbBarrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+            rbBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            rbBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            rbBarrier.buffer = fluxRb.buf;
+            rbBarrier.offset = 0;
+            rbBarrier.size = VK_WHOLE_SIZE;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &rbBarrier, 0, nullptr);
+        }
         transition(cmd, sc.images[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
         chrono.gpu(cmd, "copie dans la fenetre", slot);
@@ -1546,6 +1775,38 @@ int runWindow(const WindowOptions& opt) {
         submit.pSignalSemaphores = &rendered[index];
         check(vkQueueSubmit(g.queue, 1, &submit, fence[slot]), "envoi");
         chrono.cpu("envoi");
+        if (fluxMode) {
+            fluxWarmFrame = true;
+            if (fluxReadThisFrame && fluxMapped) {
+                vkWaitForFences(g.dev, 1, &fence[slot], VK_TRUE, UINT64_MAX);
+                if (flux_web::encodeJpegFromBgra(fluxMapped, static_cast<int>(sc.extent.width), static_cast<int>(sc.extent.height),
+                                                 fluxQuality, fluxRgb, fluxJpeg)) {
+                    fluxServer.sendFrame(flux_web::kTypeJpeg, fluxJpeg.data(), fluxJpeg.size());
+                }
+                ++fluxFrameCount;
+                fluxFpsTimer += dt;
+                if (fluxFpsTimer >= 0.5) {
+                    fluxFps = fluxFrameCount / fluxFpsTimer;
+                    fluxFrameCount = 0;
+                    fluxFpsTimer = 0.0;
+                }
+                fluxStateTimer += dt;
+                const std::string targetName = (sim.focus >= 0 && static_cast<size_t>(sim.focus) < sim.bodies.size())
+                                                   ? sim.bodies[static_cast<size_t>(sim.focus)].name
+                                                   : std::string("Univers");
+                const std::string stJson = flux_web::buildStateJson(
+                    targetName, frDistance(sim.dist), frDate(sim.years, sim.yearsPerSecond() < 0.02),
+                    fluxFps, ui.cinema, sim.asteroidBeltGuides, sim.paused);
+                if (fluxStateTimer >= 0.5 || stJson != fluxLastStateJson) {
+                    fluxServer.sendState(stJson);
+                    fluxLastStateJson = stJson;
+                    fluxStateTimer = 0.0;
+                }
+                // Cadence douce <= 60 ips en flux actif pour préserver le pont et la carte.
+                const double elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count();
+                if (elapsedMs < 15.0) Sleep(static_cast<DWORD>(15.0 - elapsedMs));
+            }
+        }
         // Affichage remis au tour suivant, après le travail du processeur qui ne touche pas à la carte (gestes, date, caméra,
         // choix des étoiles) : ce travail se fait pendant que la carte dessine cette image (cadence, 20/11/2026 : l'affichage
         // attendait la fin du dessin, et tout ce travail venait après). Affichée au plus quelques ms plus tard.
@@ -1566,7 +1827,7 @@ int runWindow(const WindowOptions& opt) {
         if (test && opt.stopAfter > 0 && ++loops >= opt.stopAfter) break;      // contrôle : image prise en route, calcul en cours compris      // contrôle : les images ne comptent qu'une fois la date atteinte et calculée
         ++shown;
         titleTimer += dt;
-        if (!test && titleTimer > 0.5) {
+        if (!headless && titleTimer > 0.5) {
             char title[120];
             std::snprintf(title, sizeof(title), "Univers  |  %.0f images par seconde", shown / titleTimer);
             SetWindowTextA(hwnd, title);
@@ -1736,6 +1997,8 @@ int runWindow(const WindowOptions& opt) {
     orbits.release(g);
     sky.release(g);
     sr.release(g);
+    releaseFluxRb();
+    fluxServer.stop();
     hdr.release(g);
     final.release(g);
     destroySwapchain(g, sc);

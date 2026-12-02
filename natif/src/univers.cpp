@@ -41,6 +41,14 @@ int main(int argc, char** argv) {
         wopt.starsPath = exeDir() + "/etoiles.bin";
         return runWindow(wopt);
     }
+    if (argc >= 3 && std::string(argv[1]) == "--flux-web") {
+        wopt.starsPath = exeDir() + "/etoiles.bin";
+        for (int i = 3; i < argc; ++i) {
+            if (std::string(argv[i]) == "--validation") gValidation = std::max(gValidation, 1);
+            else if (std::string(argv[i]) == "--validation-gpu") gValidation = 2;
+        }
+        return validationVerdict(runWindow(wopt));
+    }
     // Contrôle sans fenêtre ni carte graphique : une image de l'écran de chargement (chargement.h).
     //   univers --chargement-capture f.ppm [part 0 à 1] [secondes]
     if (argc >= 3 && std::string(argv[1]) == "--chargement-capture") {
@@ -60,6 +68,7 @@ int main(int argc, char** argv) {
         const std::string k = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : "";
         if (k == "--fenetre") window = true;
+        else if (k == "--flux-web") { window = true; ++i; }
         else if (k == "--validation") gValidation = std::max(gValidation, 1);      // validation Vulkan (commun.h)
         else if (k == "--validation-gpu") gValidation = 2;      // et bornes des shaders, contrôlées sur la carte (lent)
         else if (k == "--fenetre-test") { window = true; testFrames = std::max(1, std::atoi(v)); ++i; }

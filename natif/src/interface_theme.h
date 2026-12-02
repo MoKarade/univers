@@ -28,11 +28,11 @@ inline ImU32 kFaint = rgb(ui_outils::palette::kFaint);      // était 98,108,130
 inline ImU32 kAccent = IM_COL32(255, 186, 96, 255);      // sélection, « maintenant », bouton actif
 inline ImU32 kAccentSoft = IM_COL32(255, 186, 96, 46);
 inline ImU32 kWhatIf = IM_COL32(110, 215, 235, 230);      // « et si… »
-inline ImU32 kSurface = rgb(ui_outils::palette::kSurface, ui_outils::palette::kSurfaceAlpha);        // fond des cartes posées sur le ciel
-inline ImU32 kSurfaceHi = IM_COL32(20, 26, 42, 245);      // menus, fenêtres au premier plan
-inline ImU32 kLine = IM_COL32(255, 255, 255, 20);         // bord fin
-inline ImU32 kHover = IM_COL32(255, 255, 255, 16);
-inline ImU32 kShadow = IM_COL32(0, 0, 0, 90);
+inline ImU32 kSurface = IM_COL32(7, 11, 22, 204);          // verre cosmique translucide (rgba(7,11,22,0.80))
+inline ImU32 kSurfaceHi = IM_COL32(10, 15, 29, 244);       // menus, fenêtres au premier plan
+inline ImU32 kLine = IM_COL32(170, 200, 255, 41);          // bordure fine cosmique (rgba(170,200,255,0.16))
+inline ImU32 kHover = IM_COL32(170, 200, 255, 26);
+inline ImU32 kShadow = IM_COL32(0, 0, 0, 80);
 // Statuts : palette d'Okabe et Ito (2008), conçue pour rester distincte avec un daltonisme, éclaircie pour un fond sombre.
 // Le statut est aussi toujours écrit en mot (pastille, tuile) : la couleur n'est jamais la seule information.
 inline ImU32 kMesure = IM_COL32(86, 200, 170, 255);      // vert bleuté
@@ -47,10 +47,10 @@ inline void appliquerContraste(bool fort) {
     kText = fort ? rgb(kTextFort) : rgb(ui_outils::palette::kText);
     kMuted = fort ? rgb(kMutedFort) : rgb(ui_outils::palette::kMuted);
     kFaint = fort ? rgb(kFaintFort) : rgb(ui_outils::palette::kFaint);
-    kSurface = fort ? rgb(kSurfaceFort, kSurfaceAlphaFort) : rgb(ui_outils::palette::kSurface, kSurfaceAlpha);
-    kSurfaceHi = fort ? IM_COL32(8, 10, 18, 255) : IM_COL32(20, 26, 42, 245);
-    kLine = fort ? IM_COL32(255, 255, 255, 90) : IM_COL32(255, 255, 255, 20);
-    kHover = fort ? IM_COL32(255, 255, 255, 40) : IM_COL32(255, 255, 255, 16);
+    kSurface = fort ? rgb(kSurfaceFort, kSurfaceAlphaFort) : IM_COL32(7, 11, 22, 204);
+    kSurfaceHi = fort ? IM_COL32(8, 10, 18, 255) : IM_COL32(10, 15, 29, 244);
+    kLine = fort ? IM_COL32(255, 255, 255, 105) : IM_COL32(170, 200, 255, 41);
+    kHover = fort ? IM_COL32(255, 255, 255, 42) : IM_COL32(170, 200, 255, 26);
     kInconnu = fort ? IM_COL32(200, 206, 220, 255) : IM_COL32(150, 158, 176, 255);
 }
 
@@ -80,7 +80,7 @@ const ImU32 kInk = IM_COL32(206, 218, 240, 255);
 
 // Réglages du menu Accessibilité, gardés d'un lancement à l'autre (accessibilite.txt à côté du programme).
 struct Accessibilite {
-    float texte = 1.25f;             // taille du texte : 1 (normal), 1,25 (grand, par défaut : Marc, 28/11), 1,5 (très grand)
+    float texte = 1.0f;              // taille du texte : 1 (normal, compact), 1,25 (grand), 1,5 (très grand)
     bool contraste = false;          // contraste renforcé
     bool mouvementsReduits = false;  // vols courts, pas de rotation automatique pendant les visites
 };
@@ -152,10 +152,10 @@ inline void loadFonts(ImFont*& normal, ImFont*& big) {
         return f;
     };
     if (std::ifstream(regular).good()) {
-        normal = add(regular, 17.0f);
-        big = add(semibold, 25.0f);
-        gFontSmall = add(regular, 14.0f);
-        gFontBold = add(semibold, 17.0f);
+        normal = add(regular, 15.5f);
+        big = add(semibold, 21.0f);
+        gFontSmall = add(regular, 13.0f);
+        gFontBold = add(semibold, 15.5f);
         gIcons = icons != nullptr;
     }
     if (!normal) {
@@ -172,33 +172,33 @@ inline std::string iconLabel(const char* icon, const char* word) { return gIcons
 
 inline void applyStyle() {
     ImGuiStyle& st = ImGui::GetStyle();
-    st.WindowRounding = 14;
-    st.ChildRounding = 10;
-    st.FrameRounding = 9;
-    st.GrabRounding = 9;
-    st.PopupRounding = 12;
-    st.TabRounding = 9;
-    st.ScrollbarRounding = 9;
+    st.WindowRounding = 10;
+    st.ChildRounding = 8;
+    st.FrameRounding = 6;
+    st.GrabRounding = 6;
+    st.PopupRounding = 10;
+    st.TabRounding = 6;
+    st.ScrollbarRounding = 6;
     st.WindowBorderSize = 1;
     st.PopupBorderSize = 1;
     st.FrameBorderSize = 0;
-    st.WindowPadding = {16, 14};
-    st.FramePadding = {11, 7};
-    st.ItemSpacing = {10, 8};
-    st.ItemInnerSpacing = {8, 6};
-    st.CellPadding = {8, 5};
-    st.IndentSpacing = 18;
-    st.ScrollbarSize = 10;
-    st.GrabMinSize = 12;
+    st.WindowPadding = {11, 8};
+    st.FramePadding = {8, 5};
+    st.ItemSpacing = {7, 5};
+    st.ItemInnerSpacing = {6, 4};
+    st.CellPadding = {6, 4};
+    st.IndentSpacing = 14;
+    st.ScrollbarSize = 9;
+    st.GrabMinSize = 10;
     st.SeparatorTextBorderSize = 1;
-    st.SeparatorTextPadding = {0, 6};
+    st.SeparatorTextPadding = {0, 4};
     st.SelectableTextAlign = {0, 0.5f};
     ImVec4* c = st.Colors;
     using theme::v4;
     c[ImGuiCol_WindowBg] = v4(theme::kSurface);
     c[ImGuiCol_ChildBg] = {0, 0, 0, 0};
     c[ImGuiCol_PopupBg] = v4(theme::kSurfaceHi);
-    c[ImGuiCol_Border] = v4(IM_COL32(255, 255, 255, 26));
+    c[ImGuiCol_Border] = v4(theme::kLine);
     c[ImGuiCol_Text] = v4(theme::kText);
     c[ImGuiCol_TextDisabled] = v4(theme::kMuted);
     c[ImGuiCol_FrameBg] = v4(IM_COL32(255, 255, 255, 14));

@@ -22,7 +22,7 @@ namespace univers {
 
 struct BacState {
     int tab = 0;               // 0 Astre, 1 Univers, 2 Réglages
-    bool open = true;
+    bool open = false;         // fermé au démarrage : > 90 % de l'écran laissé au ciel
     bool showOrbit = true;     // orbite de l'astre suivi tracée dans la vue
     int lastFocus = -1;
     int epoch = -1;            // époque choisie sur la frise (rang dans kEpochs), -1 : aucune
@@ -197,31 +197,33 @@ inline void jumpToConstrainedPast(Sim& sim, double tGa) {
 // Les gestes de l'ancienne fiche : s'approcher, revenir, prochaine éclipse, revenir au Soleil.
 inline void bodyActions(Sim& sim, UiState& ui, int f) {
     const Body& b = sim.bodies[static_cast<size_t>(f)];
+    const float maxX = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
     bool line = false;
-    auto next = [&]() { if (line) ImGui::SameLine(); line = true; };
+    auto btn = [&](const char* label) {
+        const float w = ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        if (line && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + w <= maxX)
+            ImGui::SameLine();
+        line = true;
+        return ImGui::Button(label);
+    };
     if (sim.dist > 1.5 * sim.arriveDist(f, 1e300) && !sim.flying) {
-        next();
-        if (ImGui::Button(gIcons ? (std::string(ico::kZoomIn) + "  S'en approcher").c_str() : "S'en approcher")) goToBody(sim, ui, f);
+        if (btn(gIcons ? (std::string(ico::kZoomIn) + "  S'en approcher").c_str() : "S'en approcher")) goToBody(sim, ui, f);
     }
     if (sim.passeContraint.pret() && b.kind == Kind::Galaxy &&
         (b.name == "Andromède (M31)" || b.name == "Centre de la Voie lactée")) {
-        next();
-        if (ImGui::Button("Passé contraint (−13,2 → −1 Ga)")) jumpToConstrainedPast(sim, -6.0);
+        if (btn("Passé contraint (−13,2 → −1 Ga)")) jumpToConstrainedPast(sim, -6.0);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kPasseStatut);
     }
     // Planètes connues de cette étoile (exoplanetes.h) : vol jusqu'à 4 fois la plus grande orbite.
     if (b.planetsReachLy > 0 && sim.dist > 20.0 * b.planetsReachLy && !sim.flying) {
-        next();
-        if (ImGui::Button("Voir ses planètes")) sim.flyTo(f, 4.0 * b.planetsReachLy);
+        if (btn("Voir ses planètes")) sim.flyTo(f, 4.0 * b.planetsReachLy);
     }
     // Trou noir central de masse mesurée (trous_noirs.h) : vol jusqu'à 40 rayons de Schwarzschild, l'anneau de photons en vue.
     if (b.blackHole >= 0 && sim.dist > 400.0 * b.blackHoleRsLy && !sim.flying) {
-        next();
-        if (ImGui::Button("Voir son trou noir")) sim.flyTo(f, 40.0 * b.blackHoleRsLy);
+        if (btn("Voir son trou noir")) sim.flyTo(f, 40.0 * b.blackHoleRsLy);
     }
     if (!sim.history.empty()) {
-        next();
-        if (ImGui::Button(gIcons ? (std::string(ico::kBack) + "  Retour").c_str() : "← Retour")) {
+        if (btn(gIcons ? (std::string(ico::kBack) + "  Retour").c_str() : "← Retour")) {
             ui.tour = -1;
             sim.back();
         }
@@ -230,14 +232,12 @@ inline void bodyActions(Sim& sim, UiState& ui, int f) {
     if ((naif == eph::kEarth || naif == eph::kMoon) && b.kind == Kind::Planet) {
         const int ne = nextEclipse(sim.years);
         if (ne >= 0) {
-            next();
-            if (ImGui::Button("Prochaine éclipse")) showEclipse(sim, ui, ne);
+            if (btn("Prochaine éclipse")) showEclipse(sim, ui, ne);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kEclipses[ne].label);
         }
     }
     if (f != 0 && sim.visible(0)) {
-        next();
-        if (ImGui::Button(gIcons ? (std::string(ico::kSun) + "  Revenir au Soleil").c_str() : "Revenir au Soleil")) goToBody(sim, ui, 0, 45.0 * kAuInLy);
+        if (btn(gIcons ? (std::string(ico::kSun) + "  Revenir au Soleil").c_str() : "Revenir au Soleil")) goToBody(sim, ui, 0, 45.0 * kAuInLy);
     }
 }
 
@@ -263,37 +263,37 @@ inline void tabBody(Sim& sim, UiState& ui, const Camera& cam) {
     // L'essentiel d'abord : les chiffres-clés en tuiles (survol : d'où vient chaque chiffre).
     drawKeyFacts(sim, ui, f);
     ImGui::Spacing();
-    const BodyText* bt = bodyText(b.name);
-    if (bt && bt->image && gUiImages) {
-        if (const UiImages::Entry* e = gUiImages->get(bt->image)) {
-            const float wImg = ImGui::GetContentRegionAvail().x;
-            const float hImg = wImg * static_cast<float>(e->h) / static_cast<float>(std::max(1, e->w));
-            const ImVec2 p0 = ImGui::GetCursorScreenPos();
-            ImGui::Dummy({wImg, hImg});
-            ImGui::GetWindowDrawList()->AddImageRounded(reinterpret_cast<ImTextureID>(e->set), p0, {p0.x + wImg, p0.y + hImg}, {0, 0}, {1, 1},
-                                                        IM_COL32_WHITE, px(ui, 10));
-            smallNote("Carte de sa surface (Solar System Scope, CC BY 4.0, d'après la NASA).", theme::kFaint);
+    if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+    if (ImGui::CollapsingHeader("Détails, orbite et fiche complète##fiche-det", ficheTout() ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
+        const BodyText* bt = bodyText(b.name);
+        if (bt && bt->image && gUiImages) {
+            if (const UiImages::Entry* e = gUiImages->get(bt->image)) {
+                const float wImg = ImGui::GetContentRegionAvail().x;
+                const float hImg = wImg * static_cast<float>(e->h) / static_cast<float>(std::max(1, e->w));
+                const ImVec2 p0 = ImGui::GetCursorScreenPos();
+                ImGui::Dummy({wImg, hImg});
+                ImGui::GetWindowDrawList()->AddImageRounded(reinterpret_cast<ImTextureID>(e->set), p0, {p0.x + wImg, p0.y + hImg}, {0, 0}, {1, 1},
+                                                            IM_COL32_WHITE, px(ui, 8));
+                smallNote("Carte de sa surface (Solar System Scope, CC BY 4.0, d'après la NASA).", theme::kFaint);
+            }
         }
+        drawSummaryText(bt ? bt->text : b.cluster ? clusterText() : b.structure ? structureText() : kindText(static_cast<int>(b.kind)), f);
+        if (b.kind == Kind::Planet) {
+            if (!b.hasPhotometry && b.radiusKm > 0)
+                smallNote("Surface non cartographiée : sphère éclairée par le Soleil en teinte neutre ; éclat de point calculé depuis son rayon mesuré avec albédo supposé (0,15).", theme::kSuppose);
+            else if (!b.hasPhotometry)
+                smallNote("Rayon et éclat non mesurés : repère faible à sa position mesurée (albédo supposé).", theme::kSuppose);
+            else if (b.tint[0] < 0)
+                smallNote("Surface non cartographiée ici : sphère éclairée par le Soleil en teinte neutre ; éclat global mesuré (NASA).", theme::kSuppose);
+        }
+        if ((b.kind == Kind::Sun || b.kind == Kind::Planet || b.kind == Kind::Asteroid) && sim.asteroidBeltGuides && sim.dist < 0.1)
+            smallNote("Ceintures d'astéroïdes, Kuiper et comètes : mode Ceintures repères actif (repère amplifié ; basculable vers lumière réelle pure dans Réglages).", theme::kSuppose);
+        ImGui::Spacing();
+        if (b.kind == Kind::Sun || b.kind == Kind::Star) cycleSection(sim, ui, f);      // cycle de vie (interface_cycle.h)
+        if (ImGui::CollapsingHeader("Orbite : courbe et analyse")) bodyOrbit(sim, ui, b, f);
+        if (ImGui::CollapsingHeader("Valeurs")) cardRows(sim, ui, cam, f);
+        drawFiche(sim, ui, f);      // fiche complète : données publiées (fiches/*.tsv) et grandeurs calculées ici
     }
-    ImGui::Spacing();
-    drawSummaryText(bt ? bt->text : b.cluster ? clusterText() : b.structure ? structureText() : kindText(static_cast<int>(b.kind)), f);
-    if (b.kind == Kind::Planet) {
-        if (!b.hasPhotometry && b.radiusKm > 0)
-            smallNote("Surface non cartographiée : sphère éclairée par le Soleil en teinte neutre ; éclat de point calculé depuis son rayon mesuré avec albédo supposé (0,15).", theme::kSuppose);
-        else if (!b.hasPhotometry)
-            smallNote("Rayon et éclat non mesurés : repère faible à sa position mesurée (albédo supposé).", theme::kSuppose);
-        else if (b.tint[0] < 0)
-            smallNote("Surface non cartographiée ici : sphère éclairée par le Soleil en teinte neutre ; éclat global mesuré (NASA).", theme::kSuppose);
-    }
-    if ((b.kind == Kind::Sun || b.kind == Kind::Planet || b.kind == Kind::Asteroid) && sim.asteroidBeltGuides && sim.dist < 0.1)
-        smallNote("Ceintures d'astéroïdes, Kuiper et comètes : mode Ceintures repères actif (repère amplifié ; basculable vers lumière réelle pure dans Réglages).", theme::kSuppose);
-    ImGui::Spacing();
-
-    if (b.kind == Kind::Sun || b.kind == Kind::Star) cycleSection(sim, ui, f);      // cycle de vie (interface_cycle.h)
-    // Le détail ensuite, replié : la courbe de l'orbite, puis toutes les valeurs avec leur source.
-    if (ImGui::CollapsingHeader("Orbite : courbe et analyse")) bodyOrbit(sim, ui, b, f);
-    if (ImGui::CollapsingHeader("Valeurs", ImGuiTreeNodeFlags_DefaultOpen)) cardRows(sim, ui, cam, f);
-    drawFiche(sim, ui, f);      // fiche complète : données publiées (fiches/*.tsv) et grandeurs calculées ici
 }
 
 // Courbe de l'orbite de l'astre suivi et son analyse (réelle, et « et si… » avec les réglages).
@@ -677,21 +677,24 @@ inline void drawObjectOrbit(Sim& sim, UiState& ui, const Camera& cam, float w, f
     draw(tr.g, theme::alpha(theme::kAccent, 0.67f), false);
 }
 
-// Colonne des trois onglets, sur le bord droit, quand le panneau est fermé.
+// Colonne discrète des trois onglets, sur le bord droit, quand le panneau est fermé.
 inline void drawRail(UiState& ui, float w, float h, ImGuiWindowFlags fixed) {
-    ImGui::SetNextWindowPos({w - px(ui, 16), h * 0.42f}, 0, {1, 0.5f});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 6), px(ui, 6)});
+    ImGui::SetNextWindowPos({w - px(ui, 12), h * 0.48f}, 0, {1, 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 4), px(ui, 4)});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::v4(theme::alpha(theme::kSurface, 0.72f)));
     ImGui::Begin("colonne", nullptr, fixed);
     cardShadow();
     const char* labels[] = {"Astre", "Univers", "Réglages"};
     const char* icons[] = {ico::kInfo, ico::kGlobe, ico::kLayers};
     const char* tips[] = {"Fiche de l'astre suivi", "L'univers à l'époque choisie sur la frise", "Réglages : et si l'univers était différent ?"};
+    const float btnSize = ImGui::GetFrameHeight();
     for (int i = 0; i < 3; ++i)
-        if (iconButton(labels[i], icons[i], labels[i], tips[i], false, ImGui::GetFrameHeight() * 1.15f)) {
+        if (iconButton(labels[i], icons[i], labels[i], tips[i], false, btnSize)) {
             gBac.open = true;
             gBac.tab = i;
         }
     ImGui::End();
+    ImGui::PopStyleColor();
     ImGui::PopStyleVar();
     gBac.panelLeft = w;
 }
@@ -711,15 +714,16 @@ inline void panelTestHook(Sim& sim) {
         const std::string part = s.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
         const size_t colon = part.find(':');
         const std::string key = part.substr(0, colon), val = colon == std::string::npos ? "" : part.substr(colon + 1);
-        if (key == "astre") gBac.tab = 0;
-        else if (key == "univers") { gBac.tab = 1; if (!val.empty()) gBac.epoch = std::clamp(std::atoi(val.c_str()), 0, kEpochCount - 1); }
+        if (key == "astre") { gBac.tab = 0; gBac.open = true; }
+        else if (key == "univers") { gBac.tab = 1; gBac.open = true; if (!val.empty()) gBac.epoch = std::clamp(std::atoi(val.c_str()), 0, kEpochCount - 1); }
         else if (key == "passe") {
             gBac.tab = 1;
+            gBac.open = true;
             gBac.epoch = -1;
             const double tGa = val.empty() ? -6.0 : std::atof(val.c_str());
             jumpToConstrainedPast(sim, tGa);
         }
-        else if (key == "reglages") gBac.tab = 2;
+        else if (key == "reglages") { gBac.tab = 2; gBac.open = true; }
         else if (key == "ferme") gBac.open = false;
         else if (key == "halo") gBac.sandbox.haloFactor = static_cast<float>(std::atof(val.c_str()));
         else if (key == "w0") { sim.cosmology.w0 = std::atof(val.c_str()); sim.cosmologyDirty = true; }
@@ -734,6 +738,23 @@ inline void panelTestHook(Sim& sim) {
 
 inline void drawPanel(Sim& sim, UiState& ui, const Camera& cam, float w, float h, float top, float bottom) {
     panelTestHook(sim);
+    if (ui.reqConstrainedPast) {
+        ui.reqConstrainedPast = false;
+        jumpToConstrainedPast(sim, ui.reqPastGa);
+        gBac.open = true;
+        gBac.tab = 1;
+        gBac.epoch = -1;
+    }
+    if (ui.reqTogglePanel) {
+        ui.reqTogglePanel = false;
+        gBac.open = !gBac.open;
+    }
+    if (ui.reqPanelTab >= 0) {
+        gBac.tab = std::clamp(ui.reqPanelTab, 0, 2);
+        gBac.open = true;
+        ui.reqPanelTab = -1;
+    }
+    ui.panelOpen = gBac.open;
     if (sim.focus != gBac.lastFocus) {
         gBac.lastFocus = sim.focus;
         if (gBac.tab != 0 && !ImGui::GetIO().WantCaptureMouse) gBac.tab = 0;      // un nouvel astre : sa fiche
@@ -744,8 +765,8 @@ inline void drawPanel(Sim& sim, UiState& ui, const Camera& cam, float w, float h
         drawRail(ui, w, h, flags | ImGuiWindowFlags_AlwaysAutoResize);
         return;
     }
-    const float pw = std::min(px(ui, 440), w * 0.4f);
-    ImGui::SetNextWindowPos({w - px(ui, 16), top}, 0, {1, 0});
+    const float pw = std::min(px(ui, 300), w * 0.34f);
+    ImGui::SetNextWindowPos({w - px(ui, 12), top}, 0, {1, 0});
     ImGui::SetNextWindowSize({pw, std::max(px(ui, 200), bottom - top)});
     ImGui::Begin("panneau", nullptr, flags);
     cardShadow();

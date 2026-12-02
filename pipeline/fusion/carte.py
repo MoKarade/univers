@@ -205,15 +205,26 @@ def lire_etat_pause(chemin: str = PAUSE) -> dict:
     }
 
 
-def poser_pause(raison: str = 'pause demandée par Marc', chemin: str = PAUSE, *, auto: bool = False) -> str:
+def poser_pause(
+    raison: str = 'pause demandée par Marc',
+    chemin: str = PAUSE,
+    *,
+    auto: bool = False,
+    proteger_prefixes_auto: Iterable[str] = (),
+) -> str:
     """Écrit atomiquement le fichier de pause GPU (`C:/tmp/natif/pause_carte.txt`).
 
-    Si `auto=True`, écrit le préfixe `auto:<raison>|<horodatage>` et ne remplace JAMAIS une pause manuelle existante.
+    Si `auto=True`, écrit le préfixe `auto:<raison>|<horodatage>` et ne remplace JAMAIS une pause manuelle existante
+    (ni une pause auto correspondant à `proteger_prefixes_auto`, ex. `('auto:web-live',)`).
     """
     if auto:
         etat = lire_etat_pause(chemin)
         if etat['actif'] and etat['mode'] == 'manuel':
             return chemin
+        if etat['actif'] and etat['mode'] == 'auto' and proteger_prefixes_auto:
+            premiere = etat['brut'].splitlines()[0].strip() if etat['brut'] else ''
+            if any(p and premiere.startswith(p) for p in proteger_prefixes_auto):
+                return chemin
     dossier = os.path.dirname(os.path.abspath(chemin))
     if dossier:
         os.makedirs(dossier, exist_ok=True)
@@ -229,13 +240,32 @@ def poser_pause(raison: str = 'pause demandée par Marc', chemin: str = PAUSE, *
     return chemin
 
 
-def lever_pause(chemin: str = PAUSE, *, seulement_si_auto: bool = False) -> bool:
-    """Supprime le fichier de pause GPU. Si `seulement_si_auto=True`, ne touche JAMAIS à une pause manuelle."""
+def lever_pause(
+    chemin: str = PAUSE,
+    *,
+    seulement_si_auto: bool = False,
+    prefixe_auto: str = 'auto:',
+    exclure_prefixes_auto: Iterable[str] = (),
+) -> bool:
+    """Supprime le fichier de pause GPU.
+
+    - Si `seulement_si_auto=True`, ou si `prefixe_auto != 'auto:'`, ou si `exclure_prefixes_auto` est renseigné :
+      ne touche JAMAIS à une pause manuelle, et ne retire la pause automatique que si sa première ligne
+      commence par `prefixe_auto` et ne commence par aucun préfixe de `exclure_prefixes_auto`.
+    - Permet au gardien et au pont web (`auto:web-live`) de ne lever chacun que leur propre pause.
+    """
     if not chemin or not os.path.exists(chemin):
         return False
-    if seulement_si_auto:
+    exclusions = tuple(exclure_prefixes_auto or ())
+    filtrage_auto = seulement_si_auto or (prefixe_auto != 'auto:') or bool(exclusions)
+    if filtrage_auto:
         etat = lire_etat_pause(chemin)
         if etat['mode'] != 'auto':
+            return False
+        premiere = etat['brut'].splitlines()[0].strip() if etat['brut'] else ''
+        if prefixe_auto and not premiere.startswith(prefixe_auto):
+            return False
+        if any(ex and premiere.startswith(ex) for ex in exclusions):
             return False
     os.remove(chemin)
     return True
@@ -688,6 +718,8 @@ def main(argv: list[str] | None = None) -> int:
     grp.add_argument('--verifier-capteurs', action='store_true',
                      help='Vérifie jeux/plein-écran/GPU/temp/disque en ignorant pause_carte.txt (pour le gardien)')
     ap.add_argument('--fichier-pause', default=PAUSE, help='Chemin du fichier de pause (défaut : C:/tmp/natif/pause_carte.txt)')
+    ap.add_argument('--prefixe-auto', default='auto:',
+                    help='Préfixe de pause auto ciblé par --reprendre-auto (défaut : auto:, ex. auto:web-live)')
     args = ap.parse_args(argv)
 
     if args.pause is not None:
@@ -703,8 +735,8 @@ def main(argv: list[str] | None = None) -> int:
         print('pause levée' if etait else 'aucune pause active')
         return 0
     if args.reprendre_auto:
-        etait = lever_pause(chemin=args.fichier_pause, seulement_si_auto=True)
-        print('pause auto levée' if etait else 'inchangé (absent ou pause manuelle)')
+        etait = lever_pause(chemin=args.fichier_pause, seulement_si_auto=True, prefixe_auto=args.prefixe_auto)
+        print('pause auto levée' if etait else 'inchangé (absent, préfixe différent ou pause manuelle)')
         return 0
 
     r = prise(pause_fichier=args.fichier_pause, ignorer_fichier_pause=args.verifier_capteurs)

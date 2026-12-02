@@ -20,26 +20,32 @@ inline void drawTile(const UiState& ui, const Tuile& t, float w) {
     ImFont* fb = gFontBold ? gFontBold : ImGui::GetFont();
     const float scale = ImGui::GetIO().FontGlobalScale;
     const float hs = fs->FontSize * scale, hb = fb->FontSize * scale;
-    const float pad = px(ui, 10), h = pad * 2 + hs + hb + px(ui, 4);
+    const float pad = px(ui, 8), h = pad * 2 + hs + hb + px(ui, 3);
     ImGui::InvisibleButton(t.label.c_str(), {w, h});
     const bool hov = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, {p.x + w, p.y + h}, hov ? IM_COL32(255, 255, 255, 22) : IM_COL32(255, 255, 255, 12), px(ui, 10));
-    const std::string up = ui_outils::majuscules(t.label);
-    dl->AddText(fs, hs, {p.x + pad, p.y + pad}, theme::kFaint, up.c_str());
-    // La valeur, réduite au besoin pour tenir dans la tuile.
-    const float avail = w - 2 * pad - px(ui, 12);
-    float size = hb;
-    const float need = fb->CalcTextSizeA(size, FLT_MAX, 0, t.valeur.c_str()).x;
-    if (need > avail) size = std::max(hs, size * avail / need);
-    dl->AddText(fb, size, {p.x + pad, p.y + pad + hs + px(ui, 4) + (hb - size)}, theme::kText, t.valeur.c_str());
+    dl->AddRectFilled(p, {p.x + w, p.y + h}, hov ? IM_COL32(255, 255, 255, 22) : IM_COL32(255, 255, 255, 12), px(ui, 8));
+    float statusReserve = 0.0f;
     if (t.statut != ui_outils::Statut::Aucun) {      // le statut en mot, pas seulement en couleur (lisible sans distinguer les couleurs)
         const char* mot = ui_outils::statutMot(t.statut);
         const float mw = fs->CalcTextSizeA(hs, FLT_MAX, 0, mot).x;
         const ImU32 c = theme::statutCouleur(t.statut);
+        statusReserve = mw + px(ui, 14);
         dl->AddCircleFilled({p.x + w - pad - mw - px(ui, 7), p.y + pad + hs * 0.5f}, px(ui, 3.0f), c);
         dl->AddText(fs, hs, {p.x + w - pad - mw, p.y + pad}, c, mot);
     }
+    const std::string up = ui_outils::majuscules(t.label);
+    dl->PushClipRect({p.x + pad, p.y + pad}, {std::max(p.x + pad, p.x + w - pad - statusReserve), p.y + pad + hs + px(ui, 2)}, true);
+    dl->AddText(fs, hs, {p.x + pad, p.y + pad}, theme::kFaint, up.c_str());
+    dl->PopClipRect();
+    // La valeur, réduite au besoin et bornée pour ne jamais déborder de la tuile.
+    const float avail = std::max(px(ui, 24), w - 2 * pad);
+    float size = hb;
+    const float need = fb->CalcTextSizeA(size, FLT_MAX, 0, t.valeur.c_str()).x;
+    if (need > avail) size = std::max(hs * 0.90f, size * avail / need);
+    dl->PushClipRect({p.x + pad, p.y + pad + hs}, {p.x + w - pad, p.y + h}, true);
+    dl->AddText(fb, size, {p.x + pad, p.y + pad + hs + px(ui, 3) + (hb - size)}, theme::kText, t.valeur.c_str());
+    dl->PopClipRect();
     if (hov) {
         ImGui::BeginTooltip();
         ImGui::TextUnformatted(t.label.c_str());
@@ -141,16 +147,18 @@ inline std::vector<Tuile> keyFacts(const Sim& sim, int f) {
     return out;
 }
 
-// Les tuiles en grille de deux colonnes.
+// Les tuiles en grille : 1 colonne pleine largeur dans le panneau compact (≤ 320 px), 2 colonnes sinon.
 inline void drawKeyFacts(const Sim& sim, const UiState& ui, int f) {
     const std::vector<Tuile> facts = keyFacts(sim, f);
     if (facts.empty()) return;
-    const float gap = px(ui, 8);
-    const float w = (ImGui::GetContentRegionAvail().x - gap) * 0.5f;
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const float gap = px(ui, 6);
+    const bool twoCols = availW >= px(ui, 320);
+    const float w = twoCols ? (availW - gap) * 0.5f : availW;
     for (size_t i = 0; i < facts.size(); ++i) {
-        if (i % 2) ImGui::SameLine(0, gap);
+        if (twoCols && (i % 2)) ImGui::SameLine(0, gap);
         ImGui::PushID(static_cast<int>(i));
-        drawTile(ui, facts[i], facts.size() == 1 ? w * 2 + gap : w);
+        drawTile(ui, facts[i], (twoCols && facts.size() == 1) ? availW : w);
         ImGui::PopID();
     }
 }
