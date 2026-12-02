@@ -554,7 +554,7 @@ void main(){ float e=aEl.x; float M=mod(aEl.y+aEl.z*uT,6.2831853); float E=M+e*s
   const dotsU = c => ({ uOpacity: U(1), uDpr: U(1), uZ: U(1), uColor: U(new THREE.Color(c[0], c[1], c[2])) });
   const oortU = dotsU([0.5, 0.62, 0.8]);
   const oort = pts({ position: [G.oort.pos, 3], aLook: [G.oort.look, 2] }, mk(SH.dots, oortU), 10); R.oortDirty = () => { oort.geometry.attributes.position.needsUpdate = true; oort.geometry.attributes.aLook.needsUpdate = true; };
-  const beltU = dotsU([0.74, 0.66, 0.56]), kuiperU = dotsU([0.56, 0.66, 0.8]);
+  const beltU = dotsU([0.82, 0.72, 0.58]), kuiperU = dotsU([0.62, 0.78, 0.96]);
   beltU.uZ.value = 0; kuiperU.uZ.value = 0;
   const AST = decodeBodies('AST'), TNO = decodeBodies('TNO'); R.AST = AST; R.TNO = TNO;
   AST.count = Math.round(AST.N * (Q.bodies || 1)); TNO.count = Math.round(TNO.N * (Q.bodies || 1));
@@ -581,6 +581,7 @@ void main(){ float e=aEl.x; float M=mod(aEl.y+aEl.z*uT,6.2831853); float E=M+e*s
   R.BHS = { N: DATA.BHS.n, pos: f32(DATA.BHS.pos) }; R.BHM = { N: DATA.BHM.n, pos: new Float32Array(DATA.BHM.n * 3) };
   { const d = f32(DATA.BHM.dir), k = f32(DATA.BHM.dist); for (let i = 0; i < R.BHM.N; i++) { R.BHM.pos[i * 3] = d[i * 3] * k[i]; R.BHM.pos[i * 3 + 1] = d[i * 3 + 1] * k[i]; R.BHM.pos[i * 3 + 2] = d[i * 3 + 2] * k[i]; } }
   const bhsU = dotsU([1.0, 0.5, 0.16]), bhs = pts({ position: [R.BHS.pos, 3], aLook: [mkLook(R.BHS.N, 2.7, 1), 2] }, mk(SH.dots, bhsU), 9);
+  R.setBHS = posArr => { const n = Math.floor(posArr.length / 3); R.BHS.N = n; R.BHS.pos = posArr; bhs.geometry.setAttribute('position', new THREE.BufferAttribute(posArr, 3)); bhs.geometry.setAttribute('aLook', new THREE.BufferAttribute(mkLook(n, 2.7, 1), 2)); };
   const bhmU = dotsU([1.0, 0.5, 0.16]), bhm = pts({ position: [R.BHM.pos, 3], aLook: [mkLook(R.BHM.N, 2.5, 1), 2] }, mk(SH.dots, bhmU), 9); R.bhmDirty = () => { bhm.geometry.attributes.position.needsUpdate = true; };
   // orbite de l'objet sélectionné (astéroïde, objet lointain, comète) : ellipse complète autour du Soleil
   const selLineG = new THREE.BufferGeometry(); selLineG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(257 * 3), 3));
@@ -862,16 +863,17 @@ void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionM
     const oSol = solarAlive * fadeOut(lr, 14.0, 14.9);
     const oOort = solarAlive * sysK * fadeIn(lr, 13.7, 14.7) * fadeOut(lr, 16.45, 17.0); oort.visible = oOort > 0.003;
     if (oort.visible) { place(oort, ZERO, AU, F); oortU.uOpacity.value = oOort * 0.5; oortU.uDpr.value = dpr; }
-    const oBelt = solarAlive * sysK * fadeIn(lr, 10.2, 11.0) * fadeOut(lr, 13.2, 13.9) * fadeOut(F.stepYears, 0.25, 0.9) * lerp(1, 0.3, smoothstep(11.8, 12.8, lr)), oKu = solarAlive * sysK * fadeIn(lr, 11.3, 12.2) * fadeOut(lr, 13.9, 14.7) * fadeOut(F.stepYears, 12, 45);
+    const beltGuide = !F.opts || F.opts.beltGuides !== false;
+    const oBelt = solarAlive * sysK * fadeIn(lr, 10.2, 11.0) * fadeOut(lr, 13.2, 13.9) * fadeOut(F.stepYears, 0.25, 0.9) * lerp(1, beltGuide ? 0.58 : 0.22, smoothstep(11.8, 12.8, lr)), oKu = solarAlive * sysK * fadeIn(lr, 11.3, 12.2) * fadeOut(lr, 13.9, 14.7) * fadeOut(F.stepYears, 12, 45);
     belt.visible = oBelt > 0.003; kuiper.visible = oKu > 0.003; R.beltVis = oBelt; R.kuiperVis = oKu; R.tick = (R.tick || 0) + 1;
     if (belt.visible && (!kuiper.visible || R.tick % 2 === 0 || !AST.done)) { updateBodies(AST, F.jd); AST.done = true; belt.geometry.attributes.position.needsUpdate = true; }
     if (kuiper.visible && (!belt.visible || R.tick % 2 === 1 || !TNO.done)) { updateBodies(TNO, F.jd); TNO.done = true; kuiper.geometry.attributes.position.needsUpdate = true; }
-    if (belt.visible) { place(belt, ZERO, AU * F.orb, F); beltU.uOpacity.value = oBelt; beltU.uDpr.value = dpr; }
-    if (kuiper.visible) { place(kuiper, ZERO, AU * F.orb, F); kuiperU.uOpacity.value = oKu * 0.85; kuiperU.uDpr.value = dpr; }
-    for (const T of R.tiles) if (T.kind === 'ast') { T.obj.visible = oBelt > 0.003 && T.n > 0; if (!T.obj.visible) continue; place(T.obj, ZERO, AU * F.orb, F);      // vus de loin, les points se superposent : on baisse leur éclat pour ne pas saturer
-      T.u.uOpacity.value = oBelt * 0.5 * clamp(Math.pow(4 * AU / Math.pow(10, lr), 2), 0.015, 1); T.u.uDpr.value = dpr; T.u.uT.value = F.jd - T.epoch; T.g.setDrawRange(0, T.n); flushTile(T); } R.astVis = oBelt;
+    if (belt.visible) { place(belt, ZERO, AU * F.orb, F); beltU.uOpacity.value = oBelt * (beltGuide ? 1.15 : 0.25); beltU.uDpr.value = dpr * (beltGuide ? 1.15 : 0.85); }
+    if (kuiper.visible) { place(kuiper, ZERO, AU * F.orb, F); kuiperU.uOpacity.value = oKu * (beltGuide ? 1.25 : 0.18); kuiperU.uDpr.value = dpr * (beltGuide ? 1.3 : 0.85); }
+    for (const T of R.tiles) if (T.kind === 'ast') { T.obj.visible = oBelt > 0.003 && T.n > 0; if (!T.obj.visible) continue; place(T.obj, ZERO, AU * F.orb, F);      /* vus de loin, les points se superposent : on baisse leur éclat pour ne pas saturer */
+      T.u.uOpacity.value = oBelt * (beltGuide ? 0.55 : 0.14) * clamp(Math.pow(4 * AU / Math.pow(10, lr), 2), 0.015, 1); T.u.uDpr.value = dpr * (beltGuide ? 1.05 : 0.85); T.u.uT.value = F.jd - T.epoch; T.g.setDrawRange(0, T.n); flushTile(T); } R.astVis = oBelt;
     { const oCom = Math.max(oBelt, oKu); comets.visible = oCom > 0.003; R.comVis = comets.visible ? oCom : 0;
-      if (comets.visible) { place(comets, ZERO, AU * F.orb, F); cometU.uOpacity.value = oCom; cometU.uDpr.value = dpr; if (R.tick % 2 === 0 || !COM.done) { updateComets(COM, F.days); COM.done = true; comets.geometry.attributes.position.needsUpdate = true; } } }
+      if (comets.visible) { place(comets, ZERO, AU * F.orb, F); cometU.uOpacity.value = oCom * (beltGuide ? 1.05 : 0.35); cometU.uDpr.value = dpr * (beltGuide ? 1.1 : 0.85); if (R.tick % 2 === 0 || !COM.done) { updateComets(COM, F.days); COM.done = true; comets.geometry.attributes.position.needsUpdate = true; } } }
     { const oE = born * still * fadeIn(lr, 16.2, 16.9) * fadeOut(lr, 19.7, 20.4) * 0.9, oP = born * still * fadeIn(lr, 18.7, 19.4) * fadeOut(lr, 21.3, 21.9) * 0.9;
       exo.visible = oE > 0.003; if (exo.visible) { place(exo, ZERO, LY, F); exoU.uOpacity.value = oE; exoU.uDpr.value = dpr; }
       psr.visible = oP > 0.003; if (psr.visible) { place(psr, ZERO, LY, F); psrU.uOpacity.value = oP; psrU.uDpr.value = dpr; } R.exoVis = oE; R.psrVis = oP; }

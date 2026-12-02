@@ -1,0 +1,20 @@
+{
+  "name": "Univers — Simulateur 3D",
+  "short_name": "Univers",
+  "description": "Simulation 3D de l'univers sur données astronomiques réelles, du système solaire à l'horizon cosmique.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05070d",
+  "theme_color": "#05070d",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%2305070d'/%3E%3Ccircle cx='256' cy='256' r='160' fill='none' stroke='%2356b4e9' stroke-width='14' opacity='0.65'/%3E%3Cellipse cx='256' cy='256' rx='208' ry='74' transform='rotate(-22 256 256)' fill='none' stroke='%23e69f00' stroke-width='12' opacity='0.85'/%3E%3Ccircle cx='256' cy='256' r='34' fill='%23f0e442'/%3E%3Ccircle cx='382' cy='198' r='14' fill='%2356b4e9'/%3E%3C/svg%3E",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -94,11 +94,11 @@
   /* G2 : orbites des planètes sur des millions d'années (table de pipeline/gravite/build_long.js, fichier joint), chargées la première fois qu'on s'éloigne de plus de 2 500 ans */
   const NBL = { url: DATA_URLS.nbl, p: null };
   const nblStart = () => { if (NBL.p || !NBL.url || NB_LONG) return; NBL.p = fetch(NBL.url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(t => { const b = b64ToBytes(t.trim()); nbLongLoad(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); NBL.p = null; }).catch(e => { console.warn('Orbites à long terme non chargées :', e.message); NBL.p = null; NBL.url = null; }); };
-  const fusOk = () => !!FUSC && S.m31V === M31_MEAS[0][1] && Math.abs(S.vt - vtOf(M31_MEAS[0][1])) < 0.5 && ['H0', 'Om', 'OL', 'w'].every(k => S.par[k] === PLANCK[k]);
+  const fusOk = () => !!FUSC && S.m31V === M31_MEAS[0][1] && Math.abs(S.vt - vtOf(M31_MEAS[0][1])) < 0.5 && ['H0', 'Om', 'OL', 'w', 'wa'].every(k => Math.abs((S.par[k] || 0) - (PLANCK[k] || 0)) < 1e-6);
   if (FUS_URL) fetch(FUS_URL).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => { fusLoad(j); orbitDirty = true; }).catch(e => console.warn('Calcul complet de la fusion non chargé :', e.message));      /* sans le fichier : la page garde ses propres orbites */
   const LMIN = 6.6, LMAX = 26.95, SPEED_MAX_LOG = 17.2, LMICRO = -20.0;      /* R13 : le zoom s'arrête à 10⁻²⁰ m, le plus fin jamais sondé (ordre de grandeur, LHC) ; accessible seulement en plongeant vers la Terre */
-  const S = { logR: Math.log10(42 * AU), az: -0.95, el: 0.6, focus: 'sun', fa: null, curFo: [0, 0, 0], ty: 0, lastTy: 0, speed: 20 * DAY_S, dir: 1, playing: true, T1: 0, T2: 0, dmMix: 1, beltYears: 0, par: Object.assign({}, PLANCK), cosmo: fid, anim: null, lite: false, hit: null, vt: 33.7, m31V: null, tOn: null, dyn: null, orbit: null, sel: null, center: null, ck: 0, cpos: null,
-    opts: { labels: true, orbits: true, realSize: false, dm: true, horizons: true, comoving: false, simWeb: false } };
+  const S = { logR: Math.log10(42 * AU), az: -0.95, el: 0.6, focus: 'sun', fa: null, curFo: [0, 0, 0], ty: 0, lastTy: 0, speed: 20 * DAY_S, dir: 1, playing: true, T1: 0, T2: 0, dmMix: 1, beltYears: 0, par: Object.assign({ wa: 0 }, PLANCK), cosmo: fid, anim: null, lite: false, hit: null, vt: 33.7, m31V: null, tOn: null, dyn: null, orbit: null, sel: null, center: null, ck: 0, cpos: null,
+    opts: { labels: true, orbits: true, realSize: false, beltGuides: true, dm: true, horizons: true, comoving: false, simWeb: false } };
   const F = { tg: [0, 0, 0], gcRel: [0, 0, 0], cos: {}, opts: S.opts, aFac: 1 };
   F.eng = {}; F.lgShift = [0, 0, 0]; F.lgShift2 = [0, 0, 0]; F.lmcGone = 0; F.sun = sunState(0, SS); F.sunCol = tempRgb(5774); F.orb = 1; F.mergeK = 0; F.selPos = null;
   let sol = solarSystemAt(T_NOW), scrubbing = false;
@@ -310,8 +310,8 @@
     return { name: m.n, exist: () => m.off ? 'pas encore lancée' : null, sub: 'Sonde spatiale lancée en ' + m.launch + ', en route vers l’espace interstellaire', get, orbit: { pts: m.tab && F.jd < m.tab.jd1 ? tabPath(m) : pth(), c: () => [0, 0, 0] }, rows: () => { const p = get(), r = vlen(p) / AU, ea = bodyPosM('earth'), dE = Math.hypot(p[0] - ea[0], p[1] - ea[1], p[2] - ea[2]), v = m.tab && F.jd < m.tab.jd1 && m.tv ? m.tv : 29.7847 * Math.sqrt(2 / Math.max(r, 1e-6) + 1 / m.aAU);
       return m.off ? [['Suivi', (m.tab ? 'pas encore lancée à cette date' : 'trajectoire non reconstituée avant ' + m.from + ' (survols de planètes)')]] : [['Distance au Soleil', sig(r, 4) + NBSP + 'UA'], ['Distance à la Terre', sig(dE / AU, 4) + NBSP + 'UA'], ['Son signal radio met', fmtLight(dE)], ['Vitesse', sig(v, 3) + NBSP + 'km/s'], ['Elle s’éloigne chaque année de', sig(v * 0.210949, 3) + NBSP + 'UA'],
         ['Atteindra une année-lumière', 'dans ' + fmtYears(Math.max(63241 - r, 0) / (v * 0.210949)) + ' environ'], ['Suivi', 'trajectoire du JPL, valable depuis ' + m.from + ' (dernier survol de planète)']].concat(skyRow([p[0] - ea[0], p[1] - ea[1], p[2] - ea[2]])); } }; }
-  { const P = Rr.BHS.pos, want = [['Cygnus X-1', 'Cygnus X-1'], ['Gaia BH1', 'Gaia BH1'], ['Gaia BH3', 'Gaia BH3'], ['V404 Cyg', 'V404 Cygni'], ['A0620-00', 'A0620-00']];
-    DATA.BHS.names.forEach((n, i) => { const w = want.find(w => n.indexOf(w[0]) >= 0); if (!w) return; const p = [P[i * 3] * LY, P[i * 3 + 1] * LY, P[i * 3 + 2] * LY], l = Math.log10(vlen(p)); addLabel('Trou noir ' + w[1], '', 3, l - 0.75, l + 0.85, () => p, { gate: () => Rr.bhsVis }); }); }
+  { const want = [['Cygnus X-1', 'Cygnus X-1'], ['Gaia BH1', 'Gaia BH1'], ['Gaia BH3', 'Gaia BH3'], ['V404 Cyg', 'V404 Cygni'], ['A0620-00', 'A0620-00']];
+    DATA.BHS.names.forEach((n, i) => { const w = want.find(w => n.indexOf(w[0]) >= 0); if (!w) return; const p0 = Rr.BHS.pos, l = Math.log10(Math.hypot(p0[i * 3], p0[i * 3 + 1], p0[i * 3 + 2]) * LY); addLabel('Trou noir ' + w[1], '', 3, l - 0.75, l + 0.85, () => [Rr.BHS.pos[i * 3] * LY, Rr.BHS.pos[i * 3 + 1] * LY, Rr.BHS.pos[i * 3 + 2] * LY], { gate: () => Rr.bhsVis }); }); }
   for (const s of DATA.STAR_LABELS) { const sp = Rr.starPos, j = s.i * 3, l = Math.log10(s.d * LY), span = [1.45, 1.0, 0.6][s.p - 1]; addLabel(s.n, '', s.p, l - 0.72, l + span, () => [sp[j] * LY, sp[j + 1] * LY, sp[j + 2] * LY], { span, dyn: () => Math.log10(Math.max(Math.hypot(sp[j], sp[j + 1], sp[j + 2]), 0.02) * LY), gate: () => { const t = F.tMyr, st = Rr.star, f = st.fate[s.i]; return t < st.life[j] || ((f === 1 || f === 3) && t > st.life[j + 2] + F.flash) ? 0 : fadeOut(Math.abs(S.ty), 3e6, 1.5e7); } }); }
   for (const s of DATA.DEEP) { const p = [s.pos[0] * LY, s.pos[1] * LY, s.pos[2] * LY], l = Math.log10(vlen(p)); addLabel(s.n, '', s.p, l - 0.8, l + 1.0, () => p, { gate: () => fadeOut(Math.abs(S.ty), 3e6, 1.5e7) }); }
   const galPoint = (r, beta) => { const xy = galXY(r, beta), th = -oArm * (S.T1 + S.T2), c = Math.cos(th), s = Math.sin(th); return add3(F.gcRel, mulM(M, [c * xy[0] - s * xy[1], s * xy[0] + c * xy[1], 0]), KPC); };
@@ -449,7 +449,7 @@
   function openPanel(k) { openKey = openKey === k ? null : k; if (openKey && PHONE.matches) setMore(false); for (const n in panels) { const on = n === openKey; panels[n][0].hidden = !on; panels[n][1].setAttribute('aria-expanded', on); } if (openKey === 'cosmo') { drawChart(); drawRot(); refreshCosmo(); } if (openKey === 'chrono') evScroll(); }
   for (const n in panels) { panels[n][1].addEventListener('click', () => openPanel(n)); panels[n][0].querySelector('[data-close]').addEventListener('click', () => openPanel(null)); }
   const bind = (id, key, fn) => $(id).addEventListener('change', e => { S.opts[key] = e.target.checked; if (fn) fn(); });
-  bind('c-lab', 'labels'); bind('c-orb', 'orbits'); bind('c-real', 'realSize'); bind('c-hz', 'horizons'); bind('c-com', 'comoving'); bind('c-lc', 'lightcone');      /* S7 : appliqué à l'image suivante (lcOn), seulement autour d'aujourd'hui */ bind('c-dm', 'dm', () => drawRot());
+  bind('c-lab', 'labels'); bind('c-orb', 'orbits'); bind('c-real', 'realSize'); bind('c-belts', 'beltGuides'); bind('c-hz', 'horizons'); bind('c-com', 'comoving'); bind('c-lc', 'lightcone');      /* S7 : appliqué à l'image suivante (lcOn), seulement autour d'aujourd'hui */ bind('c-dm', 'dm', () => drawRot());
   { let busy = false;
     $('c-sim').addEventListener('change', async e => {
       const box = e.target;
@@ -467,13 +467,30 @@
   function fpsTick(now) { if (!FPS.t0) { FPS.t0 = now; FPS.n = 0; return; } FPS.n++; if (now - FPS.t0 >= 1000) { FPS.v = FPS.n * 1000 / (now - FPS.t0); FPS.n = 0; FPS.t0 = now; if (FPS.on) $('fps').textContent = Math.round(FPS.v) + ' images/s'; } }
   $('n-stars').textContent = nf(starTotal(), 0); $('n-bodies').textContent = nf(DATA.AST_N + DATA.TNO_N, 0); $('n-comets').textContent = nf(DATA.COM_N, 0); $('n-bh').textContent = nf(DATA.BHS.n + DATA.BHM.n + 1, 0); $('n-exo').textContent = nf(DATA.EXO_N, 0); $('n-psr').textContent = nf(DATA.PSR_N, 0); $('n-clusters').textContent = nf(DATA.CLUSTERS_N[0] + DATA.CLUSTERS_N[1], 0); $('n-near').textContent = nf(DATA.LOCAL.length + DATA.NEAR_N, 0); $('n-surv').textContent = nf(DATA.SURV_N[0] + DATA.SURV_N[1] + DATA.SURV_N[2], 0);
 
-  /* ---- cosmologie : curseurs, courbes, lectures ---- */
-  const PRESETS = [['Notre univers', PLANCK], ['Sans énergie noire', { H0: 67.4, Om: 0.315, OL: 0, w: -1 }], ['Matière seule', { H0: 67.4, Om: 1, OL: 0, w: -1 }], ['Big Crunch', { H0: 67.4, Om: 3, OL: 0, w: -1 }], ['Big Rip', { H0: 67.4, Om: 0.315, OL: 0.685, w: -1.5 }]];
-  const SL = [['s-om', 'o-om', 'Om', v => nf(v, 3)], ['s-ol', 'o-ol', 'OL', v => nf(v, 3)], ['s-h0', 'o-h0', 'H0', v => nf(v, 1) + NBSP + 'km/s/Mpc'], ['s-w', 'o-w', 'w', v => nf(v, 2).replace('-', '−')]];
-  function syncSliders() { for (const s of SL) { $(s[0]).value = S.par[s[2]]; $(s[1]).textContent = s[3](S.par[s[2]]); } const w = S.par.w; $('w-hint').textContent = Math.abs(w + 1) < 0.005 ? 'À −1, c’est la constante cosmologique : sa densité ne change jamais.' : w < -1 ? 'Sous −1, l’énergie noire se renforce avec le temps et finit par tout déchirer.' : 'Au-dessus de −1, l’énergie noire se dilue lentement.'; }
+  /* ---- cosmologie : curseurs CPL (w0, wa), préréglages 2026, courbes, lectures ---- */
+  const PRESET_LIST = (typeof COSMO_PRESETS !== 'undefined' ? COSMO_PRESETS.map(p => ({ id: p.id, name: p.shortLabel || p.label, label: p.label, par: Object.assign({ wa: 0 }, p.par), status: p.status, source: p.source })) : [{ id: 'planck18', name: 'Planck 2018', label: 'Planck 2018 (ΛCDM)', par: Object.assign({ wa: 0 }, PLANCK), status: 'mesuré', source: 'Planck 2018' }]).concat([
+    { id: 'no_de', name: 'Sans énergie noire', label: 'Sans énergie noire (Ω_Λ = 0)', par: { H0: 67.4, Om: 0.315, OL: 0, w: -1, wa: 0 }, status: 'scénario', source: 'modèle ouvert sans énergie noire' },
+    { id: 'matter_only', name: 'Matière seule', label: 'Einstein–de Sitter (Ωₘ = 1)', par: { H0: 67.4, Om: 1, OL: 0, w: -1, wa: 0 }, status: 'scénario', source: 'modèle plat matière seule' },
+    { id: 'crunch', name: 'Big Crunch', label: 'Univers fermé (Big Crunch)', par: { H0: 67.4, Om: 3, OL: 0, w: -1, wa: 0 }, status: 'scénario', source: 'modèle fermé à recontraction' },
+    { id: 'rip', name: 'Big Rip', label: 'Énergie fantôme (Big Rip)', par: { H0: 67.4, Om: 0.315, OL: 0.685, w: -1.5, wa: 0 }, status: 'scénario', source: 'modèle fantôme w = −1,5' },
+  ]);
+  const SL = [['s-om', 'o-om', 'Om', v => nf(v, 3)], ['s-ol', 'o-ol', 'OL', v => nf(v, 3)], ['s-h0', 'o-h0', 'H0', v => nf(v, 1) + NBSP + 'km/s/Mpc'], ['s-w', 'o-w', 'w', v => nf(v, 2).replace('-', '−')], ['s-wa', 'o-wa', 'wa', v => nf(v, 2).replace('-', '−')]];
+  const presetBtns = [];
+  function presetMatch(p) { return ['H0', 'Om', 'OL', 'w', 'wa'].every(k => Math.abs((S.par[k] || 0) - (p.par[k] || 0)) < 0.002); }
+  function syncSliders() {
+    for (const s of SL) { const el = $(s[0]); if (!el) continue; const v = S.par[s[2]] || 0; el.value = v; $(s[1]).textContent = s[3](v); }
+    const w = S.par.w, wa = S.par.wa || 0;
+    $('w-hint').textContent = Math.abs(w + 1) < 0.005 && Math.abs(wa) < 0.005 ? 'À w₀ = −1 et wₐ = 0, c’est la constante cosmologique : sa densité ne change jamais.' : w < -1 ? 'Sous −1, l’énergie noire se renforce avec le temps (régime fantôme).' : 'Au-dessus de −1, l’énergie noire se dilue lentement.';
+    if ($('wa-hint')) $('wa-hint').textContent = Math.abs(wa) < 0.005 ? 'À 0, w reste constant au cours du temps (w(a) = w₀).' : wa < 0 ? 'Sous 0 (ex. DESI DR2 : wₐ = −0,72), w(a) augmente vers aujourd’hui : énergie noire dynamique.' : 'Au-dessus de 0, w(a) diminue vers aujourd’hui.';
+    const warn = $('wa-warn');
+    if (warn) { const dyn = !!S.cosmo.hasDynamicDe; warn.hidden = !dyn; if (dyn) warn.textContent = '⚠ Extrapolation future (a > 1) : ' + (S.cosmo.cplWarning || 'w(a) = w₀ + wₐ(1 − a) est ajusté sur le passé (a ≤ 1) ; le futur est une extrapolation CPL.'); }
+    let matched = null;
+    for (const [b, p] of presetBtns) { const on = !matched && presetMatch(p); if (on) matched = p; b.setAttribute('aria-pressed', String(on)); }
+    if ($('preset-src')) $('preset-src').textContent = matched ? matched.label + ' · ' + matched.status + ' (' + matched.source + ')' : 'Paramètres personnalisés (équations de Friedmann CPL)';
+  }
   function rebuild() { S.cosmo = buildCosmo(S.par); surveyDirty = true; orbitDirty = true; S.hit = setTime(S.ty); syncSliders(); if (openKey === 'cosmo') { drawChart(); refreshCosmo(); } }
-  for (const s of SL) $(s[0]).addEventListener('input', e => { S.par[s[2]] = +e.target.value; rebuild(); });
-  for (const p of PRESETS) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = p[0]; b.addEventListener('click', () => { S.par = Object.assign({}, p[1]); rebuild(); }); $('presets').appendChild(b); }
+  for (const s of SL) if ($(s[0])) $(s[0]).addEventListener('input', e => { S.par[s[2]] = +e.target.value; rebuild(); });
+  for (const p of PRESET_LIST) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.dataset.preset = p.id; b.textContent = p.name; b.title = p.label + ' — ' + p.source; b.addEventListener('click', () => { S.par = Object.assign({ wa: 0 }, p.par); rebuild(); }); $('presets').appendChild(b); presetBtns.push([b, p]); }
   const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const GLY = 1 / 306.6013938;                       // 1 Mpc en milliards d'années-lumière
   let chartDom = null;
@@ -524,6 +541,7 @@
   const FB = BARYON_H2 / (PLANCK.H0 / 100) ** 2 / PLANCK.Om;      // part de matière ordinaire dans la matière
   function refreshCosmo() {
     const C = S.cosmo, c = F.cos; if (c.a === undefined) return;
+    const tx = typeof horizonExitGyr === 'function' ? horizonExitGyr(C, typeof HORIZON_REF_MPC === 'number' ? HORIZON_REF_MPC : 16.5) : null;
     const rows = [
       ['Âge de l’univers aujourd’hui', C.age !== null ? fmtYears(C.age * 1e9) : 'pas de Big Bang'],
       ['Distances, par rapport à aujourd’hui', '×' + NNBSP + sig(c.a, 3)],
@@ -531,8 +549,10 @@
       ['L’expansion', c.H < 0 ? 's’est inversée' : c.q < 0 ? 'accélère' : 'ralentit'],
       ['Géométrie de l’espace', C.Ok > 0.005 ? 'ouverte' : C.Ok < -0.005 ? 'fermée' : 'plate'],
       ['Univers observable, rayon', c.chiPH !== null ? sig(c.chiPH * c.a * GLY, 3) + NBSP + 'milliards d’al' : 'non défini'],
+      ['Sortie d’horizon (Vierge, 16,5 Mpc)', tx !== null ? 'dans ' + fmtYears(tx * 1e9) + ' (calculée selon la cosmologie choisie)' : 'jamais (pas d’horizon des événements)'],
       ['Destin', C.endKind === 'crunch' ? 'Big Crunch dans ' + fmtYears(C.tEnd * 1e9) : C.endKind === 'rip' ? 'Big Rip dans ' + fmtYears(C.tEnd * 1e9) : C.accelEnd ? 'expansion sans fin, toujours plus rapide' : 'expansion sans fin, toujours plus lente'],
     ];
+    if (C.hasDynamicDe) rows.splice(4, 0, ['Équation d’état w(a)', nf(c.w !== undefined ? c.w : S.par.w, 2).replace('-', '−') + (c.cplExtrapolated ? ' (extrapolation CPL, a > 1)' : ' (modèle CPL)')]);
     $('readout').innerHTML = rows.map(r => '<dt>' + escHtml(r[0]) + '</dt><dd>' + cellHtml(r[1]) + '</dd>').join('');
     const parts = [['Rayonnement', c.fr, 'var(--amber)'], ['Matière ordinaire', c.fm * FB, 'var(--ice)'], ['Matière noire', c.fm * (1 - FB), 'var(--indigo)'], ['Énergie noire', c.fde, 'var(--orchid)']];
     $('compo').innerHTML = parts.map(p => '<i style="width:' + (p[1] * 100).toFixed(2) + '%;background:' + p[2] + '"></i>').join('');
@@ -653,14 +673,66 @@
   const horizon = M => { const d = 5.906 * M; return d < 2e6 ? 'environ ' + nf(Number(d.toPrecision(2)), 0) + NBSP + 'km de diamètre' : fmtDist(d * 1e3) + ' de diamètre'; };       // diamètre de l'horizon : 2 × 2,953 km par masse solaire
   const bigMass = M => M >= 1e9 ? sig(M / 1e9, 2) + NBSP + 'milliards de fois le Soleil' : M >= 1e6 ? sig(M / 1e6, 2) + NBSP + 'millions de fois le Soleil' : nf(Number(M.toPrecision(2)), 0) + NBSP + 'fois le Soleil';
   const BHSM = new Float32Array(b64ToBytes(DATA.BHS.mass).buffer), BHSP = new Float32Array(b64ToBytes(DATA.BHS.per).buffer), BHML = new Float32Array(b64ToBytes(DATA.BHM.logm).buffer);
+  /* 26 trous noirs dormants confirmés Gaia DR4 (ESA Performance Verification BhTwoBodyOrbit, 02/12/2026) — valeurs publiées exactes issues de donnees/pc/gaia_dr4_bh.tsv */
+  const GAIA_DR4_BH = [
+    ['Gaia BH1', 262.171205, -0.581103, 473.15, 2.67, 2.64, 8.687, 0.201, 185.4, 0.43, '4373465352415301632'],
+    ['Gaia BH2', 207.569708, -59.239007, 1179.00, 9.58, 9.42, 8.895, 0.154, 1276.9, 0.52, '5870569352746779008'],
+    ['Gaia BH3', 294.827850, 14.930919, 583.22, 4.17, 4.11, 31.107, 0.611, 4399.6, 0.74, '4318465066420528000'],
+    ['Gaia BH4', 199.560751, -49.645904, 753.68, 6.72, 6.60, 8.291, 0.491, 1.9, 0.03, '6081751760764752640'],
+    ['Gaia BH5', 83.299664, 57.205683, 1421.16, 146.35, 121.36, 12.836, 6.193, 1174.5, 0.79, '269409795101728128'],
+    ['Gaia BH6', 72.542407, 65.934274, 799.22, 12.74, 12.35, 9.799, 1.622, 2950.7, 0.49, '482419939396318208'],
+    ['Gaia BH7', 90.628368, 71.248690, 2118.11, 96.90, 88.78, 14.305, 1.745, 1821.1, 0.19, '1107730481491145216'],
+    ['Gaia BH8', 312.382197, 28.389369, 1525.02, 31.81, 30.53, 11.008, 0.623, 1828.5, 0.48, '1857856724589659776'],
+    ['Gaia BH9', 323.780543, 43.511075, 2631.54, 296.89, 242.23, 10.228, 2.856, 1333.3, 0.64, '1967933059893033472'],
+    ['Gaia BH10', 297.727187, 35.696904, 2277.87, 164.09, 143.43, 8.877, 1.731, 1820.1, 0.15, '2047645660063606144'],
+    ['Gaia BH11', 298.507257, 43.116379, 1141.63, 30.90, 29.31, 7.869, 0.984, 164.1, 0.66, '2078568806098099840'],
+    ['Gaia BH12', 97.001151, -28.051221, 550.01, 1.57, 1.56, 9.396, 0.418, 1790.3, 0.43, '2898663433685425024'],
+    ['Gaia BH13', 87.126880, 34.605113, 2157.37, 213.36, 178.13, 6.030, 1.319, 1147.4, 0.19, '3454703849879783936'],
+    ['Gaia BH14', 278.964564, -14.052768, 1801.63, 62.12, 58.12, 9.743, 0.780, 1237.0, 0.21, '4103755493819511168'],
+    ['Gaia BH15', 270.821262, -17.475122, 2707.39, 121.70, 111.67, 37.395, 1.733, 2620.7, 0.49, '4144158418573343744'],
+    ['Gaia BH16', 298.177859, -0.232040, 809.50, 10.47, 10.21, 7.588, 0.930, 925.5, 0.90, '4235627310590648832'],
+    ['Gaia BH17', 285.455370, 6.676714, 780.49, 5.94, 5.85, 7.815, 1.381, 21.6, 0.00, '4306674419080509312'],
+    ['Gaia BH18', 5.393116, -80.907256, 1109.59, 13.62, 13.29, 17.231, 0.694, 1901.8, 0.06, '4631221011454900864'],
+    ['Gaia BH19', 77.420337, -73.493970, 1218.36, 44.79, 41.72, 7.045, 0.710, 622.0, 0.04, '4649839827835173120'],
+    ['Gaia BH20', 88.603938, -48.532416, 1201.38, 40.01, 37.52, 7.817, 0.763, 586.0, 0.43, '4794771545020267136'],
+    ['Gaia BH21', 32.148160, -37.375847, 199.26, 4.63, 4.42, 10.237, 0.760, 172.8, 0.03, '4967649197068254080'],
+    ['Gaia BH22', 123.101853, -56.879957, 957.90, 10.60, 10.37, 12.140, 1.889, 104.2, 0.71, '5318768172295153664'],
+    ['Gaia BH23', 177.901727, -49.366660, 1370.42, 91.40, 80.65, 7.492, 1.818, 2143.8, 0.85, '5370984769776187008'],
+    ['Gaia BH24', 114.344133, -28.918399, 1505.81, 61.18, 56.58, 9.158, 1.242, 2116.8, 0.76, '5599968713481553664'],
+    ['Gaia BH25', 189.232016, -71.692989, 1451.12, 41.27, 39.05, 7.374, 0.636, 1396.8, 0.32, '5842914917272391424'],
+    ['Gaia BH26', 306.623952, -8.834402, 295.29, 1.21, 1.20, 8.130, 0.831, 1984.4, 0.34, '6905816175086865792'],
+  ];
+  const BHS_NAMES = DATA.BHS.names.slice(), BHS_KIND = Array.from(DATA.BHS.kind), BHS_YEAR = DATA.BHS.year.slice(), BHS_LIM = Array.from(DATA.BHS.lim), BHS_MASS = Array.from(BHSM), BHS_PER = Array.from(BHSP), BHS_DR4 = new Array(BHS_NAMES.length).fill(null);
+  { const ce = Math.cos(23.4392911 * DEG), se = Math.sin(23.4392911 * DEG), PC_LY = 3.261563777;
+    const extraPos = [], basePos = new Float32Array(Rr.BHS.pos);
+    for (const g of GAIA_DR4_BH) {
+      const ra = g[1] * DEG, de = g[2] * DEG, dLy = g[3] * PC_LY, ex = dLy * Math.cos(de) * Math.cos(ra), ey = dLy * Math.cos(de) * Math.sin(ra), ez = dLy * Math.sin(de);
+      const pEcl = [ex, ce * ey + se * ez, -se * ey + ce * ez];
+      const idx = BHS_NAMES.indexOf(g[0]);
+      if (idx >= 0) { basePos[idx * 3] = pEcl[0]; basePos[idx * 3 + 1] = pEcl[1]; basePos[idx * 3 + 2] = pEcl[2]; BHS_MASS[idx] = g[6]; BHS_PER[idx] = g[8] * 24; BHS_KIND[idx] = 2; BHS_LIM[idx] = 0; BHS_DR4[idx] = g; }
+      else { BHS_NAMES.push(g[0]); BHS_KIND.push(2); BHS_YEAR.push(2026); BHS_LIM.push(0); BHS_MASS.push(g[6]); BHS_PER.push(g[8] * 24); BHS_DR4.push(g); extraPos.push(pEcl[0], pEcl[1], pEcl[2]); }
+    }
+    const mergedPos = new Float32Array(basePos.length + extraPos.length); mergedPos.set(basePos, 0); mergedPos.set(extraPos, basePos.length);
+    if (Rr.setBHS) Rr.setBHS(mergedPos);
+    $('n-bh').textContent = nf(BHS_NAMES.length + DATA.BHM.n + 1, 0);
+    for (const nm of ['Gaia BH15', 'Gaia BH21']) { const i = BHS_NAMES.indexOf(nm); if (i >= 0) { const p = [mergedPos[i * 3] * LY, mergedPos[i * 3 + 1] * LY, mergedPos[i * 3 + 2] * LY], l = Math.log10(vlen(p)); addLabel('Trou noir ' + nm, '', 3, l - 0.75, l + 0.85, () => p, { gate: () => Rr.bhsVis }); } }
+  }
   const BH_KIND = ['Trou noir stellaire révélé par des sursauts de rayons X', 'Trou noir stellaire qui arrache la matière de son étoile compagne', 'Trou noir stellaire « dormant », trahi par l’orbite de son étoile compagne'];
   const BH_METH = { reverb: 'l’écho lumineux du gaz qui l’entoure', gas: 'le mouvement du gaz autour de lui', maser: 'des masers en orbite autour de lui', star: 'le mouvement des étoiles autour de lui', stars: 'le mouvement des étoiles autour de lui', CO: 'le mouvement du gaz moléculaire autour de lui' };
-  function selBHS(i) { const P = Rr.BHS.pos, m = BHSM[i], per = BHSP[i], get = () => [P[i * 3] * LY, P[i * 3 + 1] * LY, P[i * 3 + 2] * LY];
-    return { name: DATA.BHS.names[i], sub: BH_KIND[DATA.BHS.kind[i]] || BH_KIND[0], get, rows: () => [['Distance', fmtDist(vlen(get()))], ['Masse', m > 0 ? (DATA.BHS.lim[i] ? 'plus de ' : '') + sig(m, 3) + NBSP + 'fois le Soleil' : 'pas encore mesurée']].concat(m > 0 ? [['Horizon', horizon(m)]] : [], per > 0 ? [['Orbite avec son étoile', 'un tour en ' + fmtDays(per / 24)]] : [], [['Repéré en', DATA.BHS.year[i]]], m > 0 ? bhExtra(m, get(), false) : skyRow(get())) }; }
+  function kerrRow(name) { if (typeof knownKerrParams !== 'function') return []; const k = knownKerrParams(name); if (!k) return []; const b = typeof kerrShadowBounds === 'function' ? kerrShadowBounds(k.aStar, k.incDeg * DEG) : null;
+    return [['Rotation estimée (Kerr)', 'a* ≈ ' + nf(k.aStar, 2) + ', inclinaison ≈ ' + nf(k.incDeg, 0) + '°' + (b ? ' (décalage d’ombre ' + nf(b.shift, 2) + ' M)' : '') + ' · ' + k.status + ' (' + k.source + ')']]; }
+  function selBHS(i) { const P = Rr.BHS.pos, m = BHS_MASS[i], per = BHS_PER[i], dr4 = BHS_DR4[i], nm = BHS_NAMES[i], get = () => [P[i * 3] * LY, P[i * 3 + 1] * LY, P[i * 3 + 2] * LY];
+    return { name: nm, sub: BH_KIND[BHS_KIND[i]] || BH_KIND[0], get, rows: () => {
+      const r = [['Distance', dr4 ? fmtDist(vlen(get())) + ' (' + nf(dr4[3], 1) + ' +' + nf(dr4[4], 1) + '/−' + nf(dr4[5], 1) + NBSP + 'pc, mesurée)' : fmtDist(vlen(get()))], ['Masse', dr4 ? nf(dr4[6], 2) + ' ± ' + nf(dr4[7], 2) + NBSP + 'fois le Soleil (mesurée)' : m > 0 ? (BHS_LIM[i] ? 'plus de ' : '') + sig(m, 3) + NBSP + 'fois le Soleil' : 'pas encore mesurée']];
+      if (m > 0) r.push(['Horizon', horizon(m)]);
+      if (per > 0) r.push(['Orbite avec son étoile', 'un tour en ' + fmtDays(per / 24) + (dr4 ? ', excentricité ' + nf(dr4[9], 2) : '')]);
+      if (dr4) r.push(['Catalogue Gaia DR4', 'Gaia DR4 ' + dr4[10]], ['Méthode et source', 'orbite astrométrique · ESA Gaia DR4 PV BhTwoBodyOrbit (02/12/2026)']);
+      else r.push(['Repéré en', BHS_YEAR[i]]);
+      return r.concat(kerrRow(nm), m > 0 ? bhExtra(m, get(), false) : skyRow(get())); } }; }
   function selBHM(i) { const P = Rr.BHM.pos, eht = DATA.BHM.names[i] === 'M87', M = eht ? 6.5e9 : Math.pow(10, BHML[i]), get = () => add3(F.gcRel, [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], MPC * F.cos.a);
-    return { name: 'Trou noir central de ' + DATA.BHM.names[i], sub: 'Trou noir supermassif au cœur d’une galaxie', get, rows: () => [['Distance', fmtDist(vlen(get()))], ['Masse', bigMass(M)], ['Horizon', horizon(M)], ['Mesuré par', eht ? 'l’image de son ombre (Event Horizon Telescope, 2019)' : BH_METH[DATA.BHM.meth[i]] || 'plusieurs méthodes'], ['Décalage vers le rouge', 'z = ' + zStr(F.cos.Hkms * vlen(get()) / MPC / 299792.458) + ' (expansion seule)']].concat(eht ? [['Lumière déviée', 'calculée à moins de ' + horizonX(M) + ' : ombre, anneau de photons, images doubles. Trou noir supposé sans rotation (non mesurée sûrement). Aucun disque de gaz dessiné : l’anneau de l’image EHT, qui en est la lumière, n’apparaît pas. Les noms restent à leur place non déviée. Les étoiles proches sont traitées comme si elles étaient très loin. À moins d’une fois et demie la taille de l’horizon : non calculé']] : [], bhExtra(M, get(), true)) }; }
+    return { name: 'Trou noir central de ' + DATA.BHM.names[i], sub: 'Trou noir supermassif au cœur d’une galaxie', get, rows: () => [['Distance', fmtDist(vlen(get()))], ['Masse', bigMass(M)], ['Horizon', horizon(M)], ['Mesuré par', eht ? 'l’image de son ombre (Event Horizon Telescope, 2019)' : BH_METH[DATA.BHM.meth[i]] || 'plusieurs méthodes'], ['Décalage vers le rouge', 'z = ' + zStr(F.cos.Hkms * vlen(get()) / MPC / 299792.458) + ' (expansion seule)']].concat(eht ? kerrRow('M87*').concat([['Lumière déviée', 'calculée à moins de ' + horizonX(M) + ' : ombre, anneau de photons, images doubles. Trou noir supposé sans rotation (non mesurée sûrement). Aucun disque de gaz dessiné : l’anneau de l’image EHT, qui en est la lumière, n’apparaît pas. Les noms restent à leur place non déviée. Les étoiles proches sont traitées comme si elles étaient très loin. À moins d’une fois et demie la taille de l’horizon : non calculé']]) : [], bhExtra(M, get(), true)) }; }
   function selSgrA() { const M = Math.pow(10, DATA.SGRA_LOGM || 6.63), get = () => [F.gcRel[0], F.gcRel[1], F.gcRel[2]];
-    return { name: 'Sagittarius A*', sub: 'Trou noir supermassif au centre de la Voie lactée', get, rows: () => [['Distance', fmtDist(vlen(get()))], ['Masse', bigMass(M)], ['Horizon', horizon(M)], ['Mesuré par', 'le mouvement des étoiles autour de lui'], ['Le Soleil en fait le tour en', fmtYears(TAU * GAL.R0 / (vCirc(GAL.R0, true) * KMS_KPC_GYR) * 1e9) + ' environ'], ['À voir de près', 'centre la vue ici puis zoome jusqu’à quelques jours-lumière : 39 étoiles tournent autour de lui sur leur orbite mesurée'], ['Lumière déviée', 'calculée à moins de ' + horizonX(M) + ' : ombre, anneau de photons, images doubles. Trou noir supposé sans rotation (non mesurée sûrement). Aucun disque de gaz dessiné : l’anneau de l’image EHT, qui en est la lumière, n’apparaît pas. Les noms restent à leur place non déviée. Les étoiles proches sont traitées comme si elles étaient très loin. À moins d’une fois et demie la taille de l’horizon : non calculé']].concat(bhExtra(M, get(), true)) }; }
+    return { name: 'Sagittarius A*', sub: 'Trou noir supermassif au centre de la Voie lactée', get, rows: () => [['Distance', fmtDist(vlen(get()))], ['Masse', bigMass(M)], ['Horizon', horizon(M)], ['Mesuré par', 'le mouvement des étoiles autour de lui'], ['Le Soleil en fait le tour en', fmtYears(TAU * GAL.R0 / (vCirc(GAL.R0, true) * KMS_KPC_GYR) * 1e9) + ' environ'], ['À voir de près', 'centre la vue ici puis zoome jusqu’à quelques jours-lumière : 39 étoiles tournent autour de lui sur leur orbite mesurée']].concat(kerrRow('Sagittarius A*'), [['Lumière déviée', 'calculée à moins de ' + horizonX(M) + ' : ombre, anneau de photons, images doubles. Trou noir supposé sans rotation (non mesurée sûrement). Aucun disque de gaz dessiné : l’anneau de l’image EHT, qui en est la lumière, n’apparaît pas. Les noms restent à leur place non déviée. Les étoiles proches sont traitées comme si elles étaient très loin. À moins d’une fois et demie la taille de l’horizon : non calculé']], bhExtra(M, get(), true)) }; }
   const horizonX = M => fmtDist(1e7 * GM_C2_SUN * M);      /* S6 : distance d'allumage de la lentille (LENS_RON dans 40_render.js) */
   function loadAstNames() { if (!TL.astP) { const m = TL.list.find(m => m.kind === 'ast' && (m.names || m.namesUrl)); TL.astP = m ? fetch(m.namesUrl || (DATA_URLS.blob + m.names)).then(r => r.text()).then(t => { TL.astN = t.split('\n'); FIDX = null; }).catch(() => {}) : Promise.resolve(); } return TL.astP; }
   function selAstT(T, i) { const j = i * 3, e = T.el[j], P = [T.pos[j], T.pos[j + 1], T.pos[j + 2]], Q = [T.q[j], T.q[j + 1], T.q[j + 2]], a = Math.hypot(P[0], P[1], P[2]), bq = Math.hypot(Q[0], Q[1], Q[2]), H = T.H[i], inc = Math.acos(clamp((P[0] * Q[1] - P[1] * Q[0]) / (a * bq), -1, 1)) / DEG;
@@ -780,7 +852,10 @@
   function selLG(c) {
     const g = c.g, get = () => add3(F.gcRel, c.c, KPC);
     return { name: g.n, exist: () => c.gone ? 'fondue dans une autre galaxie (calculé)' : null, sub: c.own ? 'Grande galaxie spirale du Groupe local' : 'Galaxie du Groupe local', get, rows: () => { const r = [['Distance', fmtDist(vlen(get()))]].concat(cf4Rows(DATA.CF4_LOCAL && DATA.CF4_LOCAL[DATA.LOCAL.indexOf(g)])); { const mv = c.own ? -21.0 : g.mv; if (mv !== undefined && mv < 0) r.push(['Éclat', bigMass(Math.pow(10, 0.4 * (4.83 - mv)))]); }      // Andromède : magnitude absolue −21,0 (McConnachie 2012)
-      if (c.own) { const O = S.orbit, p = O.peri[0]; r.push(['Vitesse', 'radiale ' + nf(Math.round(O.vr), 0).replace('-', '−') + NBSP + 'km/s, transverse ' + nf(Math.round(O.vt), 0) + NBSP + 'km/s']); if (p) r.push(['Au plus près', 'dans ' + fmtYears(p[0] * 1e9) + ', à ' + fmtDist(Number((p[1] * KPC).toPrecision(2)))]); r.push(['Fusion', O.tMerge ? 'dans ' + fmtYears(O.tMerge * 1e9) + (O.fus ? ' (scénario calculé : 300 000 particules qui s’attirent toutes)' : ' (scénario calculé)') : 'pas avant 14 milliards d’années dans ce scénario']); }
+      if (c.own) { const O = S.orbit, p = O.peri[0]; r.push(['Vitesse', 'radiale ' + nf(Math.round(O.vr), 0).replace('-', '−') + NBSP + 'km/s, transverse ' + nf(Math.round(O.vt), 0) + NBSP + 'km/s']); if (p) r.push(['Au plus près', 'dans ' + fmtYears(p[0] * 1e9) + ', à ' + fmtDist(Number((p[1] * KPC).toPrecision(2)))]); r.push(['Fusion', O.tMerge ? 'dans ' + fmtYears(O.tMerge * 1e9) + (O.fus ? ' (scénario calculé : 300 000 particules qui s’attirent toutes)' : ' (scénario calculé)') : 'pas avant 14 milliards d’années dans ce scénario']);
+        if (typeof SAWALA_2025 !== 'undefined') { r.push(['Probabilité de fusion (Sawala 2025)', SAWALA_2025.probLabel + ' — ' + SAWALA_2025.summary + ' (' + SAWALA_2025.source + ') · ' + SAWALA_2025.status]); }
+        if (typeof PASSE_CONTRAINT_V17 !== 'undefined') { const pts = PASSE_CONTRAINT_V17.points, curP = typeof passeContraintAt === 'function' && S.ty < 0 && S.ty / 1e9 >= PASSE_CONTRAINT_V17.tMinGa ? passeContraintAt(S.ty / 1e9) : null;
+          r.push(['Passé contraint (−13,2 → −1,0 Ga, modèle)', (curP ? 'À cette époque : séparation ' + nf(Math.round(curP.sepKpc), 0) + NBSP + 'kpc (modèle HESTIA/CLUES). ' : '') + 'De ' + nf(Math.round(pts[0].sepKpc), 0) + NBSP + 'kpc (t = −13,2 Ga) à ' + nf(Math.round(pts[pts.length - 1].sepKpc), 0) + NBSP + 'kpc aujourd’hui · ' + PASSE_CONTRAINT_V17.status + ' (' + PASSE_CONTRAINT_V17.source + ')']); } }
       lgExtra(g, r, c.own || MAG.c.indexOf(c) >= 0);
       if (c.own) r.push(['Décalage mesuré', 'vers le bleu, z = −0,0010 : elle se rapproche du Soleil à 301 km/s']);
       const mi = MAG.c.indexOf(c); if (mi >= 0) { r.push(['Décalage mesuré', mi === 0 ? 'vers le rouge, z = +0,00087 : il s’éloigne du Soleil à 262 km/s' : 'vers le rouge, z = +0,00049 : il s’éloigne du Soleil à 146 km/s']);
@@ -854,7 +929,7 @@
     else { const s = F.sun; $('card-sub').textContent = body.info; rows = body.key === 'sun' ? [['État à cette date', s.phase], ['Rayon', sig(s.R, 3) + NBSP + 'fois l’actuel'], ['Éclat', sig(s.L, 3) + NBSP + 'fois l’actuel'], ['Température', nf(Math.round(s.T / 10) * 10, 0) + NBSP + 'K'], ['Masse', sig(s.M, 3) + NBSP + 'fois l’actuelle']].concat(baryRow(), Math.abs(S.ty) < 1e6 ? sunFacts() : [])
       : body.key === 'moon' ? [['Distance à la Terre', nf(Math.round(vlen(sol.moonGeo) * AU / 1e5) * 100, 0) + NBSP + 'km'], ['Orbite', 'de 363 300 à 405 500 km en moyenne'], ['Excentricité', '0,055'], ['Un tour de la Terre', '27,3 jours'], ['Vitesse sur l’orbite', '1,02 km/s en moyenne']].concat(factRows('moon'), [['Retour de la même phase', 'tous les 29,5 jours'], ['S’éloigne de la Terre de', '3,8 cm par an']]) : planetRows(body.key).concat(factRows(body.key), F.eng[body.key] ? [['État à cette date', 'engloutie par le Soleil']] : []); }
     const keep = PHONE.matches ? 3 : 5, many = rows.length > keep + 1, shown = many && !S.more ? rows.slice(0, keep) : rows, dl = $('card-dl'), top = dl.scrollTop; $('card-more').hidden = !many; if (many) $('card-more').textContent = S.more ? 'Réduire' : 'Tout voir (' + (rows.length - keep) + ')';
-    $('card').classList.toggle('more', many && !!S.more); $('card-title').hidden = !sel && !(mic && mic.rows); const src = sel && sel.src; dl.innerHTML = src && S.more ? ['m', 'c', 's'].map(k => { const g = rows.filter(r => r[2] === k); return g.length ? '<dt class="grp">' + escHtml(ST_H[k]) + '</dt>' + g.map(r => '<dt>' + escHtml(r[0]) + '</dt><dd>' + cellHtml(r[1]) + '</dd>').join('') + '<dd class="src">Source : ' + escHtml(src[k]) + '</dd>' : ''; }).join('') : shown.map(r => '<dt>' + escHtml(r[0]) + '</dt><dd>' + cellHtml(r[1]) + '</dd>').join(''); dl.scrollTop = top;
+    $('card').classList.toggle('more', many && !!S.more); $('card-title').hidden = !sel && !(mic && mic.rows); const src = sel && sel.src; dl.innerHTML = src && S.more ? ['m', 'c', 's'].map(k => { const g = rows.filter(r => r[2] === k); return g.length ? '<dt class="grp st-' + k + '">' + escHtml(ST_H[k]) + '</dt>' + g.map(r => '<dt>' + escHtml(r[0]) + '</dt><dd>' + cellHtml(r[1]) + '</dd>').join('') + '<dd class="src">Source : ' + escHtml(src[k]) + '</dd>' : ''; }).join('') : shown.map(r => '<dt>' + escHtml(r[0]) + '</dt><dd>' + cellHtml(r[1]) + '</dd>').join(''); dl.scrollTop = top;
     $('card-center').hidden = !sel; $('card-close').hidden = !sel; $('card-back').hidden = !!sel; $('card-center').textContent = sel && sel.isEvent ? 'Revoir' : 'Y aller';
     if (card.hidden) card.hidden = false;
   }
@@ -1132,15 +1207,27 @@
     dyn.push([T_DIV * 1e9, 'S', 1, 'Sort de la Terre inconnu', 'Jusqu’ici, la Terre s’éloignait du Soleil qui perd sa masse. À partir d’ici, les marées resserrent son orbite dans le calcul : engloutie selon Schröder et Smith 2008 et Rasio et al. 1996, elle pourrait survivre selon Rybicki et Denis 2001. La Terre et la Lune ne sont plus dessinées.', 'S', 'Schröder et Smith 2008 ; Rasio et al. 1996 ; Rybicki et Denis 2001', '', { lr: L10(2.6 * AU), sp: 1.5e6, lead: 6e6 }]);
     dyn.push([ENG.mercury * 1e9, 'S', 1, 'Le Soleil géant rouge engloutit Mercure', 'Son orbite, élargie par la perte de masse du Soleil, se resserre sous l’effet des marées et du frottement : Mercure descend en spirale dans le Soleil. Vénus suit ' + fmtYears((ENG.venus - ENG.mercury) * 1e9) + ' plus tard. Calculé ici avec la méthode de Schröder et Smith 2008. Le sort de la Terre est inconnu.', 'P', 'Schröder et Smith 2008 (MNRAS 386, 155) ; Soleil géant d’après le modèle MIST (Choi et al. 2016) ; calcul de la page', '', { lr: L10(2.6 * AU), sp: 1.5e6, lead: 6e6 }]);      /* 1,5 Ma par seconde : la spirale de Vénus (1,7 Ma) dure plus de 60 images */
     dyn.push([(12.30 - SUN_NOW) * 1e9, 'S', 1, 'Le Soleil devient une naine blanche', 'Il n’en reste qu’un cœur de carbone et d’oxygène, grand comme la Terre, qui refroidit lentement.', 'P', 'Schröder et Smith 2008', 's', { sp: 2e7 }]);
-    if (O.tMerge) dyn.push([O.tMerge * 1e9, 'G', 1, 'La Voie lactée et Andromède fusionnent', (O.fus ? 'Scénario calculé : 300 000 particules de la Voie lactée, d’Andromède, du Triangle et du Grand Nuage s’attirent toutes (énergie conservée à ' + nf(Math.round(FUSC.drift * 10000) / 100, 2) + ' %), pour la vitesse d’Andromède mesurée par Gaia en 2025. ' : 'Scénario calculé ici. ') + 'Les études récentes donnent environ une chance sur deux de fusion d’ici 10 milliards d’années.', 'S', O.fus ? 'Calcul de la page (falcON, Dehnen 2002 ; galaxies à l’équilibre : AGAMA, Vasiliev 2019) ; probabilité : Sawala et al. 2025 (Nature Astronomy)' : 'Sawala et al. 2025 (Nature Astronomy)', '', { lr: L10(220 * KPC), sp: 1.2e8, lead: 5e8 }]);
-    dyn.push([6e10, 'U', 2, 'Les autres galaxies sortent de vue', 'L’énergie noire a emporté presque toutes les galaxies hors du Groupe local au-delà de l’horizon.', 'S', 'Krauss et Scherrer 2007 ; calcul du modèle de la page', 'w', { sp: 3e9, lead: 5.5e10 }]);
-    { const ta = cosmoCross(a => C.acc(a)), td = cosmoCross(a => C.par.OL * Math.pow(a, -3 * (1 + C.par.w)) - C.par.Om / (a * a * a));
+    if (O.tMerge) dyn.push([O.tMerge * 1e9, 'G', 1, 'La Voie lactée et Andromède fusionnent', (O.fus ? 'Scénario calculé : 300 000 particules de la Voie lactée, d’Andromède, du Triangle et du Grand Nuage s’attirent toutes (énergie conservée à ' + nf(Math.round(FUSC.drift * 10000) / 100, 2) + ' %), pour la vitesse d’Andromède mesurée par Gaia en 2025. ' : 'Scénario calculé ici. ') + (typeof SAWALA_2025 !== 'undefined' ? SAWALA_2025.probLabel + ' — ' + SAWALA_2025.summary : 'Les études récentes donnent environ une chance sur deux de fusion d’ici 10 milliards d’années.'), 'S', O.fus ? 'Calcul de la page (falcON, Dehnen 2002 ; AGAMA, Vasiliev 2019) ; probabilité : ' + (typeof SAWALA_2025 !== 'undefined' ? SAWALA_2025.source : 'Sawala et al. 2025 (Nature Astronomy)') : (typeof SAWALA_2025 !== 'undefined' ? SAWALA_2025.source : 'Sawala et al. 2025 (Nature Astronomy)'), '', { lr: L10(220 * KPC), sp: 1.2e8, lead: 5e8 }]);
+    { const tx = typeof horizonExitGyr === 'function' ? horizonExitGyr(C, typeof HORIZON_REF_MPC === 'number' ? HORIZON_REF_MPC : 16.5) : null;
+      if (tx !== null && isFinite(tx)) {
+        const lim = tRange(), tyExit = tx * 1e9, beyond = tyExit > lim[1];
+        const desc = 'Date calculée selon la cosmologie choisie (sortie de l’horizon des événements pour l’amas de la Vierge à 16,5 Mpc) : dans ' + fmtYears(tyExit) + '. L’énergie noire aura emporté presque toutes les galaxies hors du Groupe local hors de portée.' + (C.hasDynamicDe ? ' Attention : pour wₐ ≠ 0, l’évolution future (a > 1) est une extrapolation CPL.' : '');
+        const opt = beyond ? { lab: 'Dans ' + fmtYears(tyExit) + ' (calculé, hors frise)', sp: 3e9 } : { sp: 3e9, lead: Math.min(tyExit * 0.9, 5.5e10) };
+        dyn.push([beyond ? lim[1] : tyExit, 'U', 2, 'Les autres galaxies sortent de vue', desc, 'S', 'Date calculée selon la cosmologie choisie (horizon des événements, Krauss et Scherrer 2007)', 'w', opt]);
+      } }
+    { const deF = a => C.deFactor ? C.deFactor(a) : Math.pow(a, -3 * (1 + C.par.w));
+      const ta = cosmoCross(a => C.acc(a)), td = cosmoCross(a => C.par.OL * deF(a) - C.par.Om / (a * a * a));
       if (ta !== null) dyn.push([ta, 'U', 1, 'L’expansion se met à accélérer', 'La matière s’est assez diluée pour que l’énergie noire l’emporte sur la gravité : l’expansion, qui ralentissait, accélère.', 'P', 'Date calculée avec le modèle cosmologique de la page ; découverte : Riess et al. 1998, Perlmutter et al. 1999', 'w']);
       if (td !== null) dyn.push([td, 'U', 2, 'L’énergie noire devient majoritaire', 'Sa densité dépasse celle de la matière.', 'P', 'Date calculée avec le modèle cosmologique de la page', 'w']); }
     gwEvents(dyn); transitEvents(dyn);
     EVL = evResolve(EV_RAW.concat(dyn)); evList();
     $('s-vt').value = S.vt; $('o-vt').textContent = nf(Math.round(S.vt), 0) + NBSP + 'km/s';
-    $('vt-hint').textContent = 'Les mesures publiées donnent de 34 à 76 km/s, avec une incertitude d’une trentaine de km/s. ' + (p ? 'Avec ' + nf(Math.round(S.vt), 0) + ' km/s : au plus près dans ' + fmtYears(p[0] * 1e9) + ', à ' + fmtDist(Number((p[1] * KPC).toPrecision(2))) + '. ' : '') + (O.tMerge ? 'Fusion dans ' + fmtYears(O.tMerge * 1e9) + '.' : 'Pas de fusion avant 14 milliards d’années.') + ' Les études récentes donnent entre une chance sur deux et neuf sur dix de fusion d’ici 10 milliards d’années.';
+    $('vt-hint').textContent = 'Les mesures publiées donnent de 34 à 76 km/s, avec une incertitude d’une trentaine de km/s. ' + (p ? 'Avec ' + nf(Math.round(S.vt), 0) + ' km/s : au plus près dans ' + fmtYears(p[0] * 1e9) + ', à ' + fmtDist(Number((p[1] * KPC).toPrecision(2))) + '. ' : '') + (O.tMerge ? 'Fusion dans ' + fmtYears(O.tMerge * 1e9) + '.' : 'Pas de fusion avant 14 milliards d’années.') + ' ' + (typeof SAWALA_2025 !== 'undefined' ? 'Sawala et al. (2025) : ' + SAWALA_2025.probLabel + '.' : 'Environ une chance sur deux de fusion d’ici 10 milliards d’années.');
+    if (typeof PASSE_CONTRAINT_V17 !== 'undefined' && $('past-summary')) {
+      const P = PASSE_CONTRAINT_V17, pt0 = P.points[0], ptH = typeof passeContraintAt === 'function' ? passeContraintAt(P.tHandoverGa) : null, ptZ = P.points[P.points.length - 1];
+      $('past-summary').textContent = 'Modèle HESTIA/CLUES (−13,2 → −1,0 Ga) : la paire Voie lactée–Andromède passe de ' + nf(Math.round(pt0.sepKpc), 0) + NBSP + 'kpc (à t = ' + nf(pt0.tGa, 1).replace('-', '−') + NBSP + 'Ga) à ' + (ptH ? nf(Math.round(ptH.sepKpc), 0) + NBSP + 'kpc (raccord à −1,0 Ga) puis ' : '') + nf(Math.round(ptZ.sepKpc), 0) + NBSP + 'kpc aujourd’hui.';
+      $('past-note').textContent = P.status + ' · Source : ' + P.source + (P.ecartZ0 ? ' (' + P.ecartZ0 + ')' : '');
+    }
   }
   // saisie d'une date : « 20/07/1969 », « 4 juillet 1054 », « 1054 », « −66 Ma », « il y a 4,5 milliards d'années », « dans 5 Ga »
   function parseWhen(s0) { const s = String(s0 || '').trim().toLowerCase().replace(/[\u2212\u2013\u2014]/g, '-').replace(/[\u00a0\u202f]/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); if (!s) return null; if (/^(auj|maint|now)/.test(s)) return 0;
@@ -1169,7 +1256,7 @@
   const TSTEPS = [1 / 8766, 3 / 8766, 6 / 8766, 1 / 365.25, 2 / 365.25, 5 / 365.25, 10 / 365.25, 1 / 12, 0.25, 1, 2, 5, 10, 20, 50, 100, 200, 500];
   function tapeStep(W) { const raw = 2 * W / 9; for (const s of TSTEPS) if (s >= raw) return s; let s = 1000; for (;;) { for (const m of [1, 2, 5]) if (s * m >= raw) return s * m; s *= 10; } }
   const shortY = (a, st) => { const n = st ? clamp(Math.ceil(Math.log10(Math.max(a / st, 1))) + 1, 3, 8) : 3; return a < 1e6 ? nf(Math.round(a), 0) + NBSP + (a < 2 ? 'an' : 'ans') : a < 1e9 ? sig(a / 1e6, n) + NBSP + 'M ans' : sig(a / 1e9, n) + NBSP + 'Md ans'; };      // assez de chiffres pour distinguer deux graduations voisines
-  const MABR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'], CATCOL = { U: '#b79cff', G: '#7fb6ff', S: '#ffc66b', T: '#7fd9a0', H: '#ff8f8f' };
+  const MABR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'], CATCOL = { U: '#CC79A7', G: '#56B4E9', S: '#E69F00', T: '#009E73', H: '#D55E00', O: '#F0E442' };
   function tapeTicks(t0, W, step) { const C = S.cosmo, out = [], a = t0 - W, b = t0 + W, tb = C.tBang !== null ? C.tBang * 1e9 : null;
     if (Math.abs(t0) < 6000 && step < 600) { const jdA = JD_NOW + a * 365.25, jdB = JD_NOW + b * 365.25;
       if (step >= 1) { const ya = calFromJd(jdA).y, yb = calFromJd(jdB).y; for (let y = Math.floor(ya / step) * step; y <= yb + step; y += step) out.push([jyr(y), y > 0 ? String(y) : (1 - y) + NBSP + 'av. J.-C.']); }
@@ -1310,7 +1397,7 @@
     if (R < 9e9 * LY) return 'Toile cosmique';
     return 'Univers observable';
   };
-  const provText = lr => S.center && S.center.isGal && S.cpos && vlen(S.cpos) > 1.5 * Math.pow(10, S.logR) ? 'Galaxie reconstruite en volume d’après sa photo réelle : forme et bras réels, épaisseur et côté proche supposés.' : farCentered() ? 'Vue centrée sur cet objet, loin du Soleil. Positions réelles.' : lr < 14.7 ? (S.opts.realSize ? 'Positions et tailles réelles.' : 'Positions réelles. Astres grossis pour rester visibles.')
+  const provText = lr => S.center && S.center.isGal && S.cpos && vlen(S.cpos) > 1.5 * Math.pow(10, S.logR) ? 'Galaxie reconstruite en volume d’après sa photo réelle : forme et bras réels, épaisseur et côté proche supposés.' : farCentered() ? 'Vue centrée sur cet objet, loin du Soleil. Positions réelles.' : lr < 14.7 ? ((S.opts.realSize ? 'Positions et tailles réelles.' : 'Positions réelles. Astres grossis pour rester visibles.') + (S.opts.beltGuides && lr > 10.5 ? ' Ceintures : repère amplifié.' : ''))
     : lr < 16.9 ? 'Réservoir de comètes supposé : il n’a jamais été observé directement.'
     : lr < 19.4 ? nf(starTotal(), 0) + ' étoiles à leur position mesurée.'
     : lr < 21.75 ? (F.dyn && F.dyn.rep ? 'Étoiles du calcul complet de la fusion (300 000 particules qui s’attirent toutes), une image tous les 20 millions d’années ; le Triangle et le Grand Nuage y sont dispersés. Scénario.' : F.dyn && F.dyn.tail ? 'Après 10 milliards d’années : les étoiles du calcul complet continuent dans une galaxie résultante simplifiée (les deux halos de la page) ; ce changement de modèle la resserre d’environ 20 %.' : 'Aspect généré, forme guidée par les mesures. Soleil et amas d’étoiles à leur vraie place.')
@@ -1444,13 +1531,13 @@
     for (const T of Rr.tiles) if (T.kind === 'ast' && TL.astN) for (let i = 0; i < T.n; i++) { const q = (TL.astN[i] || '').split('~'); if (q[0]) add(q[0] + ' (' + q[1] + ')', 'astéroïde', () => { const o = selAstT(T, i); jump(o, lrOf(o)); }); }
     EXON.forEach((n, i) => add(n, 'étoile à planètes', () => jump(selExo(i), 16.6)));
     PSRN.forEach((n, i) => add('PSR ' + n, 'pulsar', () => jump(selPsr(i), 18.9)));
-    DATA.BHS.names.forEach((n, i) => add(n, 'trou noir', () => jump(selBHS(i), 18.9))); DATA.BHM.names.forEach((n, i) => add(n, 'trou noir supermassif', () => jump(selBHM(i), 23.3))); add('Sagittarius A*', 'trou noir central', () => jump(selSgrA(), 19.9));
+    BHS_NAMES.forEach((n, i) => add(n, BHS_DR4[i] ? 'trou noir dormant (Gaia DR4)' : 'trou noir', () => jump(selBHS(i), 18.9))); DATA.BHM.names.forEach((n, i) => add(n, 'trou noir supermassif', () => jump(selBHM(i), 23.3))); add('Sagittarius A*', 'trou noir central', () => jump(selSgrA(), 19.9));
     NM.clu.forEach((n, i) => add(n, 'amas d’étoiles', () => jump(selCluster(i), 18.9)));
     for (const c of G.lg.centers) add(c.g.n, 'galaxie du Groupe local', () => jump(selLG(c), 21.6)); NM.near.forEach((n, i) => add(n, 'galaxie proche', () => jump(selNear(i), 22.6)));
     if (NGC.list) addNgc(X);
     return (FIDX = X); }
   const QUICK = [['Échelles', STOPS.map((st, k) => [st.name, 's' + k])], ['Système solaire', ['Soleil', 'Mercure', 'Vénus', 'Terre', 'Lune', 'Mars', 'Jupiter', 'Saturne', 'Uranus', 'Neptune', 'Pluton', 'Cérès', '1P/Halley', 'Voyager 1'].map(n => [n, n])],
-    ['Étoiles', ['Alpha du Centaure', 'Sirius', 'Véga', 'Bételgeuse', 'TRAPPIST-1'].map(n => [n, n])], ['Galaxie et au-delà', ['Sagittarius A*', 'Étoile S2', 'Cygnus X-1', 'Grand Nuage de Magellan', 'Andromède', 'M87'].map(n => [n, n])]];
+    ['Étoiles', ['Alpha du Centaure', 'Sirius', 'Véga', 'Bételgeuse', 'TRAPPIST-1'].map(n => [n, n])], ['Galaxie et au-delà', ['Sagittarius A*', 'Étoile S2', 'Cygnus X-1', 'Gaia BH15', 'Gaia BH21', 'Grand Nuage de Magellan', 'Andromède', 'M87'].map(n => [n, n])]];
   QUICK.unshift(['Classements', [['Les 10 étoiles les plus proches', 'r:near'], ['Les 10 plus brillantes vues de la Terre', 'r:bright']]]);
   /* Classements, recalculés à la date affichée à partir des positions du catalogue principal (mesurées aujourd'hui, calculées aux autres dates). */
   function rankRun(kind) { const st = Rr.star, sp = Rr.starPos, top = [], N = 10;
@@ -1642,7 +1729,7 @@
     const sun = sunGalAt(Rr.K, 0, [0, 0, 0]);
     return { m31: { pos: DATA.M31.pos, vel: M31_MEAS[0][1], vel_name: M31_MEAS[0][0], spin: DATA.M31.spin, meas: M31_MEAS }, lmc: DATA.LMC, lmc_spin: (LG_SPIN.find(q => /Grand Nuage/.test(q.key)) || {}).L, m33_spin: (LG_SPIN.find(q => /Triangle/.test(q.key)) || {}).L,
       dwarfs: dw, sun: { pos: sun, vel: SUN_UVW }, M_GAL2ECL: M, note: 'Axes LG_SPIN dans le repère équatorial (voir 30_gen.js) ; le reste dans le repère galactocentrique d’andromedaOrbit.' }; }
-  window.__U = { evToast, FPS, ZFAST, zFast, lgRadial, LGR, gcRelKpc0, selLG, selSurv, fusionCI, zoomAt, zoffReset, centerOn, bodyPosM, selStar2, selNear, TL, onLost, OO, selStar, LGO, SYS_END, T_DIV, cenOf, moonPosOf: k => [kPos[k * 3], kPos[k * 3 + 1], kPos[k * 3 + 2]], evGo, evStep, parseWhen, eclipseScan, PTR, tapeW, get EVL() { return EVL; }, goName, goBack, goHome, stepZoom, goThere, NAVH, findRun, get FIDX() { return FIDX; }, get moonPos() { return kPos; }, get MOONL() { return KO; }, get G() { return G; }, S, F, STOPS, pickAt, select, goStop, goTo, setTime, setSpeed, rebuild, openPanel, focusBody, Rr, Q, tier, frame: () => frames };
+  window.__U = { evToast, FPS, ZFAST, zFast, lgRadial, LGR, gcRelKpc0, selLG, selSurv, fusionCI, zoomAt, zoffReset, centerOn, bodyPosM, selStar2, selNear, TL, onLost, OO, selStar, LGO, SYS_END, T_DIV, cenOf, moonPosOf: k => [kPos[k * 3], kPos[k * 3 + 1], kPos[k * 3 + 2]], evGo, evStep, parseWhen, eclipseScan, PTR, tapeW, get EVL() { return EVL; }, goName, goBack, goHome, stepZoom, goThere, NAVH, findRun, get FIDX() { return FIDX; }, get moonPos() { return kPos; }, get MOONL() { return KO; }, get G() { return G; }, GAIA_DR4_BH, BHS_NAMES, PRESET_LIST, S, F, STOPS, pickAt, select, goStop, goTo, setTime, setSpeed, rebuild, openPanel, focusBody, Rr, Q, tier, frame: () => frames };
   if (!reduced && !S.resumed) { S.logR = Math.log10(3.4 * AU); S.el = 0.42; }
   requestAnimationFrame(now => { last = now; step(now); requestAnimationFrame(() => { $('loader').classList.add('out'); setTimeout(() => $('loader').remove(), 1000); if (!reduced && !S.resumed) { S.anim = { t0: performance.now() / 1000 + 0.3, dur: 5.5, l0: S.logR, l1: STOPS[1].logR, a0: S.az, a1: S.az + 0.5, e0: S.el, e1: 0.6 }; } showRail(); }); });
 })();

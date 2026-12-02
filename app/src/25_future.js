@@ -201,6 +201,65 @@ function starPositions(K, tYears, tEff, out, i0, i1) {
    (formule de Chandrasekhar) freine les halos quand ils se pénètrent.
    Retourne la trajectoire d'Andromède vue du centre de la Voie lactée (kpc), tous les 10 Ma.
    -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+   Science 2025–2026 : probabilité de fusion Voie lactée – Andromède (Sawala et al. 2025)
+   et résumé du passé cosmologique contraint (HESTIA/CLUES v17, −13,2 Ga → −1,0 Ga).
+   Toutes les valeurs numériques viennent de la publication ou de docs/histoire_paire_fin_v17.json.
+   -------------------------------------------------------------------------- */
+const SAWALA_2025 = {
+  prob10Gyr: 0.5,
+  prob5Gyr: 0.02,
+  probLabel: '~50 % sur 10 Ga (< 2 % sous 5 Ga)',
+  roleLmcM33: 'Le Grand Nuage de Magellan (LMC) tire la Voie lactée perpendiculairement à l’axe VL–M31, réduisant nettement la probabilité de collision, tandis que M33 (Triangle) l’augmente légèrement.',
+  summary: 'Selon Sawala et al. (2025, Nature Astronomy), la fusion entre la Voie lactée et Andromède n’est plus certaine : ~50 % de probabilité sur 10 milliards d’années (< 2 % dans les 5 prochains milliards d’années), compte tenu des incertitudes Gaia/HST et des effets du Grand Nuage de Magellan et de M33.',
+  status: 'probabilité publiée (simulation Monte Carlo)',
+  source: 'Sawala et al. 2025 (Nature Astronomy, doi:10.1038/s41550-025-02563-1)',
+};
+
+const PASSE_CONTRAINT_V17 = {
+  title: 'Passé cosmologique contraint (HESTIA/CLUES v17)',
+  tMinGa: -13.2456,
+  tHandoverGa: -1.0,
+  tMaxGa: 0.0,
+  status: 'modèle contraint HESTIA/CLUES (matière noire seule) : un passé possible, pas une mesure',
+  source: 'Calcul N-corps contraint v17 (docs/histoire_paire_fin_v17.json, champ initial CF4/CLUES, matière noire seule).',
+  ecartZ0: 'À z = 0, le calcul v17 donne 1 028 kpc et −60,5 km/s (contre ~785 kpc et −110 km/s mesurés : écart connu de +31 % sur la séparation).',
+  /* Points clés tirés directement de docs/histoire_paire_fin_v17.json : tGa, a, sepKpc, vrKms, vtKms, m1 (M☉), m2 (M☉) */
+  points: [
+    { tGa: -13.2456, a: 0.1000, sepKpc: 271.6, vrKms: 321.4, vtKms: 8.6, m1: 4.927e9, m2: 1.825e9 },
+    { tGa: -12.0552, a: 0.2167, sepKpc: 530.5, vrKms: 197.1, vtKms: 23.5, m1: 6.253e10, m2: 7.963e10 },
+    { tGa: -9.9463, a: 0.3718, sepKpc: 870.0, vrKms: 143.0, vtKms: 35.2, m1: 2.622e11, m2: 2.273e11 },
+    { tGa: -8.5574, a: 0.4614, sepKpc: 1112.2, vrKms: 117.2, vtKms: 27.4, m1: 7.146e11, m2: 7.831e11 },
+    { tGa: -6.7485, a: 0.5725, sepKpc: 1180.8, vrKms: 80.3, vtKms: 49.6, m1: 8.012e11, m2: 1.603e12 },
+    { tGa: -5.6717, a: 0.6378, sepKpc: 1226.5, vrKms: 62.9, vtKms: 32.4, m1: 8.450e11, m2: 1.370e12 },
+    { tGa: -4.2687, a: 0.7234, sepKpc: 1246.9, vrKms: 36.6, vtKms: 36.8, m1: 1.630e12, m2: 1.543e12 },
+    { tGa: -2.9450, a: 0.8058, sepKpc: 1252.2, vrKms: 7.0, vtKms: 28.5, m1: 1.606e12, m2: 1.491e12 },
+    { tGa: -2.0047, a: 0.8660, sepKpc: 1212.0, vrKms: -13.3, vtKms: 34.3, m1: 1.783e12, m2: 1.532e12 },
+    { tGa: -1.2713, a: 0.9140, sepKpc: 1150.2, vrKms: -24.3, vtKms: 23.5, m1: 1.910e12, m2: 1.594e12 },
+    { tGa: -0.7698, a: 0.9475, sepKpc: 1101.0, vrKms: -39.0, vtKms: 23.6, m1: 1.933e12, m2: 1.615e12 },
+    { tGa: 0.0000, a: 1.0000, sepKpc: 1028.4, vrKms: -60.5, vtKms: 27.1, m1: 2.095e12, m2: 1.742e12 },
+  ],
+};
+
+/** Interpolation linéaire dans le résumé du passé contraint v17 à l'instant tGa (dans [−13,2456 ; 0]). */
+function passeContraintAt(tGa) {
+  const P = PASSE_CONTRAINT_V17.points, n = P.length;
+  if (tGa <= P[0].tGa) return Object.assign({}, P[0]);
+  if (tGa >= P[n - 1].tGa) return Object.assign({}, P[n - 1]);
+  let i = 1;
+  while (i < n - 1 && P[i].tGa < tGa) i++;
+  const a = P[i - 1], b = P[i], f = (tGa - a.tGa) / (b.tGa - a.tGa);
+  return {
+    tGa,
+    a: lerp(a.a, b.a, f),
+    sepKpc: lerp(a.sepKpc, b.sepKpc, f),
+    vrKms: lerp(a.vrKms, b.vrKms, f),
+    vtKms: lerp(a.vtKms, b.vtKms, f),
+    m1: lerp(a.m1, b.m1, f),
+    m2: lerp(a.m2, b.m2, f),
+  };
+}
+
 const M31_MASS_RATIO = 1.5, HALO_EDGE = 220;
 const mwMass = r => { const rr = Math.min(Math.max(r, 0.3), HALO_EDGE); return (v2Baryons(rr) + GAL.GMs * nfwShape(rr)) * rr / G_KPC; };
 /* --------------------------------------------------------------------------
@@ -290,7 +349,7 @@ function andromedaOrbit(C, vtKms, Vin, fus) {
   const acc = (r, v, t, friction, o) => {
     const d = Math.max(Math.hypot(r[0], r[1], r[2]), 1e-3), m1 = mwMass(d), m2 = M31_MASS_RATIO * mwMass(d / 1.15);
     let g = -G_KPC * (m1 + m2) / (d * d * d) * 1.0459, de = 0;
-    if (OL > 0) { const a = cosmoAt(C, clamp(t, C.tStart, C.tEnd), tmp).a; de = -0.5 * h2 * OL * (1 + 3 * w) * Math.pow(a, -3 * (1 + w)); }
+    if (OL > 0) { const a = cosmoAt(C, clamp(t, C.tStart, C.tEnd), tmp).a, wa_ = C.wAt ? C.wAt(a) : w, df = C.deFactor ? C.deFactor(a) : Math.pow(a, -3 * (1 + w)); de = -0.5 * h2 * OL * (1 + 3 * wa_) * df; }
     o[0] = (g + de) * r[0]; o[1] = (g + de) * r[1]; o[2] = (g + de) * r[2];
     if (friction && d < 2 * HALO_EDGE) {
       const dr = d * 0.02, rho = M31_MASS_RATIO * (mwMass((d + dr) / 1.15) - mwMass((d - dr) / 1.15)) / (2 * dr) / (4 * Math.PI * d * d);      // densité du halo le plus massif à cette distance

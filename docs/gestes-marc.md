@@ -1,26 +1,20 @@
 # Gestes de Marc
 
-Uniquement des clics dans un navigateur. Les libellés peuvent avoir changé [À vérifier].
+Uniquement des clics dans un navigateur. Aucune commande à taper sur le PC (`CLAUDE.md`).  
+Pour la mise en ligne complète en 5 minutes (console Firebase, alerte budget 10 $, secrets GitHub, clic *Run workflow* et icône téléphone PWA), voir le guide détaillé : **[`docs/GUIDE_DEPLOIEMENT_FIREBASE.md`](GUIDE_DEPLOIEMENT_FIREBASE.md)**.
 
-1. Créer le projet. Sur console.firebase.google.com : « Créer un projet », nom `univers`, sans Google Analytics.
-2. Passer en formule Blaze. Roue dentée, « Utilisation et facturation », « Détails et paramètres », « Modifier la formule », Blaze, puis associer une carte.
-3. Poser l'alerte de budget. Sur console.cloud.google.com : « Facturation », « Budgets et alertes », « Créer un budget », projet `univers`, 10 $, alertes à 50, 90 et 100 %. C'est une alerte, pas un plafond.
-4. Activer la connexion Google. « Authentication », « Commencer », « Mode de connexion », Google, « Activer », choisir l'adresse d'assistance, « Enregistrer ».
-5. Créer le stockage. « Storage », « Commencer », emplacement `us-central1` (zone à quota gratuit), mode production.
-6. Activer l'hébergement. « Hosting », « Commencer », passer les étapes en ligne de commande : elles sont inutiles ici.
-7. Donner la clé au dépôt. Roue dentée, « Paramètres du projet », « Comptes de service », « Générer une nouvelle clé privée » : un fichier JSON se télécharge. Dans le dépôt GitHub : « Settings », « Secrets and variables », « Actions », puis créer
-   - le secret `FIREBASE_SERVICE_ACCOUNT` : tout le contenu du fichier JSON ;
-   - le secret `AUTHORIZED_EMAIL` : l'adresse Google autorisée ;
-   - la variable `FIREBASE_PROJECT_ID` : l'identifiant du projet.
-   Cette clé donne la main sur le projet : jamais dans le dépôt, et à supprimer de l'ordinateur une fois collée.
-8. Déposer le contenu de `univers-depot.zip` dans un dépôt privé `univers` : « uploading an existing file », glisser les dossiers (86 fichiers, 27 Mo).
-9. Données de départ. Dans « Storage », créer le dossier `seed` et y glisser les 17 fichiers de `univers-donnees.zip`. Pas nécessaire avant la tâche T6.
+## Résumé des clics Firebase Privé (formule Blaze, alerte 10 $/mois)
 
-Si un déploiement répond « permission denied » : sur console.cloud.google.com, « IAM », compte `firebase-adminsdk-…`, ajouter les rôles « Administrateur Firebase Hosting », « Administrateur de règles Firebase » et « Administrateur Storage » [À vérifier : les droits par défaut suffisent peut-être].
+1. **Créer le projet** sur `console.firebase.google.com` (sans Google Analytics) et passer en formule **Blaze**.
+2. **Poser l'alerte de budget 10 $/mois** sur `console.cloud.google.com/billing` → *Budgets et alertes* (seuils 50 %, 90 %, 100 %).
+3. **Activer** dans Firebase :
+   - *Authentication* → fournisseur **Google** ;
+   - *Storage* → mode production, région `us-central1` ;
+   - *Hosting* → *Commencer* ;
+   - *Paramètres du projet* → *Vos applications* → ajouter une app **Web (`</>`)** pour lire `apiKey`, `appId` et `messagingSenderId`.
+4. **Renseigner GitHub** (*Settings → Secrets and variables → Actions*) :
+   - Secrets : `FIREBASE_SERVICE_ACCOUNT` (contenu du fichier JSON généré dans *Comptes de service*, puis supprimer le JSON du PC) et `AUTHORIZED_EMAIL` (votre adresse Google).
+   - Variables : `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID` (et optionnellement `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_STORAGE_BUCKET`).
+5. **Déployer en 1 clic** : onglet **Actions** → **Déployer Univers (Firebase Privé)** → **Run workflow** (workflow manuel `.github/workflows/deployer.yml`, zéro coût avant ce clic).
 
-
-## Pour démarrer la mission 2 (le réel seulement)
-
-Seul le geste 8 est nécessaire : déposer le contenu de `univers-depot.zip` dans le dépôt privé `univers`. Les lots C et A ne touchent pas à Firebase. Les gestes 1 à 7 ne deviennent nécessaires qu'avant les lots B et D.
-
-Phrase à donner à Claude Code : « Lis CLAUDE.md, HANDOVER.md, docs/plan-reel.md et docs/mission-reel.md. Fais T1 de la mission 1, puis commence la mission 2 par R1. »
+Si un déploiement répond « permission denied » : sur `console.cloud.google.com` → *IAM*, ajouter au compte `firebase-adminsdk-…` les rôles *Administrateur Firebase Hosting*, *Administrateur de règles Firebase* et *Administrateur Storage* `[À vérifier : les droits par défaut suffisent peut-être]`.

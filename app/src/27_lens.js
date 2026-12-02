@@ -56,3 +56,232 @@ function lensSource(T, v, c) {
   const t = [0, 1, 2].map(k => (v[k] + cp * -c[k]) / Math.max(sp, 1e-12));
   return [0, 1, 2].map(k => Math.cos(d) * -c[k] + Math.sin(d) * t[k]);
 }
+
+/* --------------------------------------------------------------------------
+   Métrique de Kerr : contour d'ombre critique exact (Bardeen 1973 ; Bardeen, Press & Teukolsky 1972).
+   Aligné sur natif/src/deviation.h :
+     - unités géométriques r_g = G M / c² = 1 ;
+     - axe de spin projeté selon +beta ; alpha < 0 (psi = pi) : côté prograde (bord aplati en « D ») ;
+       alpha > 0 (psi = 0) : côté rétrograde (bord bombé) ;
+     - se réduit EXACTEMENT à 3√3 ≈ 5,1961524227 pour a* = 0 (Schwarzschild).
+   -------------------------------------------------------------------------- */
+const KERR_SHADOW_SCHW = Math.sqrt(27);
+
+const KERR_OBJECTS = {
+  'M87*': {
+    name: 'M87*',
+    aStar: 0.90,
+    incDeg: 17.0,
+    paDeg: 288.0,
+    constrained: true,
+    status: 'modèle relativiste contraint (EHT)',
+    source: 'EHT Collaboration 2019 (ApJL 875, L5) / EHT 2021 (ApJL 910, L13) : i ≈ 17°, modèle MAD prograde a* = 0,90.',
+  },
+  'Sagittarius A*': {
+    name: 'Sagittarius A*',
+    aStar: 0.50,
+    incDeg: 30.0,
+    paDeg: 0.0,
+    constrained: true,
+    status: 'modèle relativiste contraint (EHT)',
+    source: 'EHT Collaboration 2022 (ApJL 930, L16) / EHT 2024 (ApJL 964, L26) : i < 50°, modèle MAD prograde i = 30°, a* = 0,50.',
+  },
+  'Cygnus X-1': {
+    name: 'Cygnus X-1',
+    aStar: 0.99,
+    incDeg: 27.51,
+    paDeg: 0.0,
+    constrained: true,
+    status: 'modèle relativiste contraint (rayons X)',
+    source: 'Miller-Jones et al. 2021 (Science 371, 1046) : spin extrême contraint a* > 0,99, i = 27,5°.',
+  },
+};
+
+function knownKerrParams(name) {
+  if (name === 'M87*' || name === 'M87 (NGC 4486)') return KERR_OBJECTS['M87*'];
+  if (name === 'Sagittarius A*' || name === 'Sgr A*') return KERR_OBJECTS['Sagittarius A*'];
+  if (name === 'Cygnus X-1' || name === 'Cyg X-1') return KERR_OBJECTS['Cygnus X-1'];
+  return {
+    name: name || '',
+    aStar: 0.0,
+    incDeg: 90.0,
+    paDeg: 0.0,
+    constrained: false,
+    status: 'Schwarzschild exact (spin non contraint)',
+    source: 'Métrique de Schwarzschild (spin non mesuré de façon sûre).',
+  };
+}
+
+function kerrClampA(aStar) { return Math.min(0.998, Math.max(0.0, Math.abs(aStar || 0))); }
+
+/** Horizon externe de Kerr r_+ = 1 + √(1 − a*²) en G M / c². */
+function kerrHorizon(aStar) {
+  const a = kerrClampA(aStar);
+  return 1.0 + Math.sqrt(Math.max(0.0, 1.0 - a * a));
+}
+
+/** Orbite circulaire stable la plus interne (ISCO, Bardeen, Press & Teukolsky 1972) en G M / c². */
+function kerrIsco(aStar, prograde) {
+  const a = kerrClampA(aStar);
+  const pro = prograde === undefined ? true : !!prograde;
+  if (a < 1e-12) return 6.0;
+  const z1 = 1.0 + Math.cbrt(1.0 - a * a) * (Math.cbrt(1.0 + a) + Math.cbrt(1.0 - a));
+  const z2 = Math.sqrt(3.0 * a * a + z1 * z1);
+  const term = Math.sqrt(Math.max(0.0, (3.0 - z1) * (3.0 + z1 + 2.0 * z2)));
+  return pro ? (3.0 + z2 - term) : (3.0 + z2 + term);
+}
+
+/** Rayons des orbites équatoriales de photons (prograde et rétrograde) en G M / c². */
+function kerrPhotonRadii(aStar) {
+  const a = kerrClampA(aStar);
+  return {
+    rPro: 2.0 * (1.0 + Math.cos((2.0 / 3.0) * Math.acos(-a))),
+    rRetro: 2.0 * (1.0 + Math.cos((2.0 / 3.0) * Math.acos(a))),
+  };
+}
+
+/** Rayon de l'orbite polaire de photons (xi = 0) en G M / c². */
+function kerrPolarPhotonRadius(aStar) {
+  const a = kerrClampA(aStar);
+  if (a < 1e-9) return 3.0;
+  const rr = kerrPhotonRadii(a);
+  let lo = rr.rPro, hi = rr.rRetro;
+  const a2 = a * a;
+  for (let it = 0; it < 64; it++) {
+    const m = 0.5 * (lo + hi);
+    const g = m * m * (m - 3.0) + a2 * (m + 1.0);
+    if (g < 0.0) lo = m; else hi = m;
+  }
+  return 0.5 * (lo + hi);
+}
+
+/** Paramètres d'impact conservés (xi = L_z / E, eta = Q / E²) d'une orbite sphérique de photons à r. */
+function kerrXiEta(a, r) {
+  const a2 = a * a, rm1 = r - 1.0, rm3 = r - 3.0;
+  return {
+    xi: -(r * r * (r - 3.0) + a2 * (r + 1.0)) / (a * rm1),
+    eta: -r * r * r * (r * rm3 * rm3 - 4.0 * a2) / (a2 * rm1 * rm1),
+  };
+}
+
+/** Rayon de l'ombre de Kerr vue par le pôle (i = 0 ou pi) en G M / c². */
+function kerrFaceOnShadowRadius(aStar) {
+  const a = kerrClampA(aStar);
+  if (a < 1e-9) return KERR_SHADOW_SCHW;
+  const rp = kerrPolarPhotonRadius(a), a2 = a * a, rm1 = rp - 1.0;
+  const etaPolar = (4.0 * rp * rp * rp - a2 * (rp + 1.0) * (rp + 1.0) / rp) / (rm1 * rm1);
+  return Math.sqrt(Math.max(0.0, etaPolar + a2));
+}
+
+/** Intervalle [r1, r2] des rayons d'orbites sphériques de photons formant le contour critique à l'inclinaison incRad. */
+function kerrShadowRadiusRange(aStar, incRad) {
+  const a = kerrClampA(aStar);
+  const sinI = Math.abs(Math.sin(incRad)), cosI = Math.cos(incRad);
+  const rPol = kerrPolarPhotonRadius(a);
+  if (a < 1e-6 || sinI < 1e-6) return [rPol, rPol];
+  const rr = kerrPhotonRadii(a);
+  const cotI = cosI / sinI, cot2 = cotI * cotI, a2cos2 = a * a * cosI * cosI;
+  const beta2 = r => { const q = kerrXiEta(a, r); return q.eta + a2cos2 - q.xi * q.xi * cot2; };
+  let r1, r2;
+  if (beta2(rr.rPro) >= 0.0) {
+    r1 = rr.rPro;
+  } else {
+    let lo = rr.rPro, hi = rPol;
+    for (let it = 0; it < 64; it++) { const m = 0.5 * (lo + hi); if (beta2(m) < 0.0) lo = m; else hi = m; }
+    r1 = hi;
+  }
+  if (beta2(rr.rRetro) >= 0.0) {
+    r2 = rr.rRetro;
+  } else {
+    let lo = rPol, hi = rr.rRetro;
+    for (let it = 0; it < 64; it++) { const m = 0.5 * (lo + hi); if (beta2(m) > 0.0) lo = m; else hi = m; }
+    r2 = lo;
+  }
+  return [r1, r2];
+}
+
+/** Point (alpha, beta >= 0, rPh) du contour critique de Kerr (Bardeen 1973) pour r dans [r1, r2]. */
+function kerrShadowAtR(aStar, incRad, r) {
+  const a = kerrClampA(aStar);
+  const sinI = Math.abs(Math.sin(incRad)), cosI = Math.cos(incRad);
+  if (a < 1e-6) return { alpha: 0.0, beta: KERR_SHADOW_SCHW, rPh: 3.0 };
+  if (sinI < 1e-6) return { alpha: 0.0, beta: kerrFaceOnShadowRadius(a), rPh: kerrPolarPhotonRadius(a) };
+  const q = kerrXiEta(a, r);
+  const alpha = -q.xi / sinI;
+  const cotI = cosI / sinI;
+  const b2 = q.eta + a * a * cosI * cosI - q.xi * q.xi * cotI * cotI;
+  return { alpha, beta: Math.sqrt(Math.max(0.0, b2)), rPh: r };
+}
+
+/** Rayon critique b_c(psi) de l'ombre de Kerr (en G M / c²) à l'azimut psi dans le plan du ciel
+ *  (psi = 0 : côté rétrograde +alpha ; psi = pi : côté prograde −alpha). Exactement 3√3 pour a* = 0. */
+function kerrShadowRadius(aStar, incRad, psi) {
+  const a = kerrClampA(aStar);
+  if (a < 1e-6) return KERR_SHADOW_SCHW;
+  const sinI = Math.abs(Math.sin(incRad));
+  if (sinI < 1e-6) return kerrFaceOnShadowRadius(a);
+  const targetPsi = Math.atan2(Math.abs(Math.sin(psi)), Math.cos(psi));
+  const rng = kerrShadowRadiusRange(a, incRad);
+  const r1 = rng[0], r2 = rng[1];
+  if (targetPsi <= 1e-12) { const p = kerrShadowAtR(a, incRad, r2); return Math.hypot(p.alpha, p.beta); }
+  if (targetPsi >= Math.PI - 1e-12) { const p = kerrShadowAtR(a, incRad, r1); return Math.hypot(p.alpha, p.beta); }
+  let lo = r1, hi = r2;
+  for (let it = 0; it < 60; it++) {
+    const m = 0.5 * (lo + hi);
+    const p = kerrShadowAtR(a, incRad, m);
+    if (Math.atan2(p.beta, p.alpha) > targetPsi) lo = m; else hi = m;
+  }
+  const p = kerrShadowAtR(a, incRad, 0.5 * (lo + hi));
+  return Math.hypot(p.alpha, p.beta);
+}
+
+/** Bornes exactes du contour d'ombre de Kerr (Bardeen 1973) en G M / c² :
+ *  alphaMin (< 0, prograde), alphaMax (> 0, rétrograde), betaMax, width, height, shift. */
+function kerrShadowBounds(aStar, incRad) {
+  const a = kerrClampA(aStar);
+  if (a < 1e-6) {
+    return {
+      alphaMin: -KERR_SHADOW_SCHW,
+      alphaMax: KERR_SHADOW_SCHW,
+      betaMax: KERR_SHADOW_SCHW,
+      width: 2 * KERR_SHADOW_SCHW,
+      height: 2 * KERR_SHADOW_SCHW,
+      shift: 0,
+    };
+  }
+  const sinI = Math.abs(Math.sin(incRad));
+  if (sinI < 1e-6) {
+    const rf = kerrFaceOnShadowRadius(a);
+    return { alphaMin: -rf, alphaMax: rf, betaMax: rf, width: 2 * rf, height: 2 * rf, shift: 0 };
+  }
+  const rng = kerrShadowRadiusRange(a, incRad);
+  const r1 = rng[0], r2 = rng[1];
+  const alphaMin = kerrShadowAtR(a, incRad, r1).alpha;
+  const alphaMax = kerrShadowAtR(a, incRad, r2).alpha;
+  let lo = r1, hi = r2;
+  for (let it = 0; it < 64; it++) {
+    const m1 = lo + (hi - lo) / 3.0;
+    const m2 = hi - (hi - lo) / 3.0;
+    if (kerrShadowAtR(a, incRad, m1).beta < kerrShadowAtR(a, incRad, m2).beta) lo = m1; else hi = m2;
+  }
+  const betaMax = kerrShadowAtR(a, incRad, 0.5 * (lo + hi)).beta;
+  return {
+    alphaMin,
+    alphaMax,
+    betaMax,
+    width: alphaMax - alphaMin,
+    height: 2 * betaMax,
+    shift: 0.5 * (alphaMin + alphaMax),
+  };
+}
+
+/** Contour fermé de l'ombre de Kerr (nPoints échantillons uniformes en azimut psi dans [0, 2*pi)). */
+function kerrShadowContour(aStar, incRad, nPoints) {
+  const n = nPoints || 64, out = [];
+  for (let i = 0; i < n; i++) {
+    const psi = 2 * Math.PI * i / n;
+    const bc = kerrShadowRadius(aStar, incRad, psi);
+    out.push({ alpha: bc * Math.cos(psi), beta: bc * Math.sin(psi), psi, bc });
+  }
+  return out;
+}

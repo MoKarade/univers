@@ -1,5 +1,7 @@
 # Page construite par app/build.py : régénérée à chaque construction
 dist/
+web/
+infra/storage.rules
 __pycache__/
 *.pyc
 # Clé Firebase : jamais dans le dépôt

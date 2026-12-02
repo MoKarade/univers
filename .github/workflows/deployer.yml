@@ -1,0 +1,142 @@
+# Déploiement manuel sur Firebase Hosting + Storage (site strictement privé, un seul compte autorisé).
+# Déclenchement EXCLUSIVEMENT manuel (workflow_dispatch) afin de ne jamais engager de coût Blaze
+# ni échouer sur une poussée tant que Marc n'a pas configuré ses secrets Firebase.
+name: Déployer Univers (Firebase Privé)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simulation sans déploiement Firebase (vérifie build, tests et règles)"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: deploy-firebase
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deployer:
+    name: Construire, tester et déployer sur Firebase
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Vérifier la présence des secrets et variables Firebase
+        shell: bash
+        env:
+          HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+          HAS_EMAIL: ${{ secrets.AUTHORIZED_EMAIL != '' }}
+          HAS_PROJECT: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+          HAS_API_KEY: ${{ vars.FIREBASE_API_KEY != '' }}
+          HAS_APP_ID: ${{ vars.FIREBASE_APP_ID != '' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -e
+          manquants=()
+          [ "$HAS_EMAIL" = "true" ] || manquants+=("secret AUTHORIZED_EMAIL")
+          [ "$HAS_PROJECT" = "true" ] || manquants+=("variable FIREBASE_PROJECT_ID")
+          [ "$HAS_API_KEY" = "true" ] || manquants+=("variable FIREBASE_API_KEY")
+          [ "$HAS_APP_ID" = "true" ] || manquants+=("variable FIREBASE_APP_ID")
+          if [ "$DRY_RUN" != "true" ]; then
+            [ "$HAS_SA" = "true" ] || manquants+=("secret FIREBASE_SERVICE_ACCOUNT")
+          fi
+          if [ "${#manquants[@]}" -gt 0 ]; then
+            echo "Configuration GitHub incomplète (voir docs/GUIDE_DEPLOIEMENT_FIREBASE.md) :"
+            printf '  - %s\n' "${manquants[@]}"
+            exit 1
+          fi
+          echo "Secrets et variables requis présents."
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Construire la page et le dossier Firebase (web/)
+        shell: bash
+        run: python3 app/build.py --firebase
+
+      - name: Tester les calculs JS (tous les app/test/*.test.js)
+        shell: bash
+        run: |
+          ls app/test/*.test.js | xargs -P 4 -n 1 sh -c 'out=$(node "$0" 2>&1); rc=$?; printf "== %s (code %s)\n%s\n" "$0" "$rc" "$out"; [ "$rc" -eq 0 ] || exit 255'
+
+      - name: Contrôle R7 (aucun FATE_P) et configuration Firebase
+        shell: bash
+        run: |
+          set -e
+          ! grep -rn FATE_P app/src
+          python3 -B infra/test_firebase_config.py
+
+      - name: Générer infra/storage.rules et web/firebase-config.js (sans logs de secrets)
+        shell: bash
+        env:
+          AUTHORIZED_EMAIL: ${{ secrets.AUTHORIZED_EMAIL }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+
+          email = os.environ['AUTHORIZED_EMAIL'].strip()
+          project_id = os.environ['FIREBASE_PROJECT_ID'].strip()
+          api_key = os.environ['FIREBASE_API_KEY'].strip()
+          app_id = os.environ['FIREBASE_APP_ID'].strip()
+          sender_id = os.environ.get('FIREBASE_MESSAGING_SENDER_ID', '').strip()
+          bucket = os.environ.get('FIREBASE_STORAGE_BUCKET', '').strip() or f'{project_id}.firebasestorage.app'
+
+          # 1. Règles Firebase Storage côté serveur (autoritaire)
+          tpl = open('infra/storage.rules.tpl', encoding='utf-8').read()
+          assert '__AUTHORIZED_EMAIL__' in tpl
+          rules = tpl.replace('__AUTHORIZED_EMAIL__', email)
+          open('infra/storage.rules', 'w', encoding='utf-8', newline='\n').write(rules)
+
+          # 2. Configuration client web/firebase-config.js (hash SHA-256 de l'email, jamais en clair)
+          email_sha256 = hashlib.sha256(email.lower().encode('utf-8')).hexdigest()
+          cfg = {
+              'firebaseConfig': {
+                  'apiKey': api_key,
+                  'authDomain': f'{project_id}.firebaseapp.com',
+                  'projectId': project_id,
+                  'storageBucket': bucket,
+                  'messagingSenderId': sender_id,
+                  'appId': app_id,
+              },
+              'authorizedEmailSha256': email_sha256,
+          }
+          js = 'window.__UNIVERS_FB__ = ' + json.dumps(cfg, ensure_ascii=False) + ';\n'
+          open('web/firebase-config.js', 'w', encoding='utf-8', newline='\n').write(js)
+          print('Fichiers générés : infra/storage.rules et web/firebase-config.js')
+          PY
+
+      - name: Déployer Firebase Hosting et Storage
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          set -e
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/cle.json"
+          cp infra/firebase.json firebase.json
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/cle.json" \
+            npx --yes firebase-tools@13 deploy --only hosting,storage --project "$FIREBASE_PROJECT_ID" --config firebase.json
+
+      - name: Nettoyage des fichiers temporaires et clés
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/cle.json" infra/storage.rules web/firebase-config.js firebase.json

@@ -191,28 +191,87 @@ function updateBodies(B, jd) {
 
 /* --------------------------------------------------------------------------
    Cosmologie : équations de Friedmann intégrées numériquement (RK4, pas adaptatif).
-     ä/a = −(H0²/2) Σ Ω_i (1+3w_i) a^(−3(1+w_i))        (accélération)
-     (ȧ/a)² = H0² [Ω_r a⁻⁴ + Ω_m a⁻³ + Ω_k a⁻² + Ω_Λ a^(−3(1+w))]   (contrainte)
+     ä/a = −(H0²/2) Σ Ω_i (1+3w_i(a)) ρ_i(a)/ρ_c0          (accélération)
+     (ȧ/a)² = H0² [Ω_r a⁻⁴ + Ω_m a⁻³ + Ω_k a⁻² + Ω_de(a)]  (contrainte)
+   Énergie noire évolutive CPL : w(a) = w0 + wa (1 − a) pour a ≤ 1
+     ρ_de(a)/ρ_de(1) = a^(−3(1+w0+wa)) exp(−3 wa (1 − a))
+   Garde-fou futur (a > 1) : aligné sur natif/src/cosmologie.h, w est figé à w0
+   (raccord C¹ en a = 1) et un avertissement explicite est exposé.
    Croissance linéaire des structures : D̈ + 2H Ḋ − (3/2) Ω_m H0² a⁻³ D = 0.
    Temps en Ga (0 = aujourd'hui, a = 1), distances en Mpc.
    -------------------------------------------------------------------------- */
-const OMEGA_R_H2 = 4.1837e-5;    // photons (T = 2,7255 K) + 3,046 neutrinos sans masse
-const BARYON_H2 = 0.0224;        // Planck 2018
-const PLANCK = { H0: 67.4, Om: 0.315, OL: 0.685, w: -1 };
+const OMEGA_R_H2 = 4.1837e-5;    /* photons (T = 2,7255 K) + 3,046 neutrinos sans masse */
+const BARYON_H2 = 0.0224;        /* Planck 2018 */
+const HORIZON_REF_MPC = 16.5;    /* distance comobile de l'amas de la Vierge (Mpc, repère hors Groupe local) */
+const CPL_FUTURE_WARNING = 'Extrapolation CPL (a > 1) : w(a) = w0 + wa(1 − a) n’est contrainte que dans le passé (a ≤ 1) ; au-delà d’aujourd’hui, w est figé à w0 pour éviter une divergence non physique.';
+const omegaRFor = H0 => OMEGA_R_H2 / ((H0 / 100) * (H0 / 100));
+const flatOL = (Om, H0) => 1 - Om - omegaRFor(H0);
+const PLANCK = { H0: 67.4, Om: 0.315, OL: flatOL(0.315, 67.4), w: -1, wa: 0 };
+const COSMO_PRESETS = [
+  {
+    id: 'planck18',
+    label: 'Planck 2018 (ΛCDM plat)',
+    shortLabel: 'Planck 2018',
+    par: PLANCK,
+    status: 'mesuré (H0, Ωm) ; modèle ΛCDM plat (w0 = −1, wa = 0)',
+    source: 'Planck Collaboration 2018 VI (A&A 641, A6) : H0 = 67,4 ± 0,5 km/s/Mpc, Ωm = 0,315 ± 0,007.',
+  },
+  {
+    id: 'desi_dr2',
+    label: 'DESI DR2 + CMB + SN (~3σ)',
+    shortLabel: 'DESI DR2 (~3σ)',
+    par: { H0: 67.4, Om: 0.315, OL: flatOL(0.315, 67.4), w: -0.80, wa: -0.72 },
+    status: 'ajustement DESI DR2 ~3σ (indication, pas découverte)',
+    source: 'DESI Collaboration 2025 (DR2 BAO, arXiv:2503.14738) + CMB + SN Ia (DES-Dovekie) : w0 = −0,80, wa = −0,72.',
+  },
+  {
+    id: 'shoes',
+    label: 'SH0ES (H0 = 73,04)',
+    shortLabel: 'SH0ES (73,04)',
+    par: { H0: 73.04, Om: 0.315, OL: flatOL(0.315, 73.04), w: -1, wa: 0 },
+    status: 'mesuré localement (tension de Hubble ~5σ avec Planck)',
+    source: 'Riess et al. 2022 (ApJL 934, L7 ; céphéides + SN Ia) : H0 = 73,04 ± 1,04 km/s/Mpc.',
+  },
+  {
+    id: 'act_dr6',
+    label: 'ACT DR6 + Planck + DESI',
+    shortLabel: 'ACT DR6 + Planck + DESI',
+    par: { H0: 68.43, Om: 0.315, OL: flatOL(0.315, 68.43), w: -1, wa: 0 },
+    status: 'mesuré (CMB haute résolution + BAO DESI DR2)',
+    source: 'Louis et al. 2025 (ACT DR6, arXiv:2503.14452 ; P-ACT + DESI DR2) : H0 = 68,43 ± 0,27 km/s/Mpc.',
+  },
+];
 const A_MIN = 1e-5, A_GROW = 1e-3, A_MAX = 1e8, T_PAST_MAX = 400, T_FUT_MAX = 400;
 
 function buildCosmo(par) {
-  const H0 = par.H0, Om = Math.max(par.Om, 0), OL = par.OL, w = par.w;
+  const H0 = par.H0, Om = Math.max(par.Om, 0);
+  const Or = omegaRFor(H0);
+  const OL = par.OL === undefined ? (1 - Om - Or) : par.OL;
+  const w = par.w === undefined ? -1 : par.w;
+  const wa = Number.isFinite(par.wa) ? par.wa : 0;
+  const hasDynamicDe = Math.abs(wa) > 1e-6;
   const h = H0 * KMSMPC_GYR;
-  const Or = OMEGA_R_H2 / ((H0 / 100) * (H0 / 100));
-  const Ok = 1 - Om - OL - Or;
-  const nde = -3 * (1 + w);
-  const E2 = a => Or / (a * a * a * a) + Om / (a * a * a) + Ok / (a * a) + OL * Math.pow(a, nde);
-  const acc = a => -0.5 * h * h * (2 * Or / (a * a * a) + Om / (a * a) + OL * (1 + 3 * w) * Math.pow(a, nde + 1));
+  const OkRaw = 1 - Om - OL - Or;
+  const Ok = Math.abs(OkRaw) < 1e-14 ? 0 : OkRaw;
+  const wAt = a => (a > 1 && hasDynamicDe) ? w : w + wa * (1 - a);
+  const deFactor = a => {
+    const ac = Math.max(a, 1e-15);
+    const expn = (ac > 1 && hasDynamicDe)
+      ? -3 * (1 + w) * Math.log(ac)
+      : -3 * (1 + w + wa) * Math.log(ac) - 3 * wa * (1 - ac);
+    return Math.exp(clamp(expn, -700, 700));
+  };
+  const E2 = a => Or / (a * a * a * a) + Om / (a * a * a) + Ok / (a * a) + OL * deFactor(a);
+  const acc = a => -0.5 * h * h * (2 * Or / (a * a * a) + Om / (a * a) + OL * (1 + 3 * wAt(a)) * deFactor(a) * a);
   const ETA = 0.012;
-  const C = { par: { H0, Om, OL, w }, h, Or, Ok, E2, acc };
+  const C = {
+    par: { H0, Om, OL, w, wa },
+    h, Or, Ok, E2, acc, wAt, deFactor, hasDynamicDe,
+    cplWarning: hasDynamicDe ? CPL_FUTURE_WARNING : null,
+    cplFutureExtrapolation: a => hasDynamicDe && a > 1,
+  };
 
-  // ---- 1) remontée dans le passé depuis aujourd'hui, pour trouver le début
+  /* ---- 1) remontée dans le passé depuis aujourd'hui, pour trouver le début */
   let t = 0, a = 1, v = h, startKind = 'bang', tBounce = null, guard = 0;
   let s0 = null;
   while (guard++ < 400000) {
@@ -248,7 +307,7 @@ function buildCosmo(par) {
     chi0 = Om > 1e-9 ? (2 * C_MPC_GYR / (h * Om)) * (Math.sqrt(Or + Om * a0) - Math.sqrt(Or)) : C_MPC_GYR * a0 / (h * Math.sqrt(Or));
   }
 
-  // ---- 2) intégration vers le futur depuis ce début : a, croissance D, distance comobile parcourue par la lumière
+  /* ---- 2) intégration vers le futur depuis ce début : a, croissance D, distance comobile parcourue par la lumière */
   const Tt = [], Aa = [], Vv = [], Dd = [], Xx = [];
   t = s0.t; a = s0.a; v = s0.v;
   let D = a, Dv = v, chi = chi0, endKind = 'limit', growing = a >= A_GROW, turned = false;
@@ -259,7 +318,7 @@ function buildCosmo(par) {
   while (guard++ < 400000) {
     const rate = Math.max(Math.abs(v / a), Math.sqrt(Math.abs(acc(a) / a)), 1e-9);
     let dt = ETA / rate;
-    if (t < 0 && t + dt > 0) dt = -t;            // tomber exactement sur aujourd'hui
+    if (t < 0 && t + dt > 0) dt = -t;            /* tomber exactement sur aujourd'hui */
     const f = (a_, v_, D_, Dv_) => {
       const ac = acc(a_);
       return growing ? [v_, ac, Dv_, -2 * (v_ / a_) * Dv_ + gsrc * D_ / (a_ * a_ * a_), C_MPC_GYR / a_] : [v_, ac, v_, ac, C_MPC_GYR / a_];
@@ -297,7 +356,7 @@ function buildCosmo(par) {
   C.startKind = startKind; C.endKind = endKind;
   C.age = tBang !== null ? -tBang : null;
 
-  // horizon des événements : distance comobile que la lumière peut encore parcourir d'ici la fin
+  /* horizon des événements : distance comobile que la lumière peut encore parcourir d'ici la fin */
   const aE = Aa[n - 1], vE = Vv[n - 1], qE = -acc(aE) * aE / (vE * vE);
   let tail = null;
   if (endKind === 'crunch' || endKind === 'rip') tail = 0;
@@ -305,7 +364,7 @@ function buildCosmo(par) {
   C.chiEnd = tail === null ? null : Xx[n - 1] + tail;
   C.accelEnd = qE < 0;
 
-  // instant où l'expansion passe du freinage à l'accélération
+  /* instant où l'expansion passe du freinage à l'accélération */
   C.tAccel = null;
   for (let i = 1; i < n; i++) if (acc(Aa[i - 1]) < 0 && acc(Aa[i]) >= 0) { C.tAccel = Tt[i]; break; }
   if (startKind !== 'bang') C.D.fill(1);
@@ -332,17 +391,55 @@ function cosmoAt(C, t, o) {
     a = lerp(C.a[lo], C.a[hi], f); v = lerp(C.v[lo], C.v[hi], f); D = lerp(C.D[lo], C.D[hi], f); chi = lerp(C.chi[lo], C.chi[hi], f);
   }
   o.a = a; o.v = v; o.D = D;
-  o.H = v / a;                                   // Ga^-1
-  o.Hkms = o.H / KMSMPC_GYR;                     // km/s/Mpc
+  o.H = v / a;                                   /* Ga^-1 */
+  o.Hkms = o.H / KMSMPC_GYR;                     /* km/s/Mpc */
   o.q = Math.abs(v) > 1e-12 ? -C.acc(a) * a / (v * v) : 0;   /* paramètre de décélération (négatif = accélère ; borné au rebond/retournement où v = 0) */
-  o.chiPH = C.tBang !== null ? chi : null;       // horizon des particules, comobile (Mpc)
-  o.chiEH = C.chiEnd !== null ? Math.max(C.chiEnd - chi, 0) : null;   // horizon des événements, comobile
-  o.rHubble = Math.abs(o.H) > 1e-12 ? C_MPC_GYR / Math.abs(o.H) : Infinity;   // rayon de Hubble, physique (Mpc)
-  // parts de chaque composante dans le contenu de l'univers à cet instant
-  const er = C.Or / (a * a * a * a), em = C.par.Om / (a * a * a), ed = Math.max(C.par.OL, 0) * Math.pow(a, -3 * (1 + C.par.w));
+  o.chiPH = C.tBang !== null ? chi : null;       /* horizon des particules, comobile (Mpc) */
+  o.chiEH = C.chiEnd !== null ? Math.max(C.chiEnd - chi, 0) : null;   /* horizon des événements, comobile */
+  o.rHubble = Math.abs(o.H) > 1e-12 ? C_MPC_GYR / Math.abs(o.H) : Infinity;   /* rayon de Hubble, physique (Mpc) */
+  o.w = C.wAt ? C.wAt(a) : C.par.w;
+  o.cplExtrapolated = !!(C.hasDynamicDe && a > 1);
+  /* parts de chaque composante dans le contenu de l'univers à cet instant */
+  const er = C.Or / (a * a * a * a), em = C.par.Om / (a * a * a), ed = Math.max(C.par.OL, 0) * (C.deFactor ? C.deFactor(a) : Math.pow(a, -3 * (1 + C.par.w)));
   const tot = er + em + ed || 1;
   o.fr = er / tot; o.fm = em / tot; o.fde = ed / tot;
   return o;
+}
+
+/** Instant futur (Ga depuis aujourd'hui) où une galaxie à la distance comobile distMpc (défaut : 16,5 Mpc, amas de la Vierge)
+ *  sort de l'horizon cosmologique des événements (chiEH(t) = distMpc). Rend null s'il n'y a pas d'horizon des événements accéléré. */
+function horizonExitGyr(C, distMpc) {
+  const d = distMpc === undefined ? HORIZON_REF_MPC : distMpc;
+  if (!C || C.chiEnd === null || !C.accelEnd || !(d > 0)) return null;
+  const targetChi = C.chiEnd - d;
+  const T = C.t, X = C.chi, n = C.n;
+  const now = cosmoAt(C, 0);
+  if (now.chiEH === null) return null;
+  if (now.chiEH <= d) return 0;
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] < 0) lo = m; else hi = m; }
+  const i0 = hi;
+  if (X[n - 1] >= targetChi) {
+    let a = i0, b = n - 1;
+    while (b - a > 1) { const m = (a + b) >> 1; if (X[m] < targetChi) a = m; else b = m; }
+    const denom = X[b] - X[a];
+    const f = denom > 1e-12 ? (targetChi - X[a]) / denom : 0;
+    return lerp(T[a], T[b], clamp(f, 0, 1));
+  }
+  /* au-delà de T_FUT_MAX (expansion accélérée douce, ex. w proche de -1/3) : prolongement analytique sur le régime dominé par l'énergie noire */
+  const chiRemEnd = C.chiEnd - X[n - 1];
+  const w = C.par.w;
+  if (chiRemEnd <= 0 || !(C.par.OL > 0) || !(w < -1 / 3)) return null;
+  const tLast = T[n - 1], aLast = C.a[n - 1], vLast = C.v[n - 1];
+  const HLast = vLast / Math.max(aLast, 1e-12);
+  if (Math.abs(w + 1) < 1e-5) {
+    return tLast + Math.log(chiRemEnd / d) / Math.max(HLast, 1e-12);
+  }
+  const p = 2 / (3 * (1 + w));
+  const expo = 1 / (1 - p);
+  const tRef = p / Math.max(HLast, 1e-12);
+  const ratio = Math.pow(d / chiRemEnd, expo);
+  return tLast + tRef * (ratio - 1);
 }
 
 /* --------------------------------------------------------------------------

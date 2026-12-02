@@ -1,1 +1,19 @@
-[{ "origin": ["https://PROJET.web.app", "https://PROJET.firebaseapp.com"], "method": ["GET", "HEAD"], "responseHeader": ["Content-Type", "Content-Length", "Range", "Authorization"], "maxAgeSeconds": 3600 }]
+[
+  {
+    "origin": [
+      "https://__FIREBASE_PROJECT_ID__.web.app",
+      "https://__FIREBASE_PROJECT_ID__.firebaseapp.com"
+    ],
+    "method": ["GET", "HEAD", "OPTIONS"],
+    "responseHeader": [
+      "Content-Type",
+      "Content-Length",
+      "Content-Range",
+      "Accept-Ranges",
+      "Range",
+      "Authorization",
+      "ETag"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]
