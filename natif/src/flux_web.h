@@ -1,7 +1,8 @@
 // Appli PC « Univers » : serveur de flux interactif local (--flux-web <port>) sur loopback 127.0.0.1.
-// Diffusion d'images JPEG en mémoire (stb_image_write) + états JSON légers vers le pont Web Python
+// Diffusion d'images JPEG 4:4:4 rapide (mouvement) et PNG sans perte (repos) en mémoire via Windows WIC
+// (avec repli automatique stb_image_write) + états JSON légers vers le pont Web Python
 // (pipeline/web_bridge/serveur_univers.py), et réception des commandes souris/clavier/tactile en JSON ligne par ligne.
-// Cadrage binaire Moteur -> Pont : [uint32 LE taille_charge][uint8 type : 1=JPEG, 2=JSON état][charge utile].
+// Cadrage binaire Moteur -> Pont : [uint32 LE taille_charge][uint8 type : 1=JPEG, 2=JSON état, 3=PNG][charge utile].
 #pragma once
 
 #ifdef _WIN32
@@ -13,15 +14,19 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <objbase.h>
+#include <wincodec.h>
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -31,16 +36,17 @@ namespace univers::flux_web {
 
 constexpr uint8_t kTypeJpeg = 1;
 constexpr uint8_t kTypeState = 2;
+constexpr uint8_t kTypePng = 3;
 
 constexpr int kMinW = 360;
 constexpr int kMaxW = 1920;
 constexpr int kMinH = 360;
 constexpr int kMaxH = 1080;
 constexpr int kMinQ = 20;
-constexpr int kMaxQ = 95;
-constexpr int kDefaultW = 1280;
-constexpr int kDefaultH = 720;
-constexpr int kDefaultQ = 80;
+constexpr int kMaxQ = 98;
+constexpr int kDefaultW = 1600;
+constexpr int kDefaultH = 900;
+constexpr int kDefaultQ = 90;
 
 enum class CmdType {
     None,
@@ -430,6 +436,196 @@ inline bool encodeJpegFromBgra(const uint8_t* bgra, int w, int h, int quality,
     return encodeJpegRgb(dst, w, h, quality, out);
 }
 
+inline bool encodePngFromBgra(const uint8_t* bgra, int w, int h,
+                              std::vector<uint8_t>& rgbScratch, std::vector<uint8_t>& out) {
+    out.clear();
+    if (!bgra || w <= 0 || h <= 0) return false;
+    const size_t n = static_cast<size_t>(w) * static_cast<size_t>(h);
+    rgbScratch.resize(n * 3);
+    uint8_t* dst = rgbScratch.data();
+    for (size_t i = 0; i < n; ++i) {
+        dst[i * 3 + 0] = bgra[i * 4 + 2];
+        dst[i * 3 + 1] = bgra[i * 4 + 1];
+        dst[i * 3 + 2] = bgra[i * 4 + 0];
+    }
+    out.reserve(n / 2 + 4096);
+    const int ok = stbi_write_png_to_func(stbiWriteVec, &out, w, h, 3, dst, w * 3);
+    return ok != 0 && out.size() >= 8 && out[0] == 0x89u && out[1] == 'P' && out[2] == 'N' && out[3] == 'G';
+}
+
+#ifdef _WIN32
+template <typename T>
+struct ComGuard {
+    T* ptr = nullptr;
+    ~ComGuard() { reset(); }
+    void reset() {
+        if (ptr) {
+            ptr->Release();
+            ptr = nullptr;
+        }
+    }
+    T** put() {
+        reset();
+        return &ptr;
+    }
+    T* operator->() const { return ptr; }
+    explicit operator bool() const { return ptr != nullptr; }
+};
+
+// Encodeur natif Windows WIC (JPEG 4:4:4 haute netteté en mouvement + PNG sans perte au repos),
+// initialisé par fil (COINIT_MULTITHREADED), avec repli automatique vers stb_image_write si WIC/COM échoue.
+class WicEncoder {
+public:
+    WicEncoder() = default;
+    ~WicEncoder() {
+        factory_.reset();
+        if (comOwned_) {
+            CoUninitialize();
+            comOwned_ = false;
+        }
+    }
+    WicEncoder(const WicEncoder&) = delete;
+    WicEncoder& operator=(const WicEncoder&) = delete;
+
+    bool encodeJpegBgra(const uint8_t* bgra, int w, int h, int quality, std::vector<uint8_t>& out) {
+        if (!bgra || w <= 0 || h <= 0) return false;
+        const int q = std::clamp(quality, kMinQ, kMaxQ);
+        if (encodeWic(bgra, w, h, GUID_ContainerFormatJpeg, q, true, out) &&
+            out.size() >= 4 && out[0] == 0xFFu && out[1] == 0xD8u) {
+            return true;
+        }
+        return encodeJpegFromBgra(bgra, w, h, q, fallbackScratch_, out);
+    }
+
+    bool encodePngBgra(const uint8_t* bgra, int w, int h, std::vector<uint8_t>& out) {
+        if (!bgra || w <= 0 || h <= 0) return false;
+        if (encodeWic(bgra, w, h, GUID_ContainerFormatPng, 100, false, out) &&
+            out.size() >= 8 && out[0] == 0x89u && out[1] == 'P' && out[2] == 'N' && out[3] == 'G') {
+            return true;
+        }
+        return encodePngFromBgra(bgra, w, h, fallbackScratch_, out);
+    }
+
+    bool wicAvailable() { return ensureInit(); }
+
+private:
+    bool ensureInit() {
+        if (initTried_) return static_cast<bool>(factory_);
+        initTried_ = true;
+        const HRESULT hrCom = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        if (hrCom == S_OK || hrCom == S_FALSE) {
+            comOwned_ = true;
+        } else if (hrCom != RPC_E_CHANGED_MODE) {
+            return false;
+        }
+        const HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                            IID_IWICImagingFactory, reinterpret_cast<void**>(factory_.put()));
+        return SUCCEEDED(hr) && static_cast<bool>(factory_);
+    }
+
+    bool encodeWic(const uint8_t* bgra, int w, int h, const GUID& container, int quality, bool isJpeg, std::vector<uint8_t>& out) {
+        out.clear();
+        if (!ensureInit()) return false;
+
+        ComGuard<IStream> stream;
+        if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, stream.put()))) return false;
+
+        ComGuard<IWICBitmapEncoder> encoder;
+        if (FAILED(factory_->CreateEncoder(container, nullptr, encoder.put()))) return false;
+        if (FAILED(encoder->Initialize(stream.ptr, WICBitmapEncoderNoCache))) return false;
+
+        ComGuard<IWICBitmapFrameEncode> frame;
+        ComGuard<IPropertyBag2> props;
+        if (FAILED(encoder->CreateNewFrame(frame.put(), props.put()))) return false;
+
+        if (props) {
+            if (isJpeg) {
+                PROPBAG2 opts[2]{};
+                opts[0].pstrName = const_cast<LPOLESTR>(L"ImageQuality");
+                opts[1].pstrName = const_cast<LPOLESTR>(L"JpegYCrCbSubsampling");
+                VARIANT vals[2]{};
+                vals[0].vt = VT_R4;
+                vals[0].fltVal = static_cast<float>(quality) / 100.0f;
+                vals[1].vt = VT_UI1;
+                vals[1].bVal = static_cast<BYTE>(WICJpegYCrCbSubsampling444);
+                if (FAILED(props->Write(2, opts, vals))) {
+                    props->Write(1, opts, vals);      // repli : qualité seule si sous-échantillonnage non pris en charge
+                }
+            } else {
+                PROPBAG2 opt{};
+                opt.pstrName = const_cast<LPOLESTR>(L"FilterOption");
+                VARIANT val{};
+                val.vt = VT_UI1;
+                val.bVal = static_cast<BYTE>(WICPngFilterSub);
+                props->Write(1, &opt, &val);
+            }
+        }
+        if (FAILED(frame->Initialize(props.ptr))) return false;
+        if (FAILED(frame->SetSize(static_cast<UINT>(w), static_cast<UINT>(h)))) return false;
+
+        WICPixelFormatGUID pf = GUID_WICPixelFormat32bppBGRA;
+        if (FAILED(frame->SetPixelFormat(&pf))) return false;
+
+        HRESULT hrWrite = E_FAIL;
+        if (IsEqualGUID(pf, GUID_WICPixelFormat32bppBGRA)) {
+            const UINT stride = static_cast<UINT>(w) * 4u;
+            hrWrite = frame->WritePixels(static_cast<UINT>(h), stride, stride * static_cast<UINT>(h),
+                                         const_cast<BYTE*>(reinterpret_cast<const BYTE*>(bgra)));
+        } else if (IsEqualGUID(pf, GUID_WICPixelFormat24bppBGR)) {
+            // WIC JPEG attend 24bppBGR : compactage rapide BGRA -> BGR (sans inversion de canaux, ~0,5 ms en 1080p RAM cachée).
+            const size_t n = static_cast<size_t>(w) * static_cast<size_t>(h);
+            bgrScratch_.resize(n * 3);
+            uint8_t* dst = bgrScratch_.data();
+            const uint8_t* src = bgra;
+            for (size_t i = 0; i < n; ++i) {
+                dst[0] = src[0];
+                dst[1] = src[1];
+                dst[2] = src[2];
+                dst += 3;
+                src += 4;
+            }
+            const UINT stride = static_cast<UINT>(w) * 3u;
+            hrWrite = frame->WritePixels(static_cast<UINT>(h), stride, stride * static_cast<UINT>(h), bgrScratch_.data());
+        } else {
+            ComGuard<IWICBitmap> srcBmp;
+            const UINT stride = static_cast<UINT>(w) * 4u;
+            if (SUCCEEDED(factory_->CreateBitmapFromMemory(static_cast<UINT>(w), static_cast<UINT>(h), GUID_WICPixelFormat32bppBGRA,
+                                                           stride, stride * static_cast<UINT>(h),
+                                                           const_cast<BYTE*>(reinterpret_cast<const BYTE*>(bgra)), srcBmp.put()))) {
+                ComGuard<IWICFormatConverter> conv;
+                if (SUCCEEDED(factory_->CreateFormatConverter(conv.put())) &&
+                    SUCCEEDED(conv->Initialize(srcBmp.ptr, pf, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) {
+                    hrWrite = frame->WriteSource(conv.ptr, nullptr);
+                }
+            }
+        }
+        if (FAILED(hrWrite)) return false;
+        if (FAILED(frame->Commit())) return false;
+        if (FAILED(encoder->Commit())) return false;
+
+        STATSTG stat{};
+        if (FAILED(stream->Stat(&stat, STATFLAG_NONAME))) return false;
+        const size_t bytes = static_cast<size_t>(stat.cbSize.QuadPart);
+        if (bytes < 4 || bytes > 64u * 1024u * 1024u) return false;
+
+        HGLOBAL hMem = nullptr;
+        if (FAILED(GetHGlobalFromStream(stream.ptr, &hMem)) || !hMem) return false;
+        const void* raw = GlobalLock(hMem);
+        if (!raw) return false;
+        out.resize(bytes);
+        std::memcpy(out.data(), raw, bytes);
+        GlobalUnlock(hMem);
+        return true;
+    }
+
+    bool initTried_ = false;
+    bool comOwned_ = false;
+    ComGuard<IWICImagingFactory> factory_;
+    std::vector<uint8_t> bgrScratch_;
+    std::vector<uint8_t> fallbackScratch_;
+};
+#endif
+
 // ---------------------------------------------------------------- détection du port --flux-web
 
 inline int parseFluxPortFromArgs(const std::string& cmdLine, const char* envVal) {
@@ -459,7 +655,7 @@ inline int detectFluxPort() {
     return parseFluxPortFromArgs(cl ? std::string(cl) : std::string(), std::getenv("UNIVERS_FLUX_WEB"));
 }
 
-// ---------------------------------------------------------------- serveur TCP loopback 127.0.0.1
+// ---------------------------------------------------------------- serveur TCP loopback 127.0.0.1 (thread-safe)
 
 class Server {
 public:
@@ -469,14 +665,15 @@ public:
     Server& operator=(const Server&) = delete;
 
     bool start(int port) {
-        stop();
+        std::lock_guard<std::mutex> lock(mtx_);
+        stopLocked();
         if (port < 1 || port > 65535) return false;
         WSADATA wsa{};
         if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
         wsaReady_ = true;
 
         SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        if (s == INVALID_SOCKET) { stop(); return false; }
+        if (s == INVALID_SOCKET) { stopLocked(); return false; }
 
         int one = 1;
         ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one), sizeof(one));
@@ -486,41 +683,38 @@ public:
         addr.sin_port = htons(static_cast<uint16_t>(port));
         if (::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr) != 1) {
             ::closesocket(s);
-            stop();
+            stopLocked();
             return false;
         }
         if (::bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == SOCKET_ERROR ||
             ::listen(s, 2) == SOCKET_ERROR) {
             ::closesocket(s);
-            stop();
+            stopLocked();
             return false;
         }
         u_long nb = 1;
         ::ioctlsocket(s, FIONBIO, &nb);
         listen_ = s;
         port_ = port;
+        listening_.store(true, std::memory_order_release);
         return true;
     }
 
     void stop() {
-        closeClient();
-        if (listen_ != INVALID_SOCKET) {
-            ::closesocket(listen_);
-            listen_ = INVALID_SOCKET;
-        }
-        if (wsaReady_) {
-            WSACleanup();
-            wsaReady_ = false;
-        }
-        port_ = 0;
+        std::lock_guard<std::mutex> lock(mtx_);
+        stopLocked();
     }
 
-    bool isListening() const { return listen_ != INVALID_SOCKET; }
-    bool hasClient() const { return client_ != INVALID_SOCKET; }
-    int port() const { return port_; }
+    bool isListening() const { return listening_.load(std::memory_order_acquire); }
+    bool hasClient() const { return hasClient_.load(std::memory_order_acquire); }
+    int port() const {
+        std::lock_guard<std::mutex> lock(mtx_);
+        return port_;
+    }
 
     // Accepte un client loopback (un seul à la fois) et lit toutes les lignes JSON disponibles.
     void poll(std::vector<WebCmd>& cmds) {
+        std::lock_guard<std::mutex> lock(mtx_);
         if (!pendingCmds_.empty()) {
             cmds.insert(cmds.end(), std::make_move_iterator(pendingCmds_.begin()), std::make_move_iterator(pendingCmds_.end()));
             pendingCmds_.clear();
@@ -537,8 +731,8 @@ public:
                 char peek = 0;
                 const int r = ::recv(client_, &peek, 1, MSG_PEEK);
                 if (r == 0 || (r == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK)) {
-                    drainClientRx(cmds);
-                    closeClient();
+                    drainClientRxLocked(cmds);
+                    closeClientLocked();
                 } else {
                     ::closesocket(c);
                     continue;
@@ -546,25 +740,27 @@ public:
             }
             int one = 1;
             ::setsockopt(c, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
-            int sndBuf = 512 * 1024;
+            int sndBuf = 2 * 1024 * 1024;      // 2 Mio pour laisser passer un PNG 1080p sans blocage WSAEWOULDBLOCK
             ::setsockopt(c, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&sndBuf), sizeof(sndBuf));
             u_long nb = 1;
             ::ioctlsocket(c, FIONBIO, &nb);
             client_ = c;
+            hasClient_.store(true, std::memory_order_release);
             rxBuf_.clear();
         }
         if (client_ == INVALID_SOCKET) return;
-        if (drainClientRx(cmds)) closeClient();
+        if (drainClientRxLocked(cmds)) closeClientLocked();
     }
 
-    // Envoie un paquet cadré [4B LE len][1B type][payload]. Retourne false si le client est absent ou déconnecté.
+    // Envoie un paquet cadré [4B LE len][1B type][payload]. Thread-safe : appelable depuis le fil d'encodage.
     bool sendFrame(uint8_t type, const uint8_t* payload, size_t len) {
+        std::lock_guard<std::mutex> lock(mtx_);
         if (client_ == INVALID_SOCKET) return false;
         packFrame(type, payload, len, txBuf_);
         const char* p = reinterpret_cast<const char*>(txBuf_.data());
         size_t sent = 0;
         const size_t total = txBuf_.size();
-        const int maxWaits = (type == kTypeState) ? 10 : 4;      // ~100 ms état, ~40 ms JPEG
+        const int maxWaits = (type == kTypeJpeg) ? 4 : 25;      // ~40 ms JPEG, ~250 ms PNG ou état
         int waits = 0;
         while (sent < total) {
             const int n = ::send(client_, p + sent, static_cast<int>(std::min<size_t>(total - sent, 65536)), 0);
@@ -576,8 +772,8 @@ public:
             if (n == SOCKET_ERROR && err == WSAEWOULDBLOCK) {
                 if (sent == 0 && type == kTypeJpeg && waits >= 1) return true;      // tampon plein avant envoi : on saute proprement cette image
                 if (++waits > maxWaits) {
-                    drainClientRx(pendingCmds_);
-                    closeClient();      // envoi partiel bloqué : fermeture propre pour resynchroniser le pont
+                    drainClientRxLocked(pendingCmds_);
+                    closeClientLocked();      // envoi partiel bloqué : fermeture propre pour resynchroniser le pont
                     return false;
                 }
                 fd_set wfds;
@@ -588,8 +784,8 @@ public:
                 ::select(0, nullptr, &wfds, nullptr, &tv);
                 continue;
             }
-            drainClientRx(pendingCmds_);
-            closeClient();
+            drainClientRxLocked(pendingCmds_);
+            closeClientLocked();
             return false;
         }
         return true;
@@ -600,7 +796,21 @@ public:
     }
 
 private:
-    bool drainClientRx(std::vector<WebCmd>& cmds) {
+    void stopLocked() {
+        closeClientLocked();
+        if (listen_ != INVALID_SOCKET) {
+            ::closesocket(listen_);
+            listen_ = INVALID_SOCKET;
+        }
+        listening_.store(false, std::memory_order_release);
+        if (wsaReady_) {
+            WSACleanup();
+            wsaReady_ = false;
+        }
+        port_ = 0;
+    }
+
+    bool drainClientRxLocked(std::vector<WebCmd>& cmds) {
         if (client_ == INVALID_SOCKET) return false;
         char tmp[4096];
         bool disconnected = false;
@@ -635,14 +845,18 @@ private:
         return disconnected;
     }
 
-    void closeClient() {
+    void closeClientLocked() {
         if (client_ != INVALID_SOCKET) {
             ::closesocket(client_);
             client_ = INVALID_SOCKET;
         }
+        hasClient_.store(false, std::memory_order_release);
         rxBuf_.clear();
     }
 
+    mutable std::mutex mtx_;
+    std::atomic<bool> listening_{false};
+    std::atomic<bool> hasClient_{false};
     bool wsaReady_ = false;
     int port_ = 0;
     SOCKET listen_ = INVALID_SOCKET;

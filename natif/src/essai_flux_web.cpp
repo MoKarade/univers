@@ -7,11 +7,13 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "flux_web.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace univers::flux_web;
@@ -74,7 +76,7 @@ void testParser() {
     check(c.type == CmdType::Resize && c.w == kMinW && c.h == kMinH && c.q == kMinQ, "resize clamp min [360,360,20]");
 
     check(parseCommand(R"({"t":"resize","w":7680,"h":4320,"q":150})", c), "resize borne haute");
-    check(c.type == CmdType::Resize && c.w == kMaxW && c.h == kMaxH && c.q == kMaxQ, "resize clamp max [1920,1080,95]");
+    check(c.type == CmdType::Resize && c.w == kMaxW && c.h == kMaxH && c.q == kMaxQ && kMaxQ == 98, "resize clamp max [1920,1080,98]");
 
     check(parseCommand(R"({"t":"resize","q":65})", c), "resize qualite seule");
     check(c.type == CmdType::Resize && c.w == 0 && c.h == 0 && c.q == 65, "resize qualite seule valeurs");
@@ -221,6 +223,136 @@ void testLoopbackSocket() {
     ::closesocket(cli);
     srv.stop();
 }
+
+void testWicEncoders() {
+    WicEncoder enc;
+    check(enc.wicAvailable(), "Windows WIC disponible");
+
+    // 1. JPEG 4:4:4 BGRA sur mire 1920x1080 (étoiles fines + texte/grille contrastée)
+    const int jw = 1920, jh = 1080;
+    std::vector<uint8_t> bgra1080(static_cast<size_t>(jw) * jh * 4);
+    for (int y = 0; y < jh; ++y) {
+        for (int x = 0; x < jw; ++x) {
+            const size_t i = (static_cast<size_t>(y) * jw + x) * 4;
+            const bool star = ((x * 73 + y * 137) % 997) == 0;
+            const bool grid = (x % 120 == 0) || (y % 120 == 0);
+            bgra1080[i + 0] = star ? 255 : static_cast<uint8_t>(12 + (y * 40) / jh);
+            bgra1080[i + 1] = star ? 240 : (grid ? 180 : static_cast<uint8_t>(8 + (x * 30) / jw));
+            bgra1080[i + 2] = star ? 220 : (grid ? 255 : 10);
+            bgra1080[i + 3] = 255;
+        }
+    }
+    std::vector<uint8_t> jpgOut;
+    // Préchauffage COM/WIC + mesure d'une trame 1080p
+    check(enc.encodeJpegBgra(bgra1080.data(), jw, jh, 90, jpgOut), "WIC JPEG 1920x1080 prechauffage");
+    const auto t0 = std::chrono::steady_clock::now();
+    check(enc.encodeJpegBgra(bgra1080.data(), jw, jh, 90, jpgOut), "WIC JPEG 4:4:4 1920x1080");
+    const double jpgMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    check(jpgOut.size() > 4096, "WIC JPEG 1080p taille > 4 Ko");
+    check(jpgOut.size() >= 4 && jpgOut[0] == 0xFFu && jpgOut[1] == 0xD8u, "WIC JPEG en-tete FF D8");
+    check(jpgOut.size() >= 4 && jpgOut[jpgOut.size() - 2] == 0xFFu && jpgOut[jpgOut.size() - 1] == 0xD9u, "WIC JPEG fin FF D9");
+    std::printf("  WIC JPEG 4:4:4 1920x1080 q=90 : %.2f ms, %zu octets\n", jpgMs, jpgOut.size());
+
+    // 2. PNG sans perte BGRA (kTypePng = 3) sur mire 1280x720
+    const int pw = 1280, ph = 720;
+    std::vector<uint8_t> bgra720(static_cast<size_t>(pw) * ph * 4);
+    for (int y = 0; y < ph; ++y) {
+        for (int x = 0; x < pw; ++x) {
+            const size_t i = (static_cast<size_t>(y) * pw + x) * 4;
+            bgra720[i + 0] = static_cast<uint8_t>((x ^ y) & 0x3F);
+            bgra720[i + 1] = static_cast<uint8_t>((y * 120) / ph);
+            bgra720[i + 2] = static_cast<uint8_t>((x * 160) / pw);
+            bgra720[i + 3] = 255;
+        }
+    }
+    std::vector<uint8_t> pngOut;
+    const auto t1 = std::chrono::steady_clock::now();
+    check(enc.encodePngBgra(bgra720.data(), pw, ph, pngOut), "WIC PNG sans perte 1280x720");
+    const double pngMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+    static const uint8_t kPngSig[8] = {0x89u, 'P', 'N', 'G', 0x0Du, 0x0Au, 0x1Au, 0x0Au};
+    check(pngOut.size() > 1024 && std::memcmp(pngOut.data(), kPngSig, 8) == 0, "WIC PNG signature 89 50 4E 47 0D 0A 1A 0A");
+    std::printf("  WIC PNG sans perte 1280x720 : %.2f ms, %zu octets (kTypePng=%u)\n", pngMs, pngOut.size(), static_cast<unsigned>(kTypePng));
+
+    // Vérification cadrage binaire type 3 (PNG)
+    std::vector<uint8_t> framed;
+    packFrame(kTypePng, pngOut.data(), pngOut.size(), framed);
+    check(framed.size() == 5 + pngOut.size() && readLe32(framed.data()) == pngOut.size() && framed[4] == kTypePng, "cadrage binaire kTypePng=3");
+}
+
+void testConcurrentLoopback() {
+    Server srv;
+    int port = 0;
+    for (int p = 54860; p < 54910; ++p) {
+        if (srv.start(p)) { port = p; break; }
+    }
+    check(port > 0 && srv.isListening(), "demarrage serveur concurrent 127.0.0.1");
+    if (port == 0) return;
+
+    SOCKET cli = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    check(cli != INVALID_SOCKET, "socket client concurrent");
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(port));
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    check(::connect(cli, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0, "connexion client concurrent");
+
+    std::vector<WebCmd> cmds;
+    for (int i = 0; i < 40 && !srv.hasClient(); ++i) {
+        srv.poll(cmds);
+        if (!srv.hasClient()) Sleep(5);
+    }
+    check(srv.hasClient(), "client concurrent accepte");
+
+    constexpr int kJpegs = 12;
+    const std::vector<uint8_t> fakeJpeg = {0xFFu, 0xD8u, 0x01u, 0x02u, 0x03u, 0xFFu, 0xD9u};
+    const std::vector<uint8_t> fakePng = {0x89u, 'P', 'N', 'G', 0x0Du, 0x0Au, 0x1Au, 0x0Au, 0x42u};
+    std::atomic<bool> senderDone{false};
+
+    // Fil d'encodage concurrent : envoie kJpegs JPEG puis 1 PNG sans perte pendant que le fil principal appelle poll() + sendState().
+    std::thread sender([&]() {
+        for (int i = 0; i < kJpegs; ++i) {
+            srv.sendFrame(kTypeJpeg, fakeJpeg.data(), fakeJpeg.size());
+            Sleep(1);
+        }
+        srv.sendFrame(kTypePng, fakePng.data(), fakePng.size());
+        senderDone.store(true, std::memory_order_release);
+    });
+
+    // Fil client : envoie 6 commandes et relit toutes les trames cadrées jusqu'à voir le PNG final.
+    int rxJpeg = 0, rxPng = 0, rxState = 0;
+    std::thread reader([&]() {
+        for (int i = 0; i < 6; ++i) {
+            const char* cmd = "{\"t\":\"orbit\",\"dx\":1.5,\"dy\":-0.5}\n";
+            ::send(cli, cmd, static_cast<int>(std::strlen(cmd)), 0);
+        }
+        while (rxPng < 1) {
+            uint8_t hdr[5] = {};
+            if (!recvExact(cli, hdr, 5)) break;
+            const uint32_t sz = readLe32(hdr);
+            std::vector<uint8_t> buf(sz);
+            if (sz > 0 && !recvExact(cli, buf.data(), sz)) break;
+            if (hdr[4] == kTypeJpeg) ++rxJpeg;
+            else if (hdr[4] == kTypePng && buf == fakePng) ++rxPng;
+            else if (hdr[4] == kTypeState) ++rxState;
+        }
+    });
+
+    while (!senderDone.load(std::memory_order_acquire) || cmds.size() < 6) {
+        srv.poll(cmds);
+        srv.sendState(buildStateJson("Soleil", "1 UA", "2 décembre 2026", 60.0, false, true, true));
+        Sleep(2);
+    }
+    sender.join();
+    reader.join();
+
+    check(cmds.size() == 6, "6 commandes recues en concurrence");
+    check(rxJpeg == kJpegs, "toutes les trames JPEG recues intactes en concurrence");
+    check(rxPng == 1, "trame PNG sans perte recue intacte en concurrence");
+    check(rxState >= 1, "au moins 1 etat JSON recu en concurrence");
+
+    ::closesocket(cli);
+    srv.stop();
+}
 #endif
 
 }  // namespace
@@ -231,11 +363,13 @@ int main() {
     testJpegEncoding();
 #ifdef _WIN32
     testLoopbackSocket();
+    testWicEncoders();
+    testConcurrentLoopback();
 #endif
     if (gFail > 0) {
         std::fprintf(stderr, "essai_flux_web : %d ECHEC(S)\n", gFail);
         return 1;
     }
-    std::printf("essai_flux_web : PASSE (parseur JSON, cadrage binaire, JPEG FF D8..FF D9, loopback 127.0.0.1)\n");
+    std::printf("essai_flux_web : PASSE (parseur JSON, cadrage binaire, JPEG 4:4:4 WIC, PNG sans perte, loopback concurrent 127.0.0.1)\n");
     return 0;
 }

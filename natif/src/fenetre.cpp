@@ -8,6 +8,8 @@
 #include "flux_web.h"
 
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <imgui.h>
 #include <imgui_impl_vulkan.h>
 #include <imgui_impl_win32.h>
@@ -57,8 +59,43 @@ struct Input {
     int lastX = 0, lastY = 0;
     double dragX = 0, dragY = 0, wheel = 0, wheelField = 0;      // wheelField : Ctrl + molette (champ de vision)
     bool touched = false;
+    bool fluxMode = false;
     bool* cinema = nullptr;
 };
+
+Buffer createReadbackBuffer(const Gpu& g, VkDeviceSize size, bool& coherent) {
+    Buffer b{};
+    VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    bi.size = size;
+    bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    check(vkCreateBuffer(g.dev, &bi, nullptr, &b.buf), "tampon de lecture flux");
+    VkMemoryRequirements mr{};
+    vkGetBufferMemoryRequirements(g.dev, b.buf, &mr);
+    VkPhysicalDeviceMemoryProperties mp{};
+    vkGetPhysicalDeviceMemoryProperties(g.pd, &mp);
+    auto findType = [&](VkMemoryPropertyFlags req) -> int {
+        for (uint32_t i = 0; i < mp.memoryTypeCount; ++i)
+            if ((mr.memoryTypeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & req) == req) return static_cast<int>(i);
+        return -1;
+    };
+    int typeIdx = findType(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    coherent = true;
+    if (typeIdx < 0) {
+        typeIdx = findType(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+        coherent = false;
+    }
+    if (typeIdx < 0) {
+        typeIdx = findType(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        coherent = true;
+    }
+    if (typeIdx < 0) fail("aucune mémoire hôte pour le tampon de lecture flux");
+    VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    mai.allocationSize = mr.size;
+    mai.memoryTypeIndex = static_cast<uint32_t>(typeIdx);
+    check(vkAllocateMemory(g.dev, &mai, nullptr, &b.mem), "mémoire tampon de lecture flux");
+    check(vkBindBufferMemory(g.dev, b.buf, b.mem, 0), "liaison tampon de lecture flux");
+    return b;
+}
 
 ImGuiKey winVkToImGuiKey(int vk) {
     if (vk >= 'A' && vk <= 'Z') return static_cast<ImGuiKey>(ImGuiKey_A + (vk - 'A'));
@@ -89,12 +126,24 @@ ImGuiKey winVkToImGuiKey(int vk) {
 }
 
 LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTA*>(lp);
+        if (cs && cs->lpCreateParams) SetWindowLongPtrA(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    }
     if (ImGui::GetCurrentContext() && ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
     auto* in = reinterpret_cast<Input*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
     if (!in) return DefWindowProcA(hwnd, msg, wp, lp);
     const bool uiMouse = ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
     const bool uiKeys = ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureKeyboard;
     switch (msg) {
+        case WM_GETMINMAXINFO:
+            if (in->fluxMode) {
+                auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
+                mmi->ptMaxTrackSize = {3840, 2160};
+                mmi->ptMaxSize = {3840, 2160};
+                return 0;
+            }
+            return DefWindowProcA(hwnd, msg, wp, lp);
         case WM_CLOSE: in->quit = true; return 0;
         case WM_SIZE: in->resized = true; return 0;
         case WM_KEYDOWN:
@@ -163,6 +212,13 @@ static std::string sansAccents(const std::string& t) {
 }
 
 int runWindow(const WindowOptions& opt) {
+    // Netteté HiDPI native (Per-Monitor V2) avant toute fenêtre : zéro flou de virtualisation DPI Windows.
+    if (HMODULE u32 = GetModuleHandleA("user32.dll")) {
+        using SetDpiCtxFn = BOOL(WINAPI*)(void*);
+        if (auto fn = reinterpret_cast<SetDpiCtxFn>(GetProcAddress(u32, "SetProcessDpiAwarenessContext"))) {
+            fn(reinterpret_cast<void*>(static_cast<intptr_t>(-4)));      // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        }
+    }
     const bool test = opt.testFrames > 0;
     const int fluxPort = test ? 0 : flux_web::detectFluxPort();
     const bool fluxMode = fluxPort > 0;
@@ -297,6 +353,7 @@ int runWindow(const WindowOptions& opt) {
         sim.paused = true;
         sim.touched = true;      // contrôle : image fixe, reproductible
     } else if (fluxMode) {
+        sim.paused = true;       // flux web : image nette PNG sans perte au repos (Play / Espace lance le temps)
         sim.touched = true;      // flux web : pas de tour automatique ni de bandeau d'accueil
     }
     bool pathActive = test && opt.hasPath && opt.hasYears;      // contrôle : aller à la date en laissant défiler le temps
@@ -313,6 +370,7 @@ int runWindow(const WindowOptions& opt) {
     double holdGoal = 0, lastShown = sim.years;
 
     Input input;
+    input.fluxMode = fluxMode;
     WNDCLASSA wc{};
     wc.lpfnWndProc = wndProc;
     wc.hInstance = GetModuleHandleA(nullptr);
@@ -321,9 +379,10 @@ int runWindow(const WindowOptions& opt) {
     RegisterClassA(&wc);
     RECT r{0, 0, fluxMode ? flux_web::kDefaultW : 1600, fluxMode ? flux_web::kDefaultH : 900};
     if (const char* sz = std::getenv("UNIVERS_TAILLE"); sz && test) std::sscanf(sz, "%ldx%ld", &r.right, &r.bottom);      /* contrôle : taille de l'écran mesuré */
-    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND hwnd = CreateWindowExA(0, wc.lpszClassName, "Univers", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr,
-                                nullptr, wc.hInstance, nullptr);
+    const DWORD winStyle = fluxMode ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+    if (!fluxMode) AdjustWindowRect(&r, winStyle, FALSE);
+    HWND hwnd = CreateWindowExA(0, wc.lpszClassName, "Univers", winStyle, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr,
+                                nullptr, wc.hInstance, &input);
     if (!hwnd) fail("création de la fenêtre");
     SetWindowLongPtrA(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&input));
 
@@ -606,28 +665,44 @@ int runWindow(const WindowOptions& opt) {
             spheres.uploadPending(g);
             Sleep(10);
         }
+    static constexpr int kFrames = 2;
     Target hdr, final;
-    Buffer fluxRb{};
-    uint8_t* fluxMapped = nullptr;
+    Buffer fluxRb[kFrames]{};
+    uint8_t* fluxMapped[kFrames]{};
+    VkDeviceSize fluxRbBytes[kFrames]{};
+    bool fluxRbCoherent[kFrames]{};
+    bool fluxPending[kFrames]{};
+    uint32_t fluxPendingW[kFrames]{};
+    uint32_t fluxPendingH[kFrames]{};
+    bool fluxPendingLossless[kFrames]{};
     auto releaseFluxRb = [&]() {
-        if (fluxMapped) {
-            vkUnmapMemory(g.dev, fluxRb.mem);
-            fluxMapped = nullptr;
-        }
-        if (fluxRb.buf) {
-            destroy(g, fluxRb);
-            fluxRb = Buffer{};
+        for (int s = 0; s < kFrames; ++s) {
+            fluxPending[s] = false;
+            fluxPendingW[s] = 0;
+            fluxPendingH[s] = 0;
+            fluxPendingLossless[s] = false;
+            if (fluxMapped[s]) {
+                vkUnmapMemory(g.dev, fluxRb[s].mem);
+                fluxMapped[s] = nullptr;
+            }
+            if (fluxRb[s].buf) {
+                destroy(g, fluxRb[s]);
+                fluxRb[s] = Buffer{};
+                fluxRbBytes[s] = 0;
+            }
         }
     };
     auto createFluxRb = [&]() {
         releaseFluxRb();
         if (!fluxMode) return;
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(sc.extent.width) * sc.extent.height * 4;
-        fluxRb = createBuffer(g, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        void* p = nullptr;
-        check(vkMapMemory(g.dev, fluxRb.mem, 0, bytes, 0, &p), "tampon de lecture flux web");
-        fluxMapped = static_cast<uint8_t*>(p);
+        for (int s = 0; s < kFrames; ++s) {
+            fluxRb[s] = createReadbackBuffer(g, bytes, fluxRbCoherent[s]);
+            fluxRbBytes[s] = bytes;
+            void* p = nullptr;
+            check(vkMapMemory(g.dev, fluxRb[s].mem, 0, bytes, 0, &p), "tampon de lecture flux web");
+            fluxMapped[s] = static_cast<uint8_t*>(p);
+        }
     };
     auto createTargets = [&]() {
         hdr.create(g, HdrTarget::kFormat, sc.extent, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
@@ -719,7 +794,6 @@ int runWindow(const WindowOptions& opt) {
         gUiImages = &uiImages;
     }
 
-    static constexpr int kFrames = 2;
     VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     cai.commandPool = g.pool;
     cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -897,35 +971,112 @@ int runWindow(const WindowOptions& opt) {
     int fluxQuality = flux_web::kDefaultQ;
     float fluxMouseX = static_cast<float>(sc.extent.width) * 0.5f, fluxMouseY = static_cast<float>(sc.extent.height) * 0.5f;
     bool fluxDrag = false, fluxPrevWantMouse = false, fluxPrevWantKeys = false, fluxWarmFrame = false;
+    bool fluxHadClient = false, fluxCrispSent = false;
     double fluxLastX = 0.0, fluxLastY = 0.0, fluxStateTimer = 10.0, fluxFpsTimer = 0.0, fluxFps = 0.0;
-    int fluxFrameCount = 0;
+    uint64_t fluxPrevEncoded = 0;
     auto fluxLastActivity = std::chrono::steady_clock::now();
     std::string fluxLastStateJson;
     std::vector<flux_web::WebCmd> fluxCmds, fluxGuiCmds;
-    std::vector<uint8_t> fluxRgb, fluxJpeg;
+
+    struct FluxEncShared {
+        std::mutex mtx;
+        std::condition_variable cv;
+        std::vector<uint8_t> bgra;
+        int w = 0, h = 0, q = flux_web::kDefaultQ;
+        bool lossless = false;
+        uint64_t seq = 0;
+        bool stop = false;
+    } fluxEnc;
+    std::atomic<uint64_t> fluxEncodedCount{0};
+    std::thread fluxEncoderThread;
+    if (fluxMode) {
+        fluxEncoderThread = std::thread([&]() {
+            flux_web::WicEncoder encoder;
+            std::vector<uint8_t> workBgra, encoded;
+            uint64_t lastSeq = 0;
+            for (;;) {
+                int w = 0, h = 0, q = flux_web::kDefaultQ;
+                bool lossless = false;
+                {
+                    std::unique_lock<std::mutex> lk(fluxEnc.mtx);
+                    fluxEnc.cv.wait(lk, [&]() { return fluxEnc.stop || fluxEnc.seq != lastSeq; });
+                    if (fluxEnc.stop && fluxEnc.seq == lastSeq) break;
+                    std::swap(workBgra, fluxEnc.bgra);
+                    w = fluxEnc.w;
+                    h = fluxEnc.h;
+                    q = fluxEnc.q;
+                    lossless = fluxEnc.lossless;
+                    lastSeq = fluxEnc.seq;
+                }
+                if (w <= 0 || h <= 0 || workBgra.size() < static_cast<size_t>(w) * static_cast<size_t>(h) * 4) continue;
+                if (!fluxServer.hasClient()) continue;
+                const bool ok = lossless
+                                    ? encoder.encodePngBgra(workBgra.data(), w, h, encoded)
+                                    : encoder.encodeJpegBgra(workBgra.data(), w, h, q, encoded);
+                if (ok && fluxServer.sendFrame(lossless ? flux_web::kTypePng : flux_web::kTypeJpeg, encoded.data(), encoded.size())) {
+                    fluxEncodedCount.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        });
+    }
+    auto sendFluxState = [&](double dtStep, bool force) {
+        fluxFpsTimer += dtStep;
+        if (fluxFpsTimer >= 0.5) {
+            const uint64_t encNow = fluxEncodedCount.load(std::memory_order_relaxed);
+            fluxFps = static_cast<double>(encNow - fluxPrevEncoded) / fluxFpsTimer;
+            fluxPrevEncoded = encNow;
+            fluxFpsTimer = 0.0;
+        }
+        fluxStateTimer += dtStep;
+        const std::string targetName = (sim.focus >= 0 && static_cast<size_t>(sim.focus) < sim.bodies.size())
+                                           ? sim.bodies[static_cast<size_t>(sim.focus)].name
+                                           : std::string("Univers");
+        const std::string stJson = flux_web::buildStateJson(
+            targetName, frDistance(sim.dist), frDate(sim.years, sim.yearsPerSecond() < 0.02),
+            fluxFps, ui.cinema, sim.asteroidBeltGuides, sim.paused);
+        if (force || fluxStateTimer >= 0.5 || stJson != fluxLastStateJson) {
+            fluxServer.sendState(stJson);
+            fluxLastStateJson = stJson;
+            fluxStateTimer = 0.0;
+        }
+    };
     while (!input.quit) {
         pumpMessages();
         if (fluxMode) {
             fluxCmds.clear();
             fluxServer.poll(fluxCmds);
-            if (!fluxServer.hasClient() && fluxWarmFrame && fluxCmds.empty()) {
+            const bool nowClient = fluxServer.hasClient();
+            if (nowClient && !fluxHadClient) {
+                fluxLastActivity = std::chrono::steady_clock::now();
+                fluxCrispSent = false;
+                fluxStateTimer = 10.0;
+            }
+            fluxHadClient = nowClient;
+            const bool anyPending = fluxPending[0] || fluxPending[1];
+            if (!nowClient && fluxWarmFrame && fluxCmds.empty() && !anyPending) {
                 Sleep(30);
                 continue;
             }
-            if (fluxServer.hasClient() && fluxWarmFrame && fluxCmds.empty() && sim.paused && !sim.flying) {
+            if (nowClient && fluxWarmFrame && fluxCmds.empty() && sim.paused && !sim.flying && fluxCrispSent && !anyPending) {
                 const double idleSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - fluxLastActivity).count();
-                if (idleSec > 1.5) {
-                    // Repos : ~5 ips (attente réactive par tranches de 20 ms pour réveil immédiat sur commande).
-                    for (int slice = 0; slice < 9 && fluxCmds.empty() && !input.quit; ++slice) {
-                        Sleep(20);
+                if (idleSec > 0.6) {
+                    // Repos complet après envoi du PNG sans perte : zéro GPU, réveil <= 10 ms dès qu'une commande arrive.
+                    for (int slice = 0; slice < 10 && fluxCmds.empty() && !input.quit; ++slice) {
+                        Sleep(10);
                         pumpMessages();
                         fluxServer.poll(fluxCmds);
                         if (!fluxServer.hasClient()) break;
                     }
-                    if (!fluxServer.hasClient() && fluxCmds.empty()) continue;
+                    if (fluxCmds.empty() && !input.quit) {
+                        if (fluxServer.hasClient()) sendFluxState(0.1, false);
+                        continue;
+                    }
                 }
             }
-            if (!fluxCmds.empty()) fluxLastActivity = std::chrono::steady_clock::now();
+            if (!fluxCmds.empty()) {
+                fluxLastActivity = std::chrono::steady_clock::now();
+                fluxCrispSent = false;
+            }
             for (const flux_web::WebCmd& c : fluxCmds) {
                 switch (c.type) {
                     case flux_web::CmdType::Quit:
@@ -934,10 +1085,9 @@ int runWindow(const WindowOptions& opt) {
                     case flux_web::CmdType::Resize:
                         if (c.q > 0) fluxQuality = c.q;
                         if (c.w > 0 && c.h > 0 && (c.w != static_cast<int>(sc.extent.width) || c.h != static_cast<int>(sc.extent.height))) {
-                            RECT nr{0, 0, c.w, c.h};
-                            AdjustWindowRect(&nr, WS_OVERLAPPEDWINDOW, FALSE);
-                            SetWindowPos(hwnd, nullptr, 0, 0, nr.right - nr.left, nr.bottom - nr.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                            SetWindowPos(hwnd, nullptr, 0, 0, c.w, c.h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
                             input.resized = true;
+                            fluxCrispSent = false;
                         }
                         break;
                     case flux_web::CmdType::Orbit:
@@ -984,6 +1134,7 @@ int runWindow(const WindowOptions& opt) {
         if (input.resized || !drawable) {
             presentPending();      // avant de refaire la chaîne d'images
             input.resized = false;
+            fluxCrispSent = false;
             drawable = rebuild();
             if (!drawable) {
                 Sleep(50);
@@ -993,6 +1144,32 @@ int runWindow(const WindowOptions& opt) {
         presentPending();      // image d'avant, envoyée au tour précédent
         chrono.cpu("affichage");
         vkWaitForFences(g.dev, 1, &fence[slot], VK_TRUE, UINT64_MAX);
+        if (fluxMode && fluxPending[slot]) {
+            fluxPending[slot] = false;
+            if (fluxMapped[slot] && fluxServer.hasClient() && fluxPendingW[slot] > 0 && fluxPendingH[slot] > 0) {
+                if (!fluxRbCoherent[slot]) {
+                    VkMappedMemoryRange rng{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+                    rng.memory = fluxRb[slot].mem;
+                    rng.offset = 0;
+                    rng.size = VK_WHOLE_SIZE;
+                    vkInvalidateMappedMemoryRanges(g.dev, 1, &rng);
+                }
+                const size_t copyBytes = static_cast<size_t>(fluxPendingW[slot]) * static_cast<size_t>(fluxPendingH[slot]) * 4;
+                if (copyBytes <= static_cast<size_t>(fluxRbBytes[slot])) {
+                    {
+                        std::lock_guard<std::mutex> lk(fluxEnc.mtx);
+                        fluxEnc.bgra.resize(copyBytes);
+                        std::memcpy(fluxEnc.bgra.data(), fluxMapped[slot], copyBytes);
+                        fluxEnc.w = static_cast<int>(fluxPendingW[slot]);
+                        fluxEnc.h = static_cast<int>(fluxPendingH[slot]);
+                        fluxEnc.q = fluxQuality;
+                        fluxEnc.lossless = fluxPendingLossless[slot];
+                        ++fluxEnc.seq;
+                    }
+                    fluxEnc.cv.notify_one();
+                }
+            }
+        }
         chrono.cpu("attente de la carte");
         chrono.gpuCollect(g, slot);
         for (Buffer& b : retired[slot]) destroy(g, b);
@@ -1742,18 +1919,30 @@ int runWindow(const WindowOptions& opt) {
         blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         blit.srcOffsets[1] = blit.dstOffsets[1] = {static_cast<int32_t>(sc.extent.width), static_cast<int32_t>(sc.extent.height), 1};
         vkCmdBlitImage(cmd, final.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sc.images[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
-        const bool fluxReadThisFrame = fluxMode && fluxRb.buf != VK_NULL_HANDLE && fluxServer.hasClient();
+        bool fluxActiveMotion = false;
+        bool fluxWantLossless = false;
+        bool fluxReadThisFrame = false;
+        if (fluxMode && fluxRb[slot].buf != VK_NULL_HANDLE && fluxServer.hasClient()) {
+            if (!sim.paused || sim.flying) {
+                fluxLastActivity = std::chrono::steady_clock::now();
+                fluxCrispSent = false;
+            }
+            const double idleSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - fluxLastActivity).count();
+            fluxActiveMotion = !sim.paused || sim.flying || idleSec < 0.25;
+            fluxWantLossless = !fluxActiveMotion && !fluxCrispSent;
+            fluxReadThisFrame = fluxActiveMotion || fluxWantLossless;
+        }
         if (fluxReadThisFrame) {
             VkBufferImageCopy region{};
             region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             region.imageExtent = {sc.extent.width, sc.extent.height, 1};
-            vkCmdCopyImageToBuffer(cmd, final.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, fluxRb.buf, 1, &region);
+            vkCmdCopyImageToBuffer(cmd, final.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, fluxRb[slot].buf, 1, &region);
             VkBufferMemoryBarrier rbBarrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
             rbBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             rbBarrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
             rbBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             rbBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            rbBarrier.buffer = fluxRb.buf;
+            rbBarrier.buffer = fluxRb[slot].buf;
             rbBarrier.offset = 0;
             rbBarrier.size = VK_WHOLE_SIZE;
             vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &rbBarrier, 0, nullptr);
@@ -1777,34 +1966,20 @@ int runWindow(const WindowOptions& opt) {
         chrono.cpu("envoi");
         if (fluxMode) {
             fluxWarmFrame = true;
-            if (fluxReadThisFrame && fluxMapped) {
-                vkWaitForFences(g.dev, 1, &fence[slot], VK_TRUE, UINT64_MAX);
-                if (flux_web::encodeJpegFromBgra(fluxMapped, static_cast<int>(sc.extent.width), static_cast<int>(sc.extent.height),
-                                                 fluxQuality, fluxRgb, fluxJpeg)) {
-                    fluxServer.sendFrame(flux_web::kTypeJpeg, fluxJpeg.data(), fluxJpeg.size());
+            if (fluxReadThisFrame) {
+                fluxPending[slot] = true;
+                fluxPendingW[slot] = sc.extent.width;
+                fluxPendingH[slot] = sc.extent.height;
+                fluxPendingLossless[slot] = fluxWantLossless;
+                if (fluxWantLossless) fluxCrispSent = true;
+            }
+            if (fluxServer.hasClient()) {
+                sendFluxState(dt, false);
+                if (fluxActiveMotion) {
+                    // Cible douce <= 60 ips sans bloquer le GPU (encodage 100 % sur fluxEncoderThread).
+                    const double elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count();
+                    if (elapsedMs < 15.5) Sleep(static_cast<DWORD>(15.5 - elapsedMs));
                 }
-                ++fluxFrameCount;
-                fluxFpsTimer += dt;
-                if (fluxFpsTimer >= 0.5) {
-                    fluxFps = fluxFrameCount / fluxFpsTimer;
-                    fluxFrameCount = 0;
-                    fluxFpsTimer = 0.0;
-                }
-                fluxStateTimer += dt;
-                const std::string targetName = (sim.focus >= 0 && static_cast<size_t>(sim.focus) < sim.bodies.size())
-                                                   ? sim.bodies[static_cast<size_t>(sim.focus)].name
-                                                   : std::string("Univers");
-                const std::string stJson = flux_web::buildStateJson(
-                    targetName, frDistance(sim.dist), frDate(sim.years, sim.yearsPerSecond() < 0.02),
-                    fluxFps, ui.cinema, sim.asteroidBeltGuides, sim.paused);
-                if (fluxStateTimer >= 0.5 || stJson != fluxLastStateJson) {
-                    fluxServer.sendState(stJson);
-                    fluxLastStateJson = stJson;
-                    fluxStateTimer = 0.0;
-                }
-                // Cadence douce <= 60 ips en flux actif pour préserver le pont et la carte.
-                const double elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count();
-                if (elapsedMs < 15.0) Sleep(static_cast<DWORD>(15.0 - elapsedMs));
             }
         }
         // Affichage remis au tour suivant, après le travail du processeur qui ne touche pas à la carte (gestes, date, caméra,
@@ -1843,6 +2018,15 @@ int runWindow(const WindowOptions& opt) {
     }
     presentPending();
     vkDeviceWaitIdle(g.dev);
+    if (fluxMode) {
+        {
+            std::lock_guard<std::mutex> lk(fluxEnc.mtx);
+            fluxEnc.stop = true;
+        }
+        fluxEnc.cv.notify_all();
+        if (fluxEncoderThread.joinable()) fluxEncoderThread.join();
+        fluxServer.stop();
+    }
     chrono.gpuCollect(g, 1 - slot);
     if (opt.checkFilm) {      // contrôle : états écrits sur la carte par le film, comparés au lecteur du processeur (même date) ; AVANT toute libération : le tampon relu appartient à milkyWayStars / neighbourStars
         vkDeviceWaitIdle(g.dev);
@@ -1998,7 +2182,6 @@ int runWindow(const WindowOptions& opt) {
     sky.release(g);
     sr.release(g);
     releaseFluxRb();
-    fluxServer.stop();
     hdr.release(g);
     final.release(g);
     destroySwapchain(g, sc);

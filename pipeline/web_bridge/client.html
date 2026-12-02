@@ -18,7 +18,7 @@ h1,h2{text-wrap:balance;margin:0}
 p{text-wrap:pretty;margin:0}
 :where(button,input,select){min-block-size:var(--target-size);min-inline-size:var(--target-size);font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-#view{position:fixed;inset:0;inline-size:100%;block-size:100dvh;display:block;background:var(--bg);touch-action: none;user-select:none;-webkit-user-select:none;cursor:grab}
+#view{position:fixed;inset:0;inline-size:100%;block-size:100dvh;display:block;object-fit: contain;background:var(--bg);touch-action: none;user-select:none;-webkit-user-select:none;cursor:grab}
 #view:active{cursor:grabbing}
 #boot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:max(1.2rem,env(safe-area-inset-top,0px)) max(1.2rem,env(safe-area-inset-right,0px)) max(1.2rem,env(safe-area-inset-bottom,0px)) max(1.2rem,env(safe-area-inset-left,0px));background:radial-gradient(circle at 50% 38%,rgba(28,49,86,.42),#05070d 68%);transition:opacity .35s ease,visibility .35s ease}
 #boot.hidden{opacity:0;visibility:hidden;pointer-events:none}
@@ -42,6 +42,7 @@ p{text-wrap:pretty;margin:0}
 .ld{inline-size:.5rem;block-size:.5rem;border-radius:50%;background:var(--am)}
 .ld.ok{background:var(--ok)}
 .ld.err{background:var(--er)}
+.pf{color:var(--mu);font-size:.76rem;font-variant-numeric:tabular-nums}
 #sheetWrap{position:fixed;right:max(.75rem,env(safe-area-inset-right,0px));left:max(.75rem,env(safe-area-inset-left,0px));bottom:calc(3.8rem + env(safe-area-inset-bottom,0px));z-index:11;display:flex;justify-content:flex-end;pointer-events:none}
 #sheet{container: sheet / inline-size;inline-size:min(30rem,100%);max-block-size:min(68dvh,32rem);overflow-y:auto;padding:.85rem;border-radius:1rem;border:1px solid var(--bd);background:var(--sf);backdrop-filter:blur(14px);display:grid;gap:.7rem;pointer-events:auto;box-shadow:0 12px 32px rgba(0,0,0,.55)}
 #sheet[hidden]{display:none}
@@ -114,7 +115,7 @@ select.btn{background:rgba(11,16,28,.95)}
 </div>
 <div id="dock">
   <button id="menuBtn" class="pill" type="button" aria-expanded="false" aria-controls="sheet" aria-label="Ouvrir la navigation rapide">
-    <span id="ld" class="ld" aria-hidden="true"></span><span id="pl">Univers</span>
+    <span id="ld" class="ld" aria-hidden="true"></span><span id="pl">Univers</span><span id="pf" class="pf"></span>
   </button>
 </div>
 <script>
@@ -127,13 +128,20 @@ select.btn{background:rgba(11,16,28,.95)}
     ['Gaia BH3', 'Gaia BH3'], ['Andromède', 'Andromède'],
     ['Passé contraint (−13,2 Ga)', null, 'past'], ['Laniakea', 'Laniakea'],
   ];
-  const QUAL = { auto: [1600, 900, 78], high: [1920, 1080, 88], eco: [960, 540, 58] };
+  const QUAL = { auto: [1920, 1080, 90], high: [1920, 1080, 96], eco: [1280, 720, 74] };
   const cv = $('view'), ctx = cv.getContext('2d', { alpha: false, desynchronized: true }) || cv.getContext('2d');
   const boot = $('boot'), bMsg = $('bootMsg'), rBtn = $('retryBtn'), sheet = $('sheet'), mBtn = $('menuBtn');
-  const ld = $('ld'), pl = $('pl'), si = $('si'), qs = $('qs');
+  const ld = $('ld'), pl = $('pl'), pf = $('pf'), si = $('si'), qs = $('qs');
   let ws = null, rMs = 1000, rT = 0, okF = false, eW = 1280, eH = 720, dec = false, pBlob = null, qM = 'auto', rzT = 0;
+  const fT = []; let engFps = null;
 
   const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+  const showFps = (now) => {
+    while (fT.length && fT[0] < now - 1000) fT.shift();
+    const n = fT.length;
+    $('mF').textContent = n + ' ips' + (engFps !== null ? ' (PC ' + engFps + ')' : '');
+    pf.textContent = okF ? '· ' + (n > 0 ? n + ' ips' : 'net') : '';
+  };
   const steps = (p) => {
     const m = { pausing_gpu: ['active','',''], starting_engine: ['done','active',''], live: ['done','done','active'], frame: ['done','done','done'] }[p] || ['active','',''];
     $('sP').dataset.state = m[0]; $('sE').dataset.state = m[1]; $('sL').dataset.state = m[2];
@@ -142,7 +150,7 @@ select.btn{background:rgba(11,16,28,.95)}
     clearTimeout(rzT);
     const run = () => {
       const [mW, mH, q] = QUAL[qM] || QUAL.auto;
-      const dpr = Math.min(devicePixelRatio || 1, qM === 'high' ? 1.5 : 1.25);
+      const dpr = Math.min(devicePixelRatio || 1, qM === 'eco' ? 1.0 : 2.0);
       const rw = Math.round(innerWidth * dpr), rh = Math.round(innerHeight * dpr);
       const sc = Math.min(1, mW / Math.max(1, rw), mH / Math.max(1, rh));
       const w = Math.max(320, Math.min(1920, Math.round((rw * sc) / 2) * 2));
@@ -153,7 +161,12 @@ select.btn{background:rgba(11,16,28,.95)}
   };
   const coords = (cx, cy) => {
     const r = cv.getBoundingClientRect();
-    return { x: Math.round(((cx - r.left) / Math.max(1, r.width)) * eW * 10) / 10, y: Math.round(((cy - r.top) / Math.max(1, r.height)) * eH * 10) / 10 };
+    const s = Math.min(r.width / Math.max(1, eW), r.height / Math.max(1, eH));
+    const dw = eW * s, dh = eH * s;
+    const ox = r.left + (r.width - dw) / 2, oy = r.top + (r.height - dh) / 2;
+    const rx = Math.max(0, Math.min(1, (cx - ox) / Math.max(1, dw)));
+    const ry = Math.max(0, Math.min(1, (cy - oy) / Math.max(1, dh)));
+    return { x: Math.round(rx * eW * 10) / 10, y: Math.round(ry * eH * 10) / 10 };
   };
   async function pump() {
     if (dec || !pBlob) return;
@@ -167,6 +180,9 @@ select.btn{background:rgba(11,16,28,.95)}
         ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
         bmp.close();
         if (!okF) { okF = true; steps('frame'); boot.classList.add('hidden'); ld.className = 'ld ok'; }
+        const t = performance.now();
+        fT.push(t);
+        showFps(t);
       } catch (_) {}
     }
     dec = false;
@@ -175,14 +191,14 @@ select.btn{background:rgba(11,16,28,.95)}
     if (s.t === 'status') {
       bMsg.textContent = s.msg || ''; steps(s.phase);
       if (s.phase === 'error' || s.phase === 'disconnected') {
-        boot.classList.remove('hidden'); okF = false; ld.className = 'ld err'; rBtn.classList.add('show');
+        boot.classList.remove('hidden'); okF = false; pf.textContent = ''; ld.className = 'ld err'; rBtn.classList.add('show');
       }
       return;
     }
     if (s.target) { $('mT').textContent = 'Cible : ' + s.target; pl.textContent = String(s.target).slice(0, 22); }
     if (s.dist !== undefined) $('mD').textContent = 'Dist. : ' + s.dist;
     if (s.date !== undefined) $('mDt').textContent = 'Date : ' + s.date;
-    if (s.fps !== undefined) $('mF').textContent = Math.round(Number(s.fps)) + ' ips';
+    if (s.fps !== undefined) { engFps = Math.round(Number(s.fps)); showFps(performance.now()); }
     for (const [k, v] of [['belts', s.belts], ['cinema', s.cinema], ['pause_time', s.paused]]) {
       const el = sheet.querySelector('[data-act="' + k + '"]');
       if (el) el.setAttribute('aria-pressed', String(Boolean(v)));
@@ -219,6 +235,7 @@ select.btn{background:rgba(11,16,28,.95)}
   sheet.querySelectorAll('[data-act]').forEach((b) => { b.onclick = () => send({ t: 'action', cmd: b.dataset.act }); });
 
   const ts = new Map(); let pPinch = 0, qMv = null, mvR = 0;
+  const flushMv = () => { if (mvR) { cancelAnimationFrame(mvR); mvR = 0; } if (qMv) { send({ t: 'mouse_move', x: qMv.x, y: qMv.y }); qMv = null; } };
   const pDist = () => { const a = [...ts.values()]; return a.length < 2 ? 0 : Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
   const btnMap = (b) => (b === 2 ? 1 : (b === 1 ? 2 : 0));
   cv.oncontextmenu = (e) => e.preventDefault();
@@ -229,6 +246,7 @@ select.btn{background:rgba(11,16,28,.95)}
       if (ts.size === 2) pPinch = pDist();
       return;
     }
+    flushMv();
     const p = coords(e.clientX, e.clientY);
     send({ t: 'mouse_btn', b: btnMap(e.button), down: true, x: p.x, y: p.y });
   };
@@ -260,6 +278,7 @@ select.btn{background:rgba(11,16,28,.95)}
       pPinch = ts.size === 2 ? pDist() : 0;
       return;
     }
+    flushMv();
     const p = coords(e.clientX, e.clientY);
     send({ t: 'mouse_btn', b: btnMap(e.button), down: false, x: p.x, y: p.y });
   };

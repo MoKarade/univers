@@ -200,6 +200,10 @@ class TestWebBridgeStaticAndUnit(unittest.TestCase):
             'prefers-reduced-motion: reduce',
             'href="/manifest.json"',
             'noindex, nofollow',
+            'object-fit: contain',
+            '1920, 1080, 90',
+            '1920, 1080, 96',
+            '1280, 720, 74',
         ):
             self.assertIn(token, html, f'Jeton manquant dans client.html : {token}')
 
@@ -225,9 +229,15 @@ class TestWebBridgeStaticAndUnit(unittest.TestCase):
             self.assertNotIn('@gmail.com', content.lower(), f'Adresse personnelle dans {path.name}')
 
     def test_sanitize_client_command(self) -> None:
-        # Commandes valides et bornage resize
+        # Commandes valides et bornage resize (q jusqu'à 98)
         resized = json.loads(srv.sanitize_client_command('{"t":"resize","w":9999,"h":50,"q":10}').decode('utf-8'))
         self.assertEqual(resized, {'t': 'resize', 'w': 1920, 'h': 240, 'q': 30})
+
+        resized_hq = json.loads(srv.sanitize_client_command('{"t":"resize","w":1920,"h":1080,"q":96}').decode('utf-8'))
+        self.assertEqual(resized_hq, {'t': 'resize', 'w': 1920, 'h': 1080, 'q': 96})
+
+        resized_max = json.loads(srv.sanitize_client_command('{"t":"resize","w":1920,"h":1080,"q":120}').decode('utf-8'))
+        self.assertEqual(resized_max, {'t': 'resize', 'w': 1920, 'h': 1080, 'q': 98})
 
         goto = json.loads(srv.sanitize_client_command('{"t":"goto","name":"  Pluton  "}').decode('utf-8'))
         self.assertEqual(goto, {'t': 'goto', 'name': 'Pluton'})
@@ -240,6 +250,13 @@ class TestWebBridgeStaticAndUnit(unittest.TestCase):
         self.assertIsNone(srv.sanitize_client_command('{"t":"action","cmd":"rm_rf"}'))
         self.assertIsNone(srv.sanitize_client_command('{"t":"zoom","factor":-5}'))
         self.assertIsNone(srv.sanitize_client_command('not json'))
+
+    def test_fast_unmask_bytes(self) -> None:
+        mask = b'\xa5\x5a\x3c\xc3'
+        for n in (0, 1, 3, 4, 5, 17, 257, 1024):
+            src = bytes((i * 31 + 7) & 0xFF for i in range(n))
+            expected = bytes(b ^ mask[i % 4] for i, b in enumerate(src))
+            self.assertEqual(srv._unmask_bytes(src, mask), expected)
 
     def test_pause_file_ownership_rules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -384,7 +401,7 @@ class TestWebBridgeEndToEndCPU(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(expected_t, types, f'Commande {expected_t} non transmise au moteur')
                 self.assertNotIn('quit', types, 'Un client ne doit pas pouvoir envoyer quit au moteur partagé')
                 resize_msg = next(m for m in logged if m['t'] == 'resize')
-                self.assertEqual(resize_msg, {'t': 'resize', 'w': 1920, 'h': 240, 'q': 95})
+                self.assertEqual(resize_msg, {'t': 'resize', 'w': 1920, 'h': 240, 'q': 98})
 
                 # 4. Déconnexion -> arrêt automatique après idle_timeout + suppression auto:web-live
                 ws_w.write(_encode_client_ws_frame(0x8, b''))
@@ -454,6 +471,74 @@ class TestWebBridgeEndToEndCPU(unittest.IsolatedAsyncioTestCase):
 
                 self.assertTrue(os.path.exists(pause_file), 'Une pause manuelle ne doit JAMAIS être supprimée')
                 self.assertEqual(pathlib.Path(pause_file).read_text(encoding='utf-8'), manual_before)
+            finally:
+                await bridge.close()
+
+    async def test_png_lossless_frame_relay_and_health_metrics(self) -> None:
+        png_mock_code = r"""
+import socket, struct, sys, time
+port = int(sys.argv[1])
+JPEG_MIN = b'\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9'
+PNG_MIN = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x00IEND\xaeB`\x82'
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(('127.0.0.1', port))
+s.listen(1)
+s.settimeout(10.0)
+c, _ = s.accept()
+c.settimeout(0.2)
+c.sendall(struct.pack('<IB', len(JPEG_MIN), 1) + JPEG_MIN)
+time.sleep(0.05)
+c.sendall(struct.pack('<IB', len(PNG_MIN), 3) + PNG_MIN)
+deadline = time.monotonic() + 5.0
+buf = b''
+while time.monotonic() < deadline:
+    try:
+        chunk = c.recv(1024)
+        if not chunk:
+            break
+        buf += chunk
+        if b'"quit"' in buf:
+            break
+    except socket.timeout:
+        continue
+c.close()
+s.close()
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            pause_file = os.path.join(tmp, 'pause_carte.txt')
+            mock_script = os.path.join(tmp, 'mock_png_engine.py')
+            pathlib.Path(mock_script).write_text(png_mock_code, encoding='utf-8')
+
+            bridge = srv.UniversBridge(
+                host='127.0.0.1',
+                port=0,
+                engine_cmd=f'"{sys.executable}" -B "{mock_script}" {{port}}',
+                pause_file=pause_file,
+                idle_timeout=0.5,
+                skip_vram_check=True,
+            )
+            port = await bridge.start()
+            try:
+                ws_r, ws_w = await _ws_connect(port)
+                got_png = False
+                for _ in range(20):
+                    op, payload = await _read_server_ws_frame(ws_r, timeout=5.0)
+                    if op == 0x2 and payload.startswith(b'\x89PNG\r\n\x1a\n'):
+                        got_png = True
+                        break
+                self.assertTrue(got_png, 'Trame PNG sans perte (pkt_type=3) non relayée sur WebSocket')
+
+                _, _, body_h = await _http_get(port, '/health')
+                h = json.loads(body_h.decode('utf-8'))
+                self.assertEqual(h['last_frame_type'], 'png')
+                self.assertGreater(h['relay_fps'], 0.0)
+                self.assertGreaterEqual(h['frames_relayed'], 2)
+
+                ws_w.write(_encode_client_ws_frame(0x8, b''))
+                await ws_w.drain()
+                ws_w.close()
+                await ws_w.wait_closed()
             finally:
                 await bridge.close()
 

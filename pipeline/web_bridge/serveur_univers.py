@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import base64
+import collections
 import hashlib
 import inspect
 import json
@@ -155,6 +156,22 @@ def _pick_free_port() -> int:
         return int(s.getsockname()[1])
 
 
+def _configure_low_latency_socket(writer: asyncio.StreamWriter, rcvbuf_bytes: int = 0) -> None:
+    """Active TCP_NODELAY (anti-Nagle 200 ms Windows) et ajuste SO_RCVBUF si demandé."""
+    sock = writer.get_extra_info('socket')
+    if sock is None:
+        return
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except (OSError, AttributeError):
+        pass
+    if rcvbuf_bytes > 0:
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf_bytes)
+        except (OSError, AttributeError):
+            pass
+
+
 def _split_cmd(cmd_template: str, port: int) -> list[str]:
     formatted = cmd_template.format(port=port)
     parts = shlex.split(formatted, posix=(os.name != 'nt'))
@@ -255,7 +272,7 @@ def sanitize_client_command(raw_text: str) -> bytes | None:
             't': t,
             'w': _clamp_int(msg.get('w'), 320, 1920, 1280),
             'h': _clamp_int(msg.get('h'), 240, 1080, 720),
-            'q': _clamp_int(msg.get('q'), 30, 95, 78),
+            'q': _clamp_int(msg.get('q'), 30, 98, 90),
         }
     else:
         return None
@@ -280,19 +297,12 @@ def encode_ws_frame(opcode: int, payload: bytes) -> bytes:
 
 
 def _unmask_bytes(data: bytes, mask: bytes) -> bytes:
-    if not data:
+    """Démasquage RFC 6455 rapide en stdlib pure via XOR entier grand mot."""
+    n = len(data)
+    if n == 0:
         return b''
-    out = bytearray(data)
-    m0, m1, m2, m3 = mask[0], mask[1], mask[2], mask[3]
-    for i in range(0, len(out), 4):
-        out[i] ^= m0
-        if i + 1 < len(out):
-            out[i + 1] ^= m1
-        if i + 2 < len(out):
-            out[i + 2] ^= m2
-        if i + 3 < len(out):
-            out[i + 3] ^= m3
-    return bytes(out)
+    repeated = (mask * (n // 4 + 1))[:n]
+    return (int.from_bytes(data, 'little') ^ int.from_bytes(repeated, 'little')).to_bytes(n, 'little')
 
 
 async def read_ws_message(
@@ -513,7 +523,9 @@ class UniversBridge:
 
         self.last_state_json: str | None = None
         self.last_jpeg: bytes | None = None
+        self.last_frame_type: str | None = None
         self.frames_relayed: int = 0
+        self._frame_timestamps: collections.deque[float] = collections.deque()
         self.last_error: str = ''
 
     async def start(self) -> int:
@@ -563,6 +575,16 @@ class UniversBridge:
         if self._idle_since is not None and not self.clients and self.engine_state in ('running', 'starting'):
             idle_seconds = round(max(0.0, time.monotonic() - self._idle_since), 2)
 
+        now = time.monotonic()
+        cutoff = now - 2.0
+        while self._frame_timestamps and self._frame_timestamps[0] < cutoff:
+            self._frame_timestamps.popleft()
+        if not self._frame_timestamps:
+            relay_fps = 0.0
+        else:
+            span = min(2.0, max(0.5, now - self._frame_timestamps[0])) if len(self._frame_timestamps) >= 2 else 2.0
+            relay_fps = round(len(self._frame_timestamps) / span, 2)
+
         return {
             'ok': True,
             'engine_running': self.engine_state == 'running' and self.engine_proc is not None and self.engine_proc.returncode is None,
@@ -572,6 +594,8 @@ class UniversBridge:
             'idle_seconds': idle_seconds,
             'idle_timeout': self.idle_timeout,
             'frames_relayed': self.frames_relayed,
+            'last_frame_type': self.last_frame_type,
+            'relay_fps': relay_fps,
         }
 
     async def _query_free_vram_mb(self) -> float | None:
@@ -728,6 +752,7 @@ class UniversBridge:
                 self.engine_state = 'idle'
                 return False
 
+            _configure_low_latency_socket(writer, rcvbuf_bytes=2 * 1024 * 1024)
             self.engine_reader = reader
             self.engine_writer = writer
             self.engine_state = 'running'
@@ -749,9 +774,15 @@ class UniversBridge:
                     break
                 payload = await reader.readexactly(payload_len) if payload_len else b''
 
-                if pkt_type == 1:  # JPEG
+                if pkt_type in (1, 3):  # 1 = JPEG 4:4:4 rapide, 3 = PNG sans perte au repos
                     self.last_jpeg = payload
+                    self.last_frame_type = 'png' if pkt_type == 3 else 'jpeg'
                     self.frames_relayed += 1
+                    now = time.monotonic()
+                    self._frame_timestamps.append(now)
+                    cutoff = now - 2.0
+                    while self._frame_timestamps and self._frame_timestamps[0] < cutoff:
+                        self._frame_timestamps.popleft()
                     for client in list(self.clients):
                         client.push_jpeg(payload)
                 elif pkt_type == 2:  # JSON état
@@ -878,6 +909,8 @@ class UniversBridge:
 
         self.engine_port = None
         self.last_jpeg = None
+        self.last_frame_type = None
+        self._frame_timestamps.clear()
         self.last_state_json = None
 
     async def stop_engine(self) -> None:
@@ -1013,6 +1046,7 @@ class UniversBridge:
             writer.close()
             return
 
+        _configure_low_latency_socket(writer)
         accept = base64.b64encode(hashlib.sha1((ws_key + WS_GUID).encode('ascii')).digest()).decode('ascii')
         resp = (
             'HTTP/1.1 101 Switching Protocols\r\n'

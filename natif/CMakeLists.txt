@@ -76,17 +76,17 @@ target_link_libraries(imgui PUBLIC volk dwmapi gdi32)
 foreach(T univers UniversPC)
   add_executable(${T} src/univers.cpp src/fenetre.cpp src/stb_impl.cpp)
   target_include_directories(${T} PRIVATE ${stb_SOURCE_DIR})
-  target_link_libraries(${T} PRIVATE volk imgui univers_physique msimg32 ws2_32)      # msimg32 : écran de chargement ; ws2_32 : --flux-web loopback
+  target_link_libraries(${T} PRIVATE volk imgui univers_physique msimg32 ws2_32 windowscodecs ole32)      # msimg32 : chargement ; ws2_32/windowscodecs/ole32 : --flux-web WIC
   target_compile_options(${T} PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
   add_dependencies(${T} shaders)
 endforeach()
 target_link_options(univers PRIVATE -static)
 target_link_options(UniversPC PRIVATE -static -mwindows)
 
-# Contrôle 100 % CPU du serveur de flux web local (flux_web.h : parseur JSON, cadrage binaire, JPEG, loopback 127.0.0.1).
+# Contrôle 100 % CPU du serveur de flux web local (flux_web.h : parseur JSON, cadrage binaire, JPEG 4:4:4 WIC, PNG, loopback 127.0.0.1).
 add_executable(essai_flux_web src/essai_flux_web.cpp)
 target_include_directories(essai_flux_web PRIVATE ${stb_SOURCE_DIR})
-target_link_libraries(essai_flux_web PRIVATE ws2_32)
+target_link_libraries(essai_flux_web PRIVATE ws2_32 windowscodecs ole32)
 target_compile_options(essai_flux_web PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_options(essai_flux_web PRIVATE -static)
 
