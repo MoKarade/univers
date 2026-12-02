@@ -24,8 +24,10 @@ SONDES = [('Voyager 1', '-31', '1977-09-06', '2100-01-01'), ('Voyager 2', '-32',
           ('New Horizons', '-98', '2006-01-20', '2100-01-01')]
 PAS_JOURS = 1
 # Survols : jour julien du passage au plus près (dates publiées par la NASA, à la journée près ; la fenêtre est large).
+# New Horizons : Jupiter (2007-02-28, JJ 2454160,0), Pluton (2015-07-14, JJ 2457217,0),
+# (486958) Arrokoth (2019-01-01 05:33 UTC, JJ 2458484,73, Stern et al. 2019, Science 364).
 SURVOLS = {'Voyager 1': [2443938.0, 2444556.5], 'Voyager 2': [2444064.5, 2444843.0, 2446455.2, 2447763.6], 'Pioneer 10': [2442021.5],
-           'Pioneer 11': [2442385.5, 2444118.0], 'New Horizons': [2454160.0, 2457217.0]}
+           'Pioneer 11': [2442385.5, 2444118.0], 'New Horizons': [2454160.0, 2457217.0, 2458484.73]}
 
 
 def demander(code, debut, fin, pas=None):

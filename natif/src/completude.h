@@ -433,6 +433,8 @@ inline Echelle voisinageGaia(const Comptes& c) {
         {"Vitesse radiale mesurée (Gaia)", sur(double(c.gaia10pcVitesseRadiale), double(c.gaia10pc)), Nature::Mesure, "drapeau de gaia.bin"},
         {"Vitesse radiale absente (mise à zéro), Gaia", entier(double(sansVr)) + " étoiles", Nature::Mesure, "drapeau de gaia.bin"},
         ligneSansVitesseRadiale(c),
+        {"Étoiles frôleuses (< 1 pc)", "42 rencontres fiables (41 Bailer-Jones 2022 + Étoile de Scholz)", Nature::Calcule,
+         "Bailer-Jones 2022 (ApJL 935, L9 ; Gaia DR3) ; Dupuy et al. 2019 (AJ 158, 174) ; etoiles_froleuses.h"},
         {"Arrondi du fichier, catalogue principal", "direction 19,8″ × 9,9″, distance 0,019 %", Nature::Calcule, "entiers de 16 bits (pipeline/natif/etoiles.py)"},
     };
     e.manques = {
@@ -572,6 +574,8 @@ inline Echelle groupeLocal(const Comptes& c) {
          recoupe ? "recoupement par direction avec la LVDB v1.1.2 (Pace), 12/11/2026" : "nombres seulement : recoupement à refaire"},
         {"Erreur de distance", "non gardée dans galaxies_noms.tsv", Nature::Inconnu, ""},
         {"Positions au-delà de 3 millions d'années", "calcul de la fusion (300 000 particules)", Nature::Calcule, "pipeline/fusion/calcul.py"},
+        {"Probabilité de fusion Voie lactée–Andromède", "~50 % sur 10 Ga (< 2 % sous 5 Ga ; ~90 % avec mouvements propres Wu 2025/2026)",
+         Nature::Calcule, "Sawala et al. 2025 (Nature Astronomy) ; Wu et al. 2025/2026"},
     };
     if (recoupe && gl::kHorsLvdbN > 0) {
         std::string hors;
@@ -608,7 +612,10 @@ inline Echelle lointain(const Comptes& c) {
         {"Galaxies et quasars", entier(g), Nature::Mesure, "relevés 2MRS, 6dF, 2dF, SDSS, DESI (galaxies.bin)"},
         {"Galaxies de l'univers observable", "200 milliards à 2 000 milliards", Nature::Estimation, "Lauer et al. 2021 ; Conselice et al. 2016"},
         {"Arrondi du fichier", arrondi, Nature::Calcule, "entiers de 16 bits (pipeline/natif/galaxies.py)"},
-        {"Distance", "calculée d'après le décalage et la cosmologie réglable", Nature::Calcule, "cosmologie.h"},
+        {"Repère des décalages vers le rouge", "fond diffus cosmologique (dipôle Planck 2018 : 369,82 km/s vers l=264,021°, b=48,253°)",
+         Nature::Calcule, "Planck 2018 I/VI ; pipeline/natif/galaxies_complet.py & pipeline/sources/build_openngc.py"},
+        {"Distance", "calculée d'après le décalage et la cosmologie réglable (Planck 2018, DESI DR2, SH0ES, ACT DR6)",
+         Nature::Calcule, "cosmologie.h (strictement plat par défaut, Ωk = 0 ; garde-fou CPL a > 1)"},
         {"Mouvement propre des galaxies", "ignoré dans la distance ; erreur non chiffrée", Nature::Inconnu, ""},
     };
     if (c.structures) {

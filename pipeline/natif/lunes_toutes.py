@@ -25,6 +25,28 @@ from lunes import LUNES, PCK      # noqa: E402
 SUMMARIES = 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/aa_summaries.txt'
 PHYS = 'https://ssd.jpl.nasa.gov/sats/phys_par/'
 TYPES_LUS = (2, 3)      # types de données que l'appli sait lire (ephemeride.h)
+# Noyaux NAIF complémentaires (types SPK 2/3, lisibles par ephemeride.h) portant 21 des 24 lunes manquantes vs JPL 461 :
+# - Uranus (14) : Cordelia..Cupid + 75052 (ura184_part-1.bsp, ura184_part-2.bsp) ;
+# - Neptune (7) : Naiad..Proteus, Hippocamp (nep098_part-1/2/3.bsp) ;
+# - Saturne (1) : Daphnis 635 (sat393_daphnis.bsp).
+# Note : sat480.bsp (S/2009 S 2 = 65304) est en type SPK 17 (éléments équinoxiaux), non lu par ephemeride.h (types 2/3).
+NOYAUX_NAIF_COMPLEMENTS = (
+    'ura184_part-1.bsp', 'ura184_part-2.bsp',
+    'nep098_part-1.bsp', 'nep098_part-2.bsp', 'nep098_part-3.bsp',
+    'sat393_daphnis.bsp',
+)
+
+
+def diagnostiquer_manquantes(kernels: str) -> dict:
+    """Repère les lunes écartées faute de type SPK 2/3 (ex. sat480.bsp type 17) et les noyaux NAIF complémentaires absents."""
+    presents = {os.path.basename(p) for p in glob.glob(os.path.join(kernels, '*.bsp'))}
+    absents = [n for n in NOYAUX_NAIF_COMPLEMENTS if n not in presents]
+    types_non_lus: dict[int, tuple[str, int]] = {}
+    for p in sorted(glob.glob(os.path.join(kernels, '*.bsp'))):
+        for code, kind in bodies(p).items():
+            if ((400 < code < 1000 and code % 100 != 99) or code > 10000) and kind not in TYPES_LUS:
+                types_non_lus[code] = (os.path.basename(p), kind)
+    return {'noyaux_absents': absents, 'types_non_lus': types_non_lus}
 
 
 def fetch(url: str, name: str) -> str:
@@ -67,7 +89,7 @@ def main() -> None:
             if (400 < code < 1000 and code % 100 != 99) or code > 10000:
                 if kind in TYPES_LUS:
                     moons[code] = kind
-    names = {int(b): a.strip() for a, b in re.findall(r'^\s*(?:Bodies:)?\s*([^()\n]+?) \((\d+)\) w\.r\.t', fetch(SUMMARIES, 'aa_summaries.txt'), re.M)}
+    names = {int(b): a.strip() for a, b in re.findall(r'^\s*(?:Bodies:|Body:)?\s*([^()\n]+?) \((\d+)\) w\.r\.t', fetch(SUMMARIES, 'aa_summaries.txt'), re.M)}
     # Lunes récentes (ex. sat480, 2026) : leurs noms sont dans le commentaire du fichier lui-même (bloc FK de la NASA).
     for f in sorted(glob.glob(os.path.join(kernels, '*.bsp'))):
         with open(f, 'rb') as d:
@@ -99,6 +121,12 @@ def main() -> None:
     for c in moons:
         par[planet_of(c)] = par.get(planet_of(c), 0) + 1
     print(f'{len(moons)} lunes écrites ; rayon mesuré pour {mesure}, inconnu pour {len(moons) - mesure} ; par planète : {dict(sorted(par.items()))}')
+    diag = diagnostiquer_manquantes(kernels)
+    if diag['noyaux_absents']:
+        print(f"Noyaux NAIF complémentaires absents ({len(diag['noyaux_absents'])}) : {', '.join(diag['noyaux_absents'])}")
+    if diag['types_non_lus']:
+        details = ', '.join(f'{c} ({fn} type {t})' for c, (fn, t) in sorted(diag['types_non_lus'].items()))
+        print(f"Lunes en type SPK non lu par ephemeride.h (types 2/3 seulement) : {details}")
 
 
 if __name__ == '__main__':

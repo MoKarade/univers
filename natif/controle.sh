@@ -15,7 +15,7 @@ T=/c/dev/outils-natif
 export PATH="$T/llvm-mingw-20261104-ucrt-x86_64/bin:$T/cmake-4.4.5-windows-x86_64/bin:$T:$T/glslang/bin:$PATH"
 # Cassures de continuité connues (docs/revue-detaillee.md). Ce nombre ne doit que baisser : le remettre à jour à la baisse
 # à chaque cassure réparée, jamais à la hausse.
-CASSURES_MAX=29
+CASSURES_MAX=28
 
 if [ ! -f "$B/build.ninja" ]; then
   DEPS=/c/tmp/natif/build/_deps      # sources déjà téléchargées par la fabrication principale, si elle existe

@@ -13,8 +13,9 @@ Relevés (même choix que la page, critères de qualité publiés par chaque éq
 - SDSS DR16Q, Lyke et al. 2020 (VizieR VII/289) : quasars ;
 - DESI DR1 (desi_complet.py : tous les décalages sûrs, galaxies et quasars).
 Doublons : un objet vu par plusieurs relevés n'est gardé qu'une fois, à moins de 1,5″, dans l'ordre DESI, SDSS, DR16Q,
-2dF, 6dF, 2MRS (le spectre le plus récent d'abord). Décalage vers le rouge ramené au repère du Groupe local comme la page
-(Yahil et al. 1977 : -79, 296, -36 km/s en galactique), pour tous les relevés cette fois.
+2dF, 6dF, 2MRS (le spectre le plus récent d'abord). Décalage vers le rouge ramené au repère du fond diffus
+cosmologique (dipôle CMB Planck 2018 VI / A&A 641, A1 table 3 : 369,82 ± 0,11 km/s vers l = 264,021°, b = 48,253°),
+par transformation relativiste exacte (1 + z_CMB) = (1 + z_helio) γ (1 + β·n), remplaçant Yahil et al. 1977.
 Couleur : celle de la page (table ZCOL, galaxies.py). Format de sortie : celui de galaxies.py (UNIVGAL1).
 Usage : python galaxies_complet.py <dossier des relevés> <dossier DESI> <dossier de sortie>
 """
@@ -42,6 +43,24 @@ EQ_GAL = np.array([[-0.0548755604162154, -0.8734370902348850, -0.483835015548713
                    [+0.4941094278755837, -0.4448296299600112, +0.7469822444972189],      # (Hipparcos, vol. 1, § 1.5.3)
                    [-0.8676661490190047, -0.1980763734312015, +0.4559837761750669]])
 SEUIL = math.radians(1.5 / 3600)
+# Dipôle du fond diffus cosmologique mesuré par Planck 2018 (Planck Collaboration 2020, A&A 641, A1, table 3) :
+# vitesse du barycentre solaire par rapport au CMB = 369,82 ± 0,11 km/s vers (l = 264,021°, b = 48,253°).
+CMB_V_KMS = 369.82
+CMB_L_DEG = 264.021
+CMB_B_DEG = 48.253
+_CMB_L, _CMB_B = math.radians(CMB_L_DEG), math.radians(CMB_B_DEG)
+CMB_VEL_GAL = CMB_V_KMS * np.array([math.cos(_CMB_B) * math.cos(_CMB_L),
+                                    math.cos(_CMB_B) * math.sin(_CMB_L),
+                                    math.sin(_CMB_B)])
+CMB_GAMMA = 1.0 / math.sqrt(1.0 - (CMB_V_KMS / CKMS) ** 2)
+
+
+def z_vers_cmb(u_eq: np.ndarray, z_helio: np.ndarray) -> np.ndarray:
+    """Ramène des décalages héliocentriques au repère CMB (Planck 2018) par transformation relativiste exacte.
+    u_eq : vecteurs unitaires équatoriaux ICRS (N, 3) ; z_helio : décalages héliocentriques (N,)."""
+    g = np.asarray(u_eq, dtype=np.float64) @ EQ_GAL.T
+    beta_proj = (g @ CMB_VEL_GAL) / CKMS
+    return (1.0 + np.asarray(z_helio, dtype=np.float64)) * CMB_GAMMA * (1.0 + beta_proj) - 1.0
 
 
 def charger(url: str, chemin: str, data: dict | None = None, mini: int = 10_000) -> None:
@@ -158,8 +177,7 @@ def main() -> None:
         arbre = cKDTree(np.concatenate(gardes_u))
         print(f'  {bilan[-1]} ({time.time() - t0:.0f} s)', flush=True)
     u = np.concatenate(gardes_u); z = np.concatenate(gardes_z); q = np.concatenate(gardes_q)
-    g = u @ EQ_GAL.T      # repère du Groupe local (comme la page)
-    z = z + (-79.0 * g[:, 0] + 296.0 * g[:, 1] - 36.0 * g[:, 2]) / CKMS
+    z = z_vers_cmb(u, z)      # repère du fond diffus cosmologique (Planck 2018)
     c, s = math.cos(OBLIQ), math.sin(OBLIQ)      # équatorial -> écliptique J2000
     d = np.stack([u[:, 0], u[:, 1] * c + u[:, 2] * s, -u[:, 1] * s + u[:, 2] * c], axis=1)
     keep = z > 0

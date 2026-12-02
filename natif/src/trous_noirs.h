@@ -6,10 +6,11 @@
 // orbites stellaires, gaz, masers, réverbération). Chaque trou noir est relié à la galaxie de l'appli qui porte le même
 // numéro Messier, NGC ou IC ; il est posé à la place de cette galaxie.
 //
-// Ce qui est dessiné (repère, pas sa lumière) : l'anneau de photons, à √27/2 ≈ 2,6 rayons de Schwarzschild du centre
-// (relativité générale : rayon apparent de l'ombre d'un trou noir sans rotation) ; c'est la taille de l'anneau mesurée par
-// l'Event Horizon Telescope pour M87* (42 ± 3 µas, EHT 2019, papier I) et Sgr A* (51,8 ± 2,3 µas, EHT 2022). Le centre reste
-// noir : rien n'y est dessiné. L'éclat de l'anneau est un réglage d'affichage [supposé], pas une mesure.
+// Ce qui est dessiné (repère, pas sa lumière) : l'anneau de photons sur le contour critique de Bardeen (1973) :
+//   - Schwarzschild exact (a* = 0, √27/2 ≈ 2,6 rayons de Schwarzschild) quand le spin n'est pas contraint ;
+//   - modèle relativiste de Kerr (contour asymétrique + effet Doppler) uniquement pour les trous noirs à spin/inclinaison
+//     contraints (EHT 2019/2021 pour M87*, EHT 2022/2024 pour Sgr A*).
+// Le centre reste noir : rien n'y est dessiné. L'éclat de l'anneau est un réglage d'affichage [modèle relativiste / supposé].
 // Les points sont donnés relativement à la caméra, calculés en double précision : le rayon de Schwarzschild de Sgr A* (0,08 UA)
 // est bien plus petit que l'arrondi d'une position en simple précision à 26 000 années-lumière (~100 UA).
 #pragma once
@@ -21,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "deviation.h"
 #include "simulation.h"
 
 namespace univers {
@@ -50,7 +52,14 @@ struct BlackHoles {
         double logMass = 0, errUp = 0, errDown = 0;
         bool upperLimit = false;
         std::string name, method, source;
-        double rsLy() const { return 2.0 * 6.67430e-11 * std::pow(10.0, logMass) * 1.98892e30 / (299792458.0 * 299792458.0) / 9.4607304725808e15; }
+        // Paramètres de Kerr (modèle relativiste documenté EHT si kerrConstrained == true ; sinon a* = 0 Schwarzschild exact)
+        double spin = 0.0;
+        double incRad = 0.5 * kPi;
+        double paRad = 0.0;
+        bool kerrConstrained = false;
+        std::string kerrSource;
+        // Constante nominale IAU 2015 B3 (identique à deviation.h : kGmSunOverC2M = 1476,6250 m).
+        double rsLy() const { return schwarzschildRadiusLy(std::pow(10.0, logMass)); }
     };
     std::vector<Hole> holes;
     static constexpr uint32_t kRingPoints = 720;
@@ -60,6 +69,11 @@ struct BlackHoles {
     int ring_ = 0;
     uint32_t count = 0;
     bool gpu = false;
+    // Cache du profil de contour Bardeen + Doppler pour le trou noir suivi (évite de recalculer 720 points à chaque image).
+    int cachedHole_ = -1;
+    double cachedBc_[kRingPoints] = {};
+    double cachedDopplerMag_[kRingPoints] = {};
+    std::array<uint8_t, 4> cachedCol_[kRingPoints] = {};
 
     bool load(const std::string& path, Sim& sim) {
         std::ifstream f(path);
@@ -83,6 +97,12 @@ struct BlackHoles {
             h.method = c[10];
             h.source = c[17];
             if (!(h.logMass > 2.0) || c[13] != "smbh") continue;
+            const KerrParams kp = knownKerrParams(h.name.c_str());
+            h.spin = kp.aStar;
+            h.incRad = kp.incRad;
+            h.paRad = kp.paRad;
+            h.kerrConstrained = kp.constrained;
+            h.kerrSource = kp.source;
             if (h.name == "Sagittarius A*") h.body = milkyWay;
             else {
                 const auto keys = catalogueKeys(c[1] + " " + c[0]);
@@ -104,7 +124,12 @@ struct BlackHoles {
             const double m = std::pow(10.0, h.logMass);
             const std::string mText = m >= 1e9 ? frNum(m / 1e9, 3) + " milliards de" : m >= 1e6 ? frNum(m / 1e6, 3) + " millions de" : frNum(m, 3);
             b.blackHoleText = (h.upperLimit ? "moins de " : "") + mText + " masses solaires (" + h.method + " ; " + h.source +
-                              ") ; anneau de photons dessiné à 2,6 rayons de Schwarzschild (" + frDistance(2.6 * h.rsLy()) + "), éclat de l'anneau : réglage d'affichage";
+                              ") ; anneau de photons à ~2,6 rayons de Schwarzschild (" + frDistance(0.5 * kShadowCritSchw * h.rsLy()) + ")";
+            if (h.kerrConstrained) {
+                b.blackHoleText += " ; " + h.kerrSource;
+            } else {
+                b.blackHoleText += ", Schwarzschild (spin non contraint), éclat : réglage d'affichage";
+            }
             holes.push_back(h);
         }
         return !holes.empty();
@@ -121,7 +146,9 @@ struct BlackHoles {
         gpu = true;
     }
 
-    // Anneau du trou noir de l'astre suivi, tourné vers la caméra, si la caméra est à moins de 10⁶ rayons de Schwarzschild.
+    // Anneau du trou noir de l'astre suivi, sur le contour critique de Bardeen (1973), si la caméra est à moins de 10⁶ r_s.
+    // Sous 100 r_s, le shader lentille.frag prend le relais avec l'anneau/disque relativiste continu (Doppler EHT) :
+    // le repère en points s'efface progressivement entre 140 r_s et 80 r_s pour éviter toute double superposition.
     void update(const Sim& sim, const Camera& cam) {
         count = 0;
         if (!gpu || sim.focus < 0) return;
@@ -131,22 +158,53 @@ struct BlackHoles {
         const Vec3 c = sim.position(sim.focus), rel{c.x - cam.pos.x, c.y - cam.pos.y, c.z - cam.pos.z};
         const double d = std::sqrt(dot(rel, rel));
         if (d > 1.0e6 * rs || d <= 0) return;
+        const Hole& h = holes[static_cast<size_t>(b.blackHole)];
+        // Atténuation progressive du repère en points quand le rendu relativiste continu de lentille.frag (D < 100 r_s) domine.
+        const double dRs = d / std::max(rs, 1e-30);
+        const double markerFade = std::clamp((dRs - 60.0) / 80.0, 0.15, 1.0);
+        const double magOffset = -2.5 * std::log10(markerFade);
         ring_ = (ring_ + 1) % kRing;
         const Vec3 v{rel.x / d, rel.y / d, rel.z / d};
-        const Vec3 a = unit(cross(v, std::fabs(v.z) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0})), bb = cross(v, a);
-        const double ring = std::sqrt(27.0) / 2.0 * rs;
-        // Éclat : chaque point vu de la caméra garde la même magnitude apparente (repère, réglage d'affichage).
-        const auto col = colorOfTemperature(4500.0);
+        // Repère du plan du ciel orienté selon l'angle de position de l'axe de spin (eBeta : axe projeté, eAlpha = v x eBeta).
+        const Vec3 refUp = std::fabs(v.z) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
+        const Vec3 baseX = unit(cross(v, refUp));
+        const Vec3 baseY = cross(baseX, v);
+        const double cpa = std::cos(h.paRad), spa = std::sin(h.paRad);
+        const Vec3 eBeta{cpa * baseY.x + spa * baseX.x, cpa * baseY.y + spa * baseX.y, cpa * baseY.z + spa * baseX.z};
+        const Vec3 eAlpha = cross(v, eBeta);
+        const double rg = 0.5 * rs;      // G M / c² en années-lumière
+        if (cachedHole_ != b.blackHole) {
+            const double sinInc = h.kerrConstrained ? std::fabs(std::sin(h.incRad)) : 0.0;
+            const double rIsco = kerrIsco(h.spin, true);
+            const auto baseCol = colorOfTemperature(4500.0);
+            for (uint32_t i = 0; i < kRingPoints; ++i) {
+                const double psi = 2.0 * kPi * i / kRingPoints;
+                const double bc = h.spin > 1e-6 ? kerrShadowRadius(h.spin, h.incRad, psi) : kShadowCritSchw;
+                cachedBc_[i] = bc;
+                cachedDopplerMag_[i] = 0.0;
+                cachedCol_[i] = baseCol;
+                if (h.kerrConstrained && sinInc > 1e-4) {
+                    const double g = kerrDopplerFactor(std::max(rIsco, 3.0), bc, std::cos(psi), h.spin, sinInc);
+                    const double boost = std::clamp(g * g * g, 0.15, 6.0);
+                    cachedDopplerMag_[i] = -2.5 * std::log10(boost);
+                    cachedCol_[i] = colorOfTemperature(std::clamp(4200.0 * g, 1800.0, 12000.0));
+                }
+            }
+            cachedHole_ = b.blackHole;
+        }
         for (uint32_t i = 0; i < kRingPoints; ++i) {
-            const double t = 2.0 * kPi * i / kRingPoints;
-            const Vec3 p{rel.x + ring * (std::cos(t) * a.x + std::sin(t) * bb.x), rel.y + ring * (std::cos(t) * a.y + std::sin(t) * bb.y),
-                         rel.z + ring * (std::cos(t) * a.z + std::sin(t) * bb.z)};
+            const double psi = 2.0 * kPi * i / kRingPoints;
+            const double cosP = std::cos(psi), sinP = std::sin(psi);
+            const double rad = cachedBc_[i] * rg;
+            const Vec3 p{rel.x + rad * (cosP * eAlpha.x + sinP * eBeta.x),
+                         rel.y + rad * (cosP * eAlpha.y + sinP * eBeta.y),
+                         rel.z + rad * (cosP * eAlpha.z + sinP * eBeta.z)};
             const double dp = std::max(std::sqrt(dot(p, p)), 1e-15);
             cols[ring_][0][i] = static_cast<float>(p.x);
             cols[ring_][1][i] = static_cast<float>(p.y);
             cols[ring_][2][i] = static_cast<float>(p.z);
-            cols[ring_][3][i] = static_cast<float>(1.0 - 5.0 * std::log10(dp / 3.2615638) + 5.0);      // magnitude apparente 1 [supposé]
-            std::memcpy(&cols[ring_][4][i], col.data(), 4);
+            cols[ring_][3][i] = static_cast<float>(1.0 + magOffset + cachedDopplerMag_[i] - 5.0 * std::log10(dp / 3.2615638) + 5.0);      // réglage d'affichage [modèle relativiste]
+            std::memcpy(&cols[ring_][4][i], cachedCol_[i].data(), 4);
             cols[ring_][5][i] = cols[ring_][6][i] = cols[ring_][7][i] = 0;
         }
         count = kRingPoints;

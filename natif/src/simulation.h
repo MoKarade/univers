@@ -361,8 +361,45 @@ struct Sim {
     long orbitLagSteps = 0;              // pas d'orbite (1 million d'années) que la carte graphique doit encore calculer
     double asteroidEpochJd = 0;          // date des orbites des astéroïdes (0 : pas d'astéroïdes)
     uint64_t asteroidCount = 0;
+    // Mode « Ceintures repères » (repère amplifié, basculable vers lumière réelle pure dans interface_panneau.h) :
+    // rend lisibles la ceinture principale, les Troyens, les Centaures, Kuiper (30-55+ UA) et les comètes sans neige autour de la Terre.
+    bool asteroidBeltGuides = true;
     cosmo::Params cosmology;             // paramètres de l'univers en expansion (réglables à l'écran)
     bool cosmologyDirty = true;          // les distances des galaxies sont à recalculer
+
+    // Jour julien TDB correspondant à `atYears` années juliennes UTC depuis J2000,0 (même horloge que DE440, sondes et astéroïdes).
+    static constexpr double jdTdbOf(double atYears) { return 2451545.0 + atYears * 365.25 + kTdbMinusUtc / 86400.0; }
+
+    // Position héliocentrique (UA, écliptique J2000) d'un petit corps du catalogue : ellipse (e < 1), parabole (e ≈ 1,
+    // équation de Barker) ou hyperbole (e > 1, objets interstellaires et comètes ouvertes).
+    static void asteroidPosition(const asteroides::Catalogue& cat, size_t k, double jd, double out[3]) {
+        const double e = cat.cols[6][k];
+        if (e < 1.0) {
+            cat.position(k, jd, out);
+            return;
+        }
+        const double M = static_cast<double>(cat.cols[7][k]) + static_cast<double>(cat.cols[8][k]) * (jd - cat.epochJd);
+        double c = 0.0, s = 0.0;
+        if (e < 1.0001) {
+            const double W = 1.5 * M;
+            const double U = std::fabs(W) + std::sqrt(W * W + 1.0);
+            const double Y = std::cbrt(std::max(U, 1.0));
+            const double D = (W >= 0.0 ? 1.0 : -1.0) * (Y - 1.0 / Y);
+            c = 1.0 - D * D;
+            s = D;
+        } else {
+            double H = std::asinh(M / e);
+            for (int i = 0; i < 20; ++i) {
+                const double dH = (e * std::sinh(H) - H - M) / std::max(e * std::cosh(H) - 1.0, 1e-12);
+                H -= dH;
+                if (std::fabs(dH) < 1e-13) break;
+            }
+            const double halfS = std::sinh(0.5 * H);
+            c = (e - 1.0) - 2.0 * halfS * halfS;
+            s = std::sinh(H);
+        }
+        for (int a = 0; a < 3; ++a) out[a] = static_cast<double>(cat.cols[a][k]) * c + static_cast<double>(cat.cols[3 + a][k]) * s;
+    }
 
     // Le Soleil, les planètes (si les éphémérides sont là), puis les étoiles nommées (etoiles_noms.tsv).
     void loadBodies(const std::string& namesPath, const std::string& galaxiesPath, const std::string& photometryPath, const std::string& moonsPath) {
@@ -750,6 +787,26 @@ struct Sim {
             b.blackHoleRsLy = 2.0 * h.massSun * 1476.6250 / kLyInMeters;
             bodies.push_back(b);
         }
+        // Trous noirs dormants confirmés Gaia DR4 (donnees/pc/gaia_dr4_bh.tsv, dédoublonnés par nom avec kStellarHoles).
+        {
+            const std::string bhDir = galaxiesPath.substr(0, galaxiesPath.find_last_of("/\\") + 1);
+            for (const DynamicStellarHole& dh : cachedGaiaDr4BlackHoles(bhDir + "gaia_dr4_bh.tsv", true)) {
+                Body b;
+                b.name = dh.name;
+                b.kind = Kind::Hole;
+                b.fixedPos = icrsToEcl(dh.raDeg, dh.decDeg, dh.distPc * kPcLy);
+                b.natureText = "trou noir stellaire";
+                b.massSun = dh.massSun;
+                b.massErrSun = dh.massErrSun;
+                b.distErrUpPc = dh.distErrUpPc;
+                b.distErrDownPc = dh.distErrDownPc;
+                b.method = dh.method.c_str();
+                b.source = dh.source.c_str();
+                b.searchAliases = dh.searchAliases;
+                b.blackHoleRsLy = 2.0 * dh.massSun * 1476.6250 / kLyInMeters;
+                bodies.push_back(b);
+            }
+        }
         planetPos.resize(bodies.size(), {0, 0, 0});
         replayRef.resize(bodies.size(), -1);
         refreshEphemeris();
@@ -782,12 +839,12 @@ struct Sim {
         } else {
             for (size_t i : ephemIndices_) { planetValid[i] = 0; planetComputed[i] = 0; }
         }
+        const double jdTdb = jdTdbOf(years);
         for (size_t i : ephemIndices_) {
             if (bodies[i].kind == Kind::Asteroid) {      // astéroïde désigné : son orbite mesurée, à moins de 300 ans de sa date
-                const double jd = 2451545.0 + years * 365.25 + kTdbMinusUtc / 86400.0;
-                if (asteroidCat && asteroidSel >= 0 && std::fabs(jd - asteroidCat->epochJd) < 300.0 * 365.25) {
+                if (asteroidCat && asteroidSel >= 0 && std::fabs(jdTdb - asteroidCat->epochJd) < 300.0 * 365.25) {
                     double au[3];
-                    asteroidCat->position(static_cast<size_t>(asteroidSel), jd, au);
+                    asteroidPosition(*asteroidCat, static_cast<size_t>(asteroidSel), jdTdb, au);
                     planetPos[i] = {au[0] * kAuInLy, au[1] * kAuInLy, au[2] * kAuInLy};
                     planetValid[i] = 1;
                 }
@@ -795,7 +852,7 @@ struct Sim {
             }
             if (bodies[i].kind == Kind::Probe) {      // sonde : sa trajectoire réelle, ou rien hors des dates fournies
                 double pos[3], vel[3];
-                if (probes && (*probes)[static_cast<size_t>(bodies[i].probe)].at(2451545.0 + years * 365.25 + kTdbMinusUtc / 86400.0, pos, vel)) {
+                if (probes && (*probes)[static_cast<size_t>(bodies[i].probe)].at(jdTdb, pos, vel)) {
                     planetPos[i] = {pos[0] / kLyInKm, pos[1] / kLyInKm, pos[2] / kLyInKm};
                     planetValid[i] = 1;
                 }
@@ -815,23 +872,22 @@ struct Sim {
         // chaque côté de DE440), table précalculée au-delà, rien hors de la table.
         planetMethod = "";
         if (!ephemValid && outer) {
-            const double jdNow = 2451545.0 + years * 365.25;
             const phys::Plage av = outer->plageAvant(), ap = outer->plageApres(), tb = outer->plageTable();
-            if ((jdNow >= av.debut && jdNow <= av.fin) || (jdNow >= ap.debut && jdNow <= ap.fin)) planetMethod = "suivi pas à pas";
-            else if (jdNow >= tb.debut && jdNow <= tb.fin) planetMethod = "table précalculée";
+            if ((jdTdb >= av.debut && jdTdb <= av.fin) || (jdTdb >= ap.debut && jdTdb <= ap.fin)) planetMethod = "suivi pas à pas";
+            else if (jdTdb >= tb.debut && jdTdb <= tb.fin) planetMethod = "table précalculée";
         }
         if (ephemValid || !outer) return;
         // Hors de la plage de la NASA : positions calculées (gravité mutuelle partie de l'état DE440 aux bornes, puis table
         // des orbites sur des millions d'années). Le suivi avance pas à pas avec le temps qui défile. La Lune vient de la
         // théorie de Meeus (lune.h, de -2000 à +6000) ; les autres lunes restent cachées : leur position est inconnue.
+        // Même horloge TDB que planetAt/DE440 : supprime la discontinuité de 69,184 s (TDB-UTC) aux bornes de DE440.
         if (!suivi_ || suiviOf_ != outer) {
             suivi_ = std::make_unique<phys::Suivi>(*outer);
             suiviOf_ = outer;
         }
-        const double jd = 2451545.0 + years * 365.25;
-        if (!suivi_->aller(jd)) return;
+        if (!suivi_->aller(jdTdb)) return;
         phys::Vec3 moonGeo;
-        const bool hasMoon = phys::lune::geocentrique(jd, moonGeo);
+        const bool hasMoon = phys::lune::geocentrique(jdTdb, moonGeo);
         Vec3 earth{0, 0, 0};
         bool hasEarth = false;
         for (size_t i : ephemIndices_) {
@@ -1479,7 +1535,7 @@ struct Sim {
     // mLim : magnitude apparente au-delà de laquelle il n'est pas visible à l'écran (depuis leur vrai éclat, audit A6) ; 99 : tous
     int nearestAsteroid(const Camera& cam, double px, double py, double w, double h, double maxPx, double mLim = 99.0) const {
         if (!asteroidCat) return -1;
-        const double jd = 2451545.0 + years * 365.25 + kTdbMinusUtc / 86400.0;
+        const double jd = jdTdbOf(years);
         if (std::fabs(jd - asteroidCat->epochJd) >= 300.0 * 365.25) return -1;
         // Partagé entre les cœurs du processeur : 1,58 million d'orbites prenaient 140 ms sur un seul (mesuré).
         const unsigned nt = std::max(1u, std::min(32u, std::thread::hardware_concurrency()));
@@ -1491,9 +1547,9 @@ struct Sim {
             workers.emplace_back([&, t] {
                 for (uint64_t k = n * t / nt; k < n * (t + 1) / nt; ++k) {
                     double au[3], x = 0, y = 0;
-                    asteroidCat->position(k, jd, au);
+                    asteroidPosition(*asteroidCat, k, jd, au);
                     if (!cam.project({au[0] * kAuInLy, au[1] * kAuInLy, au[2] * kAuInLy}, w, h, x, y)) continue;
-                    if (mLim < 90.0) {      // vraie lumière : m = H + 5 log10(r Δ), comme asteroides.vert
+                    if (mLim < 90.0 && !asteroidBeltGuides) {      // vraie lumière : m = H + 5 log10(r Δ), comme asteroides.vert
                         const double r = std::sqrt(au[0] * au[0] + au[1] * au[1] + au[2] * au[2]);
                         const double dx = au[0] - cam.pos.x / kAuInLy, dy = au[1] - cam.pos.y / kAuInLy, dz = au[2] - cam.pos.z / kAuInLy;
                         if (asteroidCat->cols[9][k] + 5.0 * std::log10(std::max(r * std::sqrt(dx * dx + dy * dy + dz * dz), 1e-12)) > mLim) continue;

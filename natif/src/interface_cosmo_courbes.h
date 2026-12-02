@@ -23,17 +23,21 @@ struct CosmoHistory {
     std::vector<double> tFuture, aFuture;   // avenir : temps depuis aujourd'hui (Ga) et a
     double endGa = -1;                      // fin de l'univers depuis aujourd'hui (Ga), -1 si aucune avant +60 Ga
     bool crunch = false, rip = false;
+    bool cplFutureGuarded = false;          // vrai si wa != 0 : w(a > 1) figé à w0 (garde-fou CPL)
 
     static bool same(const cosmo::Params& a, const cosmo::Params& b) {
         return a.h0 == b.h0 && a.om == b.om && a.ode == b.ode && a.w0 == b.w0 && a.wa == b.wa;
     }
 
+    const char* cplWarning() const { return cplFutureGuarded ? cosmo::kCplFutureWarning : nullptr; }
+
     void update(const cosmo::Params& np) {
         if (valid && same(np, p)) return;
         p = np;
         valid = true;
+        cplFutureGuarded = p.hasDynamicDe();
         const double hGa = p.h0 / 977.7922216807891;      // H0 en 1/Ga
-        auto H = [&](double a) { return hGa * p.e(1.0 / a - 1.0); };
+        auto H = [&](double a) { return hGa * std::sqrt(std::max(p.e2AtScale(a), 1e-30)); };
         // Passé : grille en ln a.
         constexpr int n = 6000;
         const double l0 = std::log(1e-12);
@@ -64,9 +68,7 @@ struct CosmoHistory {
             aFuture.push_back(a);
             // Univers qui retombe : la vitesse d'expansion s'annule puis change de signe. H(a) est toujours positive dans
             // cette formule (racine carrée) : le retournement se voit quand E² devient nul ; on le cherche à part.
-            const double x = 1.0 / a - 1.0, ap = 1.0 / (1.0 + x);
-            const double de = p.ode * std::pow(ap, -3.0 * (1.0 + p.w0 + p.wa)) * std::exp(-3.0 * p.wa * (1.0 - ap));
-            const double e2 = p.omegaR() * std::pow(1 + x, 4) + p.om * std::pow(1 + x, 3) + p.omegaK() * (1 + x) * (1 + x) + de;
+            const double e2 = p.e2AtScale(a);
             if (e2 <= 1e-8) falling = true;      /* vitesse d'expansion presque nulle : retournement */
             if (falling) {
                 // Après le retournement : symétrie du temps (a(t_max + s) = a(t_max - s)), suffisante pour dire la date de la fin.

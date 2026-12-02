@@ -141,9 +141,12 @@ def construire():
     # Voie lactée : axe de rotation. Rotation dans le sens des φ décroissants (galaxie_orbites.h), soit L vers −z (pôle sud galactique).
     gal['voie_lactee']['disque'] = dict(axe_rotation=[0.0, 0.0, -1.0], src='la Voie lactée tourne vers l = 90° au Soleil : moment cinétique vers le pôle sud galactique')
     cos = dict(T.COSMOLOGIE)
+    # w0 = -1, wa = 0 est l'hypothèse du modèle ΛCDM plat (pas une mesure directe ; cf. DESI DR2 2025)
+    cos['statut'] = 'modèle'
+    cos['statut_detail'] = 'H0 et Ωm mesurés (Planck 2018 VI) ; w0 = −1 et wa = 0 : hypothèse du modèle ΛCDM plat'
     cos['K_lambda'] = float('%.6g' % ((cos['H0'] / 1000.0) ** 2 * cos['omega_lambda']))
     cos['K_lambda_unite'] = '(km/s)² / kpc² : a_Λ = K_lambda × (x − x_cm)'
-    return dict(version=1, date='2026-11-13', genere_par='pipeline/constantes/construire.py depuis table_source.py — ne pas éditer',
+    return dict(version=1, date='2026-12-02', genere_par='pipeline/constantes/construire.py depuis table_source.py — ne pas éditer',
                 unites='kpc, km/s, M☉, Ga ; mouvements propres en µas/an ; angles en degrés',
                 repere=rep, cosmologie=cos, ordre=T.ORDRE, galaxies=gal, ensemble=T.ENSEMBLE)
 
@@ -151,7 +154,7 @@ def construire():
 def entete_cpp(t):
     L = ['// GÉNÉRÉ par pipeline/constantes/construire.py depuis pipeline/constantes/table_source.py : ne pas éditer.',
          '// Table unique des constantes (étape 0 du plan B+, docs/refonte-simulations-pro.md ; sources dans univers.json).',
-         '// Pas encore branché dans l\'appli : galaxie_orbites.h garde kR0 et kV0 (voir docs/table-unique.md).',
+         '// Branché dans natif/src/cosmologie.h (constantes cosmologiques Planck 2018) ; galaxie_orbites.h garde kR0/kV0.',
          '#pragma once', '', 'namespace univers::constantes {', '']
     r = t['repere']
     f = lambda v: repr(float(v))
@@ -161,7 +164,9 @@ def entete_cpp(t):
           'constexpr double kSoleilVit[3] = {' + ', '.join(f(x) for x in r['soleil_vitesse']) + '};', '']
     c = t['cosmologie']
     L += [f'constexpr double kH0 = {f(c["H0"])};', f'constexpr double kOmegaM = {f(c["omega_m"])};',
-          f'constexpr double kOmegaLambda = {f(c["omega_lambda"])};', f'constexpr double kKLambda = {f(c["K_lambda"])};      // (km/s)²/kpc²', '']
+          f'constexpr double kOmegaLambda = {f(c["omega_lambda"])};',
+          f'constexpr double kW0 = {f(c["w0"])};', f'constexpr double kWa = {f(c["wa"])};',
+          f'constexpr double kKLambda = {f(c["K_lambda"])};      // (km/s)²/kpc²', '']
     L += ['struct Galaxie {', '    const char* cle;', '    double masse;            // M☉, centre de la loi de masse (= masse du modèle quand il existe)',
           '    double masseSigma;', '    double pos[3], vit[3];   // aujourd\'hui, repère phys::galaxie (kpc, km/s)',
           '    double axe[3];           // moment cinétique du disque (unitaire) ; 0 si inconnu', '};', '',

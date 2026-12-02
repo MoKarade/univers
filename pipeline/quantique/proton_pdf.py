@@ -41,8 +41,8 @@ def xf_at(blocks, Q):
 def integrales(xs, xf):
     lx = np.log(xs); fine = np.linspace(lx[0], lx[-1], 40000); x = np.exp(fine)
     F = {k: np.interp(fine, lx, v) for k, v in xf.items()}      # x·f, interpolé en log x
-    g = lambda arr: float(np.trapz(arr * x, fine))               # ∫ x·f dx = ∫ (x·f)·x d(ln x)
-    n = lambda arr: float(np.trapz(arr, fine))                    # ∫ f dx = ∫ (x·f) d(ln x)
+    g = lambda arr: float(np.trapezoid(arr * x, fine))           # ∫ x·f dx = ∫ (x·f)·x d(ln x)
+    n = lambda arr: float(np.trapezoid(arr, fine))               # ∫ f dx = ∫ (x·f) d(ln x)
     uv, dv = F[2] - F[-2], F[1] - F[-1]
     sea = 2 * F[-2] + 2 * F[-1] + sum(F.get(k, 0) + F.get(-k, 0) for k in (3, 4, 5))
     return dict(uv=g(uv), dv=g(dv), sea=g(sea), g=g(F[21])), dict(u=n(uv), d=n(dv))

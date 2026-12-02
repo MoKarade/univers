@@ -7,6 +7,7 @@
 // Rendu : un titre repliable par groupe (ImGui::CollapsingHeader), une ligne par grandeur (row() de interface_base.h,
 // restylé par le fil de l'interface : le premier mot du statut devient une pastille).
 #pragma once
+#include "etoiles_froleuses.h"
 #include "fiches.h"
 // row(), frDistance… : déjà inclus par interface_panneau.h, qui inclut ce fichier.
 
@@ -123,6 +124,69 @@ inline void drawFicheRows(const std::vector<fiches::Ligne>& lignes, const UiStat
     }
 }
 
+// Détecte si une étoile n'a pas de vitesse radiale mesurée (mise à 0 dans le mouvement).
+inline bool etoileSansVitesseRadiale(const Sim& sim, const Body& b, const std::vector<fiches::Ligne>& lignes) {
+    if (b.kind != Kind::Star) return false;
+    if (b.gaiaStar) return b.natureText.find("sans vitesse radiale") != std::string::npos;
+    for (const auto& l : lignes)
+        if (l.libelle.find("Vitesse radiale") != std::string::npos && !l.valeur.empty()) return false;
+    if (b.star < 0 || !sim.stars) return false;
+    const double x = sim.stars->x()[b.star], y = sim.stars->y()[b.star], z = sim.stars->z()[b.star];
+    const double vx = sim.stars->vel(0)[b.star], vy = sim.stars->vel(1)[b.star], vz = sim.stars->vel(2)[b.star];
+    const double d = std::sqrt(x * x + y * y + z * z);
+    if (d <= 0.0) return false;
+    const double vr = (x * vx + y * vy + z * vz) / d;
+    return std::fabs(vr) < 0.05;
+}
+
+// Notes scientifiques 2025–2026 intégrées aux fiches :
+//   - Sawala et al. (2025, Nature Astronomy) sur la probabilité de fusion M31–Voie lactée ;
+//   - vitesse radiale manquante explicitement signalée pour les étoiles sans v_r mesurée ;
+//   - rencontres stellaires proches (Bailer-Jones 2022, ApJL 935, L9 ; Dupuy et al. 2019).
+inline void groupeScienceRecente(const Sim& sim, const UiState& ui, int f, const std::vector<fiches::Ligne>& lignes) {
+    const Body& b = sim.bodies[static_cast<size_t>(f)];
+    if (b.kind == Kind::Galaxy && (b.name == "Andromède (M31)" || b.name == "Centre de la Voie lactée")) {
+        if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+        if (ImGui::CollapsingHeader("Avenir du Groupe local (Sawala et al. 2025)##fiche-sawala", ImGuiTreeNodeFlags_DefaultOpen)) {
+            row("Probabilité de fusion sur 10 Ga", "~50 % (environ une chance sur deux)",
+                "modèle — Sawala et al. 2025 (Nature Astronomy)", ui.s);
+            row("Probabilité de fusion sous 5 Ga", "< 2 %",
+                "modèle — Sawala et al. 2025 (Nature Astronomy)", ui.s);
+            row("Rôle du Grand Nuage et de M33",
+                "le Grand Nuage dévie la Voie lactée et réduit le risque de fusion ; M33 tend à l'augmenter",
+                "modèle — Sawala et al. 2025 (Nature Astronomy)", ui.s);
+            noteFiche("Sensibilité aux mesures : avec les mouvements propres Gaia DR3 révisés de Wu et al. (2025/2026), "
+                      "la probabilité de fusion atteint ~90 %. Le film de l'appli montre un scénario, pas une certitude.");
+        }
+    }
+    if (b.kind == Kind::Star && etoileSansVitesseRadiale(sim, b, lignes)) {
+        row("Vitesse radiale", "vitesse radiale inconnue (mise à 0 dans le mouvement)", "inconnu — non mesurée", ui.s);
+    }
+    if (b.kind == Kind::Star) {
+        if (const PassingStar* ps = findPassingStar(b.name, b.star)) {
+            if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+            if (ImGui::CollapsingHeader("Rencontre proche avec le Soleil##fiche-froleuse", ImGuiTreeNodeFlags_DefaultOpen)) {
+                const std::string srcPass = std::string("calculé — ") + ps->source;
+                row("Passage au plus près", formatPassTimeFr(ps->tYears) + ", à " + formatPassDistFr(ps->dPc), srcPass.c_str(), ui.s);
+                row("Incertitude de distance (5 %–95 %)",
+                    formatPassDistFr(ps->d5Pc) + " à " + formatPassDistFr(ps->d95Pc), srcPass.c_str(), ui.s);
+                row("Vitesse relative au passage", frNum(ps->vKms, 4) + " km/s", srcPass.c_str(), ui.s);
+            }
+        }
+    } else if (b.kind == Kind::Sun) {
+        if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+        if (ImGui::CollapsingHeader("Étoiles frôleuses (< 1 pc)##fiche-soleil-froleuses")) {
+            const PassingStar& g710 = kPassingStars[0];      // Gliese 710 : passage le plus proche connu
+            const std::string srcG710 = std::string("calculé — ") + g710.source;
+            row("Plus proche rencontre future",
+                std::string(g710.name) + " — " + formatPassTimeFr(g710.tYears) + ", à " + formatPassDistFr(g710.dPc),
+                srcG710.c_str(), ui.s);
+            row("Catalogue chargé", std::to_string(kPassingStarCount) + " rencontres fiables (< 1 pc)",
+                "publié — Bailer-Jones 2022 (ApJL 935, L9) & Dupuy et al. 2019", ui.s);
+        }
+    }
+}
+
 inline void drawFiche(const Sim& sim, const UiState& ui, int f) {
     const Body& b = sim.bodies[static_cast<size_t>(f)];
     // Relue seulement quand l'astre change (ou quand le parcours des fichiers vient de finir).
@@ -136,6 +200,7 @@ inline void drawFiche(const Sim& sim, const UiState& ui, int f) {
         ImGui::SetNextItemOpen(true, ImGuiCond_Always);
     }
     groupeCalcule(sim, ui, f);
+    groupeScienceRecente(sim, ui, f, gFicheCache.lignes);
     if (!gFiches.pret()) {
         noteFiche("Lecture des fiches en cours…");
         return;

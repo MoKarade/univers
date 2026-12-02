@@ -144,7 +144,8 @@ int runWindow(const WindowOptions& opt) {
     const bool hasSpk = spk.add(dataDir + "/de440.bsp", spkError);      // absent : le simulateur le dit à l'écran et montre les étoiles
     if (hasSpk)      // lunes : chaque fichier présent ajoute les siennes ; un fichier absent ne bloque rien
         for (const char* f : {"mar099s.bsp", "jup365.bsp", "sat441.bsp", "nep097.bsp", "plu060.bsp",      // grandes lunes
-                              "ura184_part-3.bsp", "ura116xl.bsp", "sat415.bsp", "nep104.bsp", "nep105.bsp",      // lunes d'Uranus, petites lunes proches
+                              "ura184_part-1.bsp", "ura184_part-2.bsp", "ura184_part-3.bsp", "ura116xl.bsp", "sat415.bsp",
+                              "sat393_daphnis.bsp", "nep098_part-1.bsp", "nep098_part-2.bsp", "nep098_part-3.bsp", "nep104.bsp", "nep105.bsp",      // lunes d'Uranus, Saturne, Neptune
                               "jup347.bsp", "jup348.bsp", "jup349.bsp", "sat455.bsp", "sat456.bsp", "sat457.bsp", "sat459.bsp"}) {      // lunes lointaines
             std::string ignored;
             spk.add(dataDir + "/" + f, ignored);
@@ -247,6 +248,7 @@ int runWindow(const WindowOptions& opt) {
     if (sim.focus != 0) sim.follow(sim.focus);
     if (opt.dist > 0) sim.dist = opt.dist;
     if (const char* vue = std::getenv("UNIVERS_VUE")) sim.bestLook = std::string(vue) == "meilleur";      // contrôle : vue choisie au départ
+    if (const char* ceint = std::getenv("UNIVERS_CEINTURES")) sim.asteroidBeltGuides = std::string(ceint) != "reelle";      // contrôle : Ceintures repères ou lumière réelle pure
     if (test) {
         sim.paused = true;
         sim.touched = true;      // contrôle : image fixe, reproductible
@@ -507,6 +509,12 @@ int runWindow(const WindowOptions& opt) {
     asteroids.create(g, dataDir + "/asteroides.bin", HdrTarget::kFormat);
     sim.asteroidEpochJd = asteroids.ready ? asteroids.epochJd : 0;
     sim.asteroidCount = asteroids.ready ? asteroids.count : 0;
+    uint32_t firstCometIndex = 0;
+    if (hasAsteroidCat) {
+        size_t k = asteroidCat.n;
+        while (k > 0 && asteroidCat.isComet(k - 1)) --k;
+        if (k < asteroidCat.n) firstCometIndex = static_cast<uint32_t>(k);
+    }
     // Complétude par échelle : comptée une fois sur les données réellement chargées (après les astéroïdes, pour qu'ils
     // soient comptés), lue ensuite par l'interface.
     const auto rapportCompletude = completude::rapport(completude::compter(sim, galaxies.count, gaia.count + (gaiaBOk ? gaiaB.count : 0), gaia.cellCount + gaia.skyCount ? dataDir + "/gaia_agrege.bin" : "", gaiaOk ? dataDir + "/gaia.bin" : "", dataDir));
@@ -568,6 +576,7 @@ int runWindow(const WindowOptions& opt) {
     LensPass lens;
     lens.create(g, sc.extent);
     lens.bindSource(g, hdr.view);
+    lens.buildSkyFallback(g, stars);
     ScreenPass screenLens;      // même conversion pour l'écran, lue dans l'image déviée
     screenLens.create(g);
     screenLens.bindSource(g, lens.target.view);
@@ -1047,7 +1056,9 @@ int runWindow(const WindowOptions& opt) {
             }
             if (asteroids.ready)
                 sim.calcStates.push_back({"Astéroïdes et comètes", sim.asteroidGain(asteroids.epochJd) > 0 ? CalcMode::Approx : CalcMode::Hidden, 0,
-                                          "orbite mesurée, suivie sans l'attraction des planètes ; montrés à moins de 300 ans de leurs mesures"});
+                                          sim.asteroidBeltGuides
+                                              ? "orbite mesurée (JPL), suivie sans l'attraction des planètes ; mode Ceintures repères actif (repère amplifié pour rendre visibles Kuiper, Centaures, Troyens, ceinture principale et comètes ; basculable vers lumière réelle pure dans Réglages)"
+                                              : "orbite mesurée (JPL), suivie sans l'attraction des planètes ; lumière réelle pure (sans amplification) ; montrés à moins de 300 ans de leurs mesures"});
             if (hasProbes) sim.calcStates.push_back({"Sondes", CalcMode::Precomputed, 0, "trajectoires publiées par la NASA : reconstituées pour le passé, prévues pour l'avenir"});
             sim.calcStates.push_back({"Étoiles principales", share <= 0 ? CalcMode::Hidden : w < 0.01 ? CalcMode::Measured : CalcMode::Exact, sim.orbitLagSteps,
                                       w < 0.01 ? "position et vitesse mesurées, ligne droite ; sans vitesse radiale mesurée, elle compte pour zéro"
@@ -1245,6 +1256,7 @@ int runWindow(const WindowOptions& opt) {
             if (m.active) m.pos = sim.position(m.body);
         }
         const bool skyOnly = skyLoaded >= 0 && sky.loaded;
+        lens.setSkyExposure(pc.par[0]);
         const bool lensOn = !skyOnly && lens.prepare(cam, sc.extent.height);
         sim.lensNames = lensOn ? lens.activeNames : std::string();
         if (!sim.lensNames.empty())
@@ -1457,8 +1469,10 @@ int runWindow(const WindowOptions& opt) {
             sr.bind(cmd, pc, sc.extent.width, sc.extent.height);      // le dessin des étoiles reprend ensuite
         }
         chrono.gpu(cmd, "fusion, clones, traceurs", slot);
-        asteroids.draw(cmd, cam, {cam.pos.x / kAuInLy, cam.pos.y / kAuInLy, cam.pos.z / kAuInLy}, 2451545.0 + sim.years * 365.25 - asteroids.epochJd,
-                       sc.extent.width, sc.extent.height, asteroids.ready && !skyOnly ? pc.par[0] * static_cast<float>(sim.asteroidGain(asteroids.epochJd)) : 0.0f);      // pose des étoiles × fondu en temps (audit A6, C4) ; seulement en lumière visible
+        const double astFade = asteroids.ready && !skyOnly ? sim.asteroidGain(asteroids.epochJd) : 0.0;
+        const float astGuide = sim.asteroidBeltGuides && astFade > 0 ? static_cast<float>(astFade / std::max(sim.autoPose, 1e-4)) : 0.0f;
+        asteroids.draw(cmd, cam, {cam.pos.x / kAuInLy, cam.pos.y / kAuInLy, cam.pos.z / kAuInLy}, Sim::jdTdbOf(sim.years) - asteroids.epochJd,
+                       sc.extent.width, sc.extent.height, pc.par[0] * static_cast<float>(astFade), astGuide, static_cast<float>(sim.dist / kAuInLy), firstCometIndex);      // pose des étoiles × fondu en temps + mode Ceintures repères (repère amplifié) ; horloge TDB cohérente avec le processeur
         chrono.gpu(cmd, "asteroides", slot);
         // (l'ordre compte : après les astéroïdes, le dessin des étoiles n'est plus lié ; les planètes le relient)
         sr.bind(cmd, pc, sc.extent.width, sc.extent.height);

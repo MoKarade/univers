@@ -249,6 +249,16 @@ inline void tabBody(Sim& sim, UiState& ui, const Camera& cam) {
     }
     ImGui::Spacing();
     drawSummaryText(bt ? bt->text : b.cluster ? clusterText() : b.structure ? structureText() : kindText(static_cast<int>(b.kind)), f);
+    if (b.kind == Kind::Planet) {
+        if (!b.hasPhotometry && b.radiusKm > 0)
+            smallNote("Surface non cartographiée : sphère éclairée par le Soleil en teinte neutre ; éclat de point calculé depuis son rayon mesuré avec albédo supposé (0,15).", theme::kSuppose);
+        else if (!b.hasPhotometry)
+            smallNote("Rayon et éclat non mesurés : repère faible à sa position mesurée (albédo supposé).", theme::kSuppose);
+        else if (b.tint[0] < 0)
+            smallNote("Surface non cartographiée ici : sphère éclairée par le Soleil en teinte neutre ; éclat global mesuré (NASA).", theme::kSuppose);
+    }
+    if ((b.kind == Kind::Sun || b.kind == Kind::Planet || b.kind == Kind::Asteroid) && sim.asteroidBeltGuides && sim.dist < 0.1)
+        smallNote("Ceintures d'astéroïdes, Kuiper et comètes : mode Ceintures repères actif (repère amplifié ; basculable vers lumière réelle pure dans Réglages).", theme::kSuppose);
     ImGui::Spacing();
 
     if (b.kind == Kind::Sun || b.kind == Kind::Star) cycleSection(sim, ui, f);      // cycle de vie (interface_cycle.h)
@@ -448,12 +458,20 @@ inline void tabSettings(Sim& sim, UiState& ui) {
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
     };
-    preset("Valeurs mesurées", 67.4, 0.315, 0.685, -1.0, 0.0, "Planck 2018 : l'univers tel qu'on le mesure.");
-    ImGui::SameLine();
+    for (int i = 0; i < cosmo::kPresetCount; ++i) {
+        const cosmo::Preset& pr = cosmo::kPresets[i];
+        if (i % 2 == 1) ImGui::SameLine();
+        if (ImGui::Button(pr.shortLabel)) {
+            c = pr.params;
+            sim.cosmologyDirty = true;
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\n[%s]\n%s", pr.label, pr.status, pr.source);
+    }
     preset("Sans énergie noire", 67.4, 1.0, 0.0, -1.0, 0.0, "Seulement de la matière : l'expansion ralentit toujours.");
-    preset("Énergie noire x 1,3", 67.4, 0.11, 0.89, -1.0, 0.0, "Plus d'énergie noire, univers toujours plat.");
     ImGui::SameLine();
-    preset("Grande Déchirure", 67.4, 0.315, 0.685, -1.5, 0.0, "Énergie noire « fantôme » (w0 = -1,5) : tout finit déchiré.");
+    preset("Énergie noire x 1,3", 67.4, 0.11, cosmo::flatOde(0.11, 67.4), -1.0, 0.0, "Plus d'énergie noire, univers toujours plat.");
+    preset("Grande Déchirure", 67.4, 0.315, cosmo::flatOde(0.315, 67.4), -1.5, 0.0, "Énergie noire « fantôme » (w0 = -1,5) : tout finit déchiré.");
+    ImGui::SameLine();
     preset("Univers fermé", 67.4, 2.0, 0.0, -1.0, 0.0, "Beaucoup de matière, pas d'énergie noire : l'univers retombe sur lui-même.");
     {
         CosmoHistory& hc = gBac.history;
@@ -476,6 +494,7 @@ inline void tabSettings(Sim& sim, UiState& ui) {
         sim.cosmologyDirty = true;
     }
     note("w0 = -1 et wa = 0 : énergie noire constante. Mesuré : Planck 2018.");
+    if (c.hasDynamicDe()) note("%s", cosmo::kCplFutureWarning);
     ImGui::SeparatorText("Notre galaxie");
     ImGui::SliderFloat("##halo", &gBac.sandbox.haloFactor, 0.2f, 3.0f, "Matière noire des galaxies : x %.2f");
     ImGui::Checkbox("Barre au centre de la Voie lactée", &gBac.sandbox.bar);
@@ -503,6 +522,15 @@ inline void tabSettings(Sim& sim, UiState& ui) {
             note("Centres de référence absents : rencontre non rejouée.");
         }
     }
+    ImGui::SeparatorText("Système solaire : ceintures et comètes");
+    ImGui::Checkbox("Ceintures repères (repère amplifié)", &sim.asteroidBeltGuides);
+    if (sim.asteroidBeltGuides)
+        note("Repère amplifié : rend lisibles la ceinture principale, les Troyens de Jupiter, les Centaures, la ceinture de Kuiper "
+             "(30–55 UA), le disque épars et les comètes à leur position mesurée (JPL), sans neige autour de la Terre. "
+             "Décoche pour revenir à la lumière réelle pure.");
+    else
+        note("Lumière réelle pure : éclat physique m = H + 5 log10(r Δ) sans amplification ; les objets de la ceinture de Kuiper "
+             "(m ≈ 24) sont invisibles à l'œil nu.");
     ImGui::SeparatorText("Ce qui ne change pas");
     ImGui::TextWrapped("Les formes des galaxies pendant la rencontre (film calculé à l'avance, plusieurs heures sur la carte graphique) "
                        "et le mouvement des millions d'étoiles affichées restent ceux des valeurs mesurées.");
@@ -582,6 +610,7 @@ inline void panelTestHook(Sim& sim) {
         else if (key == "w0") { sim.cosmology.w0 = std::atof(val.c_str()); sim.cosmologyDirty = true; }
         else if (key == "ode") { sim.cosmology.ode = std::atof(val.c_str()); sim.cosmologyDirty = true; }
         else if (key == "om") { sim.cosmology.om = std::atof(val.c_str()); sim.cosmologyDirty = true; }
+        else if (key == "ceintures") sim.asteroidBeltGuides = val != "reelle";
         if (comma == std::string::npos) break;
         at = comma + 1;
     }

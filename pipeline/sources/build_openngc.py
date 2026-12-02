@@ -6,8 +6,9 @@ licence CC BY-SA 4.0. Contournement de la recherche SIMBAD en direct : la page e
 extérieur, et le CDS (Strasbourg) était en panne le 11/11/2026.
 
 Par objet : [noms affichés, type, AD (degrés), Déc (degrés), magnitude B, grand axe (minutes d'arc), z, constellation, lien].
-- z : décalage héliocentrique d'OpenNGC (NED) ramené au repère du Groupe local par la même formule que les relevés
-  de la page (Yahil et al. 1977, pipeline/build_data2.py, lg_frame), pour tomber au même endroit qu'eux.
+- z : décalage héliocentrique d'OpenNGC (NED) ramené au repère du fond diffus cosmologique (dipôle CMB Planck 2018,
+  A&A 641, A1 table 3 : 369,82 km/s vers l = 264,021°, b = 48,253°), par transformation relativiste exacte, en
+  cohérence avec pipeline/natif/galaxies_complet.py (remplace Yahil et al. 1977).
 - lien : ['n', i] ou ['l', i] quand l'objet est une galaxie que la page a déjà, à distance mesurée (DATA.NEAR, Karachentsev ;
   DATA.LOCAL, Groupe local), associée par position (moins de 1,5 minute d'arc, comme pour Cosmicflows-4). La page ouvre
   alors sa fiche à elle au lieu d'en créer une seconde. ['b', i] : hôte d'un trou noir supermassif de la page (DATA.BHM),
@@ -34,6 +35,15 @@ A_GAL = [[-0.0548755604162154, -0.8734370902348850, -0.4838350155487132], [0.494
 
 ECARTES = {'Dup', 'NonEx'}
 ECART_MAX = 5.0       # minutes d'arc entre l'objet OpenNGC et la galaxie de la page reliée par son nom
+# Dipôle CMB Planck 2018 (Planck Collaboration 2020, A&A 641, A1, table 3) : 369,82 ± 0,11 km/s vers (264,021°, 48,253°).
+CMB_V_KMS = 369.82
+CMB_L_DEG = 264.021
+CMB_B_DEG = 48.253
+_CMB_L, _CMB_B = math.radians(CMB_L_DEG), math.radians(CMB_B_DEG)
+CMB_VEL_GAL = (CMB_V_KMS * math.cos(_CMB_B) * math.cos(_CMB_L),
+               CMB_V_KMS * math.cos(_CMB_B) * math.sin(_CMB_L),
+               CMB_V_KMS * math.sin(_CMB_B))
+CMB_GAMMA = 1.0 / math.sqrt(1.0 - (CMB_V_KMS / CKMS) ** 2)
 
 
 def sexa(s, heures):
@@ -59,12 +69,16 @@ def nom_propre(n):
     return '%s %s%s' % (m.group(1), m.group(2), m.group(3).strip()) if m else n
 
 
-def z_groupe_local(ra, dec, z):
-    """Comme lg_frame de build_data2.py : z + (−79 gx + 296 gy − 36 gz) / c, g = direction en coordonnées galactiques."""
+def z_cmb(ra, dec, z):
+    """Ramène un décalage héliocentrique au repère CMB (Planck 2018 : 369,82 km/s vers l=264,021°, b=48,253°)."""
     a, d = math.radians(ra), math.radians(dec)
     e = (math.cos(d) * math.cos(a), math.cos(d) * math.sin(a), math.sin(d))
     g = [sum(A_GAL[k][j] * e[j] for j in range(3)) for k in range(3)]
-    return z + (-79.0 * g[0] + 296.0 * g[1] - 36.0 * g[2]) / CKMS
+    beta_proj = sum(CMB_VEL_GAL[k] * g[k] for k in range(3)) / CKMS
+    return (1.0 + z) * CMB_GAMMA * (1.0 + beta_proj) - 1.0
+
+
+z_groupe_local = z_cmb      # alias conservé pour compatibilité ascendante (désormais repère CMB Planck 2018)
 
 
 def lire(chemin):
@@ -88,7 +102,7 @@ def main(raw):
             noms.append('M %d' % int(r['M']))
         noms += [c.strip() for c in (r.get('Common names') or '').split(',') if c.strip()]
         z = nombre(r.get('Redshift'))
-        z = None if z is None else round(z_groupe_local(ra, dec, z), 6)
+        z = None if z is None else round(z_cmb(ra, dec, z), 6)
         out.append([' · '.join(noms), r['Type'], ra, dec, nombre(r.get('B-Mag')), nombre(r.get('MajAx')), z, r.get('Const') or None, None])
     galaxies = {'G', 'GPair', 'GTrpl', 'GGroup'}
     # 1) par nom : désignations NGC, IC, M, UGC normalisées (« NGC0253 », « NGC 253 » -> « NGC253 »)
@@ -155,7 +169,7 @@ def main(raw):
             raise SystemExit('contrôle de position en échec : rien écrit')
     chemin = os.path.join(raw, 'openngc.json')
     with open(chemin, 'w', encoding='utf-8', newline='\n') as f:
-        json.dump({'src': 'OpenNGC (Mattia Verga), CC BY-SA 4.0', 'cols': ['noms', 'type', 'ra', 'dec', 'bmag', 'majax', 'z_groupe_local', 'const', 'lien'], 'o': out},
+        json.dump({'src': 'OpenNGC (Mattia Verga), CC BY-SA 4.0', 'cols': ['noms', 'type', 'ra', 'dec', 'bmag', 'majax', 'z_cmb', 'const', 'lien'], 'o': out},
                   f, ensure_ascii=False, separators=(',', ':'))
     print('écrit', chemin, os.path.getsize(chemin), 'octets')
 

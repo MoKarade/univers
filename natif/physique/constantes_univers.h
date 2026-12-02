@@ -1,6 +1,6 @@
 // GÉNÉRÉ par pipeline/constantes/construire.py depuis pipeline/constantes/table_source.py : ne pas éditer.
 // Table unique des constantes (étape 0 du plan B+, docs/refonte-simulations-pro.md ; sources dans univers.json).
-// Pas encore branché dans l'appli : galaxie_orbites.h garde kR0 et kV0 (voir docs/table-unique.md).
+// Branché dans natif/src/cosmologie.h (constantes cosmologiques Planck 2018) ; galaxie_orbites.h garde kR0/kV0.
 #pragma once
 
 namespace univers::constantes {
@@ -14,6 +14,8 @@ constexpr double kSoleilVit[3] = {11.1, 245.04, 7.25};
 constexpr double kH0 = 67.4;
 constexpr double kOmegaM = 0.315;
 constexpr double kOmegaLambda = 0.685;
+constexpr double kW0 = -1.0;
+constexpr double kWa = 0.0;
 constexpr double kKLambda = 0.00311179;      // (km/s)²/kpc²
 
 struct Galaxie {

@@ -56,8 +56,11 @@ const BodyText kBodyTexts[] = {
      "en forme de cœur. Source : NASA Pluto Fact Sheet ; Stern et al. 2015."},
     {"Andromède (M31)", nullptr,
      "La grande galaxie spirale la plus proche, à environ 2,5 millions d'années-lumière. Elle s'approche de la Voie lactée "
-     "à environ 110 km/s. Le passage et la fusion des deux galaxies sont calculés dans cette appli : voir la frise. "
-     "Sources : McConnachie 2012 ; van der Marel et al. 2012."},
+     "à environ 110 km/s. Une collision frontale n'est pas certaine : en tenant compte du Grand Nuage de Magellan (qui dévie "
+     "la Voie lactée), de M33 et des incertitudes de mesure, Sawala et al. (2025) trouvent une probabilité de fusion "
+     "d'environ 50 % sur 10 milliards d'années et inférieure à 2 % dans les 5 prochains milliards d'années (Wu et al. "
+     "2025/2026 trouvent ~90 % avec des mouvements propres Gaia DR3 révisés). Le film de l'appli montre un scénario. "
+     "Sources : McConnachie 2012 ; van der Marel et al. 2012 ; Sawala et al. 2025 (Nature Astronomy) ; Wu et al. 2025/2026."},
     {"Galaxie du Triangle (M33)", nullptr,
      "Troisième grande galaxie du Groupe local, spirale, à environ 2,7 millions d'années-lumière. Source : McConnachie 2012."},
     {"Grand Nuage de Magellan", nullptr,
@@ -103,7 +106,10 @@ const BodyText kBodyTexts[] = {
      "Fixsen 2009."},
     {"Centre de la Voie lactée", nullptr,
      "Au centre de notre galaxie, à environ 26 700 années-lumière, se trouve Sagittarius A*, un trou noir de 4 millions de masses "
-     "solaires dont l'ombre a été photographiée en 2022 (Event Horizon Telescope). Sources : GRAVITY 2019 ; EHT 2022."},
+     "solaires dont l'ombre a été photographiée en 2022 (Event Horizon Telescope). Quant au futur de la Voie lactée face à "
+     "Andromède, Sawala et al. (2025) estiment une probabilité de fusion d'environ 50 % sur 10 milliards d'années (< 2 % "
+     "sous 5 milliards d'années), le Grand Nuage de Magellan déviant la Voie lactée tandis que M33 perturbe l'orbite. "
+     "Sources : GRAVITY 2019 ; EHT 2022 ; Sawala et al. 2025 (Nature Astronomy)."},
     {"Gaia BH1", nullptr,
      "Trou noir stellaire le plus proche connu : 9,62 ± 0,18 masses solaires, à 478 ± 5 pc, découvert grâce au "
      "mouvement astrométrique d'une étoile compagne semblable au Soleil dans Gaia DR3. "
@@ -120,6 +126,38 @@ const BodyText kBodyTexts[] = {
      "Premier trou noir stellaire identifié historiquement : 21,2 ± 2,2 masses solaires, à 2 220 (+180/−170) pc, "
      "dans un système binaire avec l'étoile HDE 226868 (émetteur intense de rayons X, non dessinés ici). "
      "Source : Miller-Jones et al. 2021 (Science 371, 1046)."},
+    {"A0620-00", nullptr,
+     "Binaire X transitoire (V616 Mon) abritant l'un des trous noirs stellaires les plus proches connus : 6,61 ± 0,25 masses "
+     "solaires à 1 060 ± 120 pc, détecté lors d'une forte éruption X en 1975. "
+     "Sources : Cantrell et al. 2010 (ApJ 710, 1127) ; BlackCAT (Corral-Santana et al. 2016)."},
+    {"V404 Cygni", nullptr,
+     "Système binaire X (GS 2023+338) dont la distance a été la première mesurée directement par parallaxe radio VLBA : "
+     "2 390 ± 140 pc, pour une masse de 9,0 ± 0,6 masses solaires. "
+     "Sources : Miller-Jones et al. 2009 (ApJ 706, L230) ; Khargharia et al. 2010 (ApJ 716, 1105) ; BlackCAT."},
+    {"GRS 1915+105", nullptr,
+     "Microquasar célèbre pour ses jets relativistes superluminiques apparents : 12,4 (+2,0/−1,8) masses solaires à "
+     "8 600 (+2 000/−1 600) pc par parallaxe radio VLBA. "
+     "Sources : Reid et al. 2014 (ApJ 796, 2) ; BlackCAT (Corral-Santana et al. 2016)."},
+    {"GRO J1655-40", nullptr,
+     "Microquasar galactique à jets relativistes dans le Scorpion (V1033 Sco) : 6,3 ± 0,5 masses solaires (5,4 ± 0,3 selon "
+     "Beer & Podsiadlowski 2002) à 3 200 ± 200 pc. "
+     "Sources : Greene, Bailyn et Orosz 2001 (ApJ 554, 1290) ; Hjellming et Rupen 1995 ; BlackCAT."},
+    {"XTE J1118+480", nullptr,
+     "Binaire X à trou noir située dans le halo galactique (KV UMa) : 6,9 à 8,2 masses solaires à 1 720 ± 100 pc. "
+     "Sources : Khargharia et al. 2013 (AJ 145, 21) ; BlackCAT (Corral-Santana et al. 2016)."},
+    {"GX 339-4", nullptr,
+     "Binaire X galactique récurrente très étudiée pour ses transitions d'états d'accrétion : masse dynamique comprise "
+     "entre 2,3 et 9,5 masses solaires, à une distance d'environ 8 kpc (≥ 6 kpc). "
+     "Sources : Heida et al. 2017 (ApJ 846, 132) ; Zdziarski et al. 2004 ; BlackCAT."},
+    {"LMC X-1", nullptr,
+     "Binaire X massive dans le Grand Nuage de Magellan, abritant un trou noir de 10,91 ± 1,41 masses solaires à "
+     "48,1 ± 2,2 kpc. Source : Orosz et al. 2009 (ApJ 697, 573)."},
+    {"LMC X-3", nullptr,
+     "Binaire X massive dans le Grand Nuage de Magellan : trou noir de 6,98 ± 0,56 masses solaires à 48,1 ± 2,2 kpc. "
+     "Source : Orosz et al. 2014 (ApJ 794, 154)."},
+    {"M33 X-7", nullptr,
+     "Premier trou noir stellaire découvert dans une binaire X massive à éclipses, situé dans la galaxie du Triangle (M33) : "
+     "15,65 ± 1,45 masses solaires à 840 ± 20 kpc. Source : Orosz et al. 2007 (Nature 449, 872)."},
 };
 
 // Explication par famille quand l'astre n'a pas de texte propre.

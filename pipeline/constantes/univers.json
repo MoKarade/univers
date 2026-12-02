@@ -1,6 +1,6 @@
 {
  "version": 1,
- "date": "2026-11-13",
+ "date": "2026-12-02",
  "genere_par": "pipeline/constantes/construire.py depuis table_source.py — ne pas éditer",
  "unites": "kpc, km/s, M☉, Ga ; mouvements propres en µas/an ; angles en degrés",
  "repere": {
@@ -41,7 +41,8 @@
   "w0": -1.0,
   "wa": 0.0,
   "src": "Planck 2018 VI (A&A 641, A6), comme natif/src/cosmologie.h ; énergie noire dans le Groupe local : a = H0² Ω_Λ (x − x_cm) (pipeline/fusion/energie_noire.py ; Partridge, Lahav et Hoffman 2013 ; Peñarrubia et al. 2014)",
-  "statut": "mesuré",
+  "statut": "modèle",
+  "statut_detail": "H0 et Ωm mesurés (Planck 2018 VI) ; w0 = −1 et wa = 0 : hypothèse du modèle ΛCDM plat",
   "K_lambda": 0.00311179,
   "K_lambda_unite": "(km/s)² / kpc² : a_Λ = K_lambda × (x − x_cm)"
  },

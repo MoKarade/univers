@@ -107,9 +107,13 @@ public:
         return true;
     }
 
-    // camAu : position de la caméra en UA (écliptique, centre : Soleil) ; days : jours écoulés depuis l'époque des éléments.
-    void draw(VkCommandBuffer cmd, const Camera& cam, Vec3 camAu, double days, uint32_t width, uint32_t height, float gain) const {
-        if (!ready || gain <= 0) return;
+    // camAu : position de la caméra en UA (écliptique, centre : Soleil) ; days : jours TDB écoulés depuis l'époque des éléments.
+    // guideGain : 0 = lumière réelle pure, >0 = mode « Ceintures repères » (repère amplifié, divisé par autoPose) ;
+    // viewDistAu : distance de la caméra à l'astre suivi (UA, pour fondu d'échelle sans neige autour de la Terre) ;
+    // firstComet : rang de la première comète dans asteroides.bin (0 si inconnu).
+    void draw(VkCommandBuffer cmd, const Camera& cam, Vec3 camAu, double days, uint32_t width, uint32_t height, float gain,
+              float guideGain = 0.0f, float viewDistAu = 0.0f, uint32_t firstComet = 0) const {
+        if (!ready || (gain <= 0 && guideGain <= 0)) return;
         AsteroidPush pc{};
         const auto m = cam.viewProj();
         std::memcpy(pc.viewProj, m.data(), sizeof(pc.viewProj));
@@ -118,9 +122,12 @@ public:
             pc.camHi[a] = static_cast<float>(p[a]);
             pc.camLo[a] = static_cast<float>(p[a] - static_cast<double>(pc.camHi[a]));
         }
+        pc.camHi[3] = static_cast<float>(firstComet);
+        pc.camLo[3] = viewDistAu;
         pc.par[0] = gain;
         pc.par[1] = static_cast<float>(height);
         pc.par[2] = static_cast<float>(days);
+        pc.par[3] = guideGain;
         const VkViewport vp{0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1};
         const VkRect2D sc{{0, 0}, {width, height}};
         vkCmdSetViewport(cmd, 0, 1, &vp);

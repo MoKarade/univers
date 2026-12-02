@@ -194,15 +194,31 @@ inline void drawCosmology(Sim& sim, const UiState& ui, float w, float h, ImGuiWi
     changed |= ImGui::SliderFloat("Énergie noire : w0", &w0, -1.6f, -0.4f, "%.2f");
     changed |= ImGui::SliderFloat("Énergie noire : wa", &wa, -2.0f, 1.0f, "%.2f");
     ImGui::PopItemWidth();
-    if (ImGui::Button("Valeurs mesurées (Planck 2018)")) {
-        c = cosmo::Params{};
-        sim.cosmologyDirty = true;
-    } else if (changed) {
+    bool presetApplied = false;
+    for (int i = 0; i < cosmo::kPresetCount; ++i) {
+        const cosmo::Preset& pr = cosmo::kPresets[i];
+        if (i % 2) ImGui::SameLine();
+        if (ImGui::Button(pr.shortLabel)) {
+            c = pr.params;
+            sim.cosmologyDirty = true;
+            presetApplied = true;
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s\nStatut : %s\nSource : %s", pr.label, pr.status, pr.source);
+    }
+    if (!presetApplied && changed) {
         c.h0 = h0; c.om = om; c.ode = ode; c.w0 = w0; c.wa = wa;
         sim.cosmologyDirty = true;
     }
     ImGui::TextDisabled("Âge de l'univers : %s milliards d'années (calculé).", frNum(cosmo::ageGyr(c), 4).c_str());
-    ImGui::TextDisabled("Forme de l'espace : %s (calculé).", std::fabs(ok) < 0.005 ? "plat" : ok > 0 ? "ouvert (courbure négative)" : "fermé (courbure positive)");
+    ImGui::TextDisabled("Forme de l'espace : %s (Ωk = %s, calculé).",
+                        std::fabs(ok) < 0.005 ? "plat" : ok > 0 ? "ouvert (courbure négative)" : "fermé (courbure positive)",
+                        frNum(ok, 3).c_str());
+    if (c.hasDynamicDe()) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + px(ui, 360));
+        ImGui::TextColored(theme::v4(theme::kAccent), "%s", cosmo::kCplFutureWarning);
+        ImGui::PopTextWrapPos();
+    }
     ImGui::TextDisabled("Bouge un curseur : toutes les galaxies se replacent aussitôt.");
     ImGui::End();
 }

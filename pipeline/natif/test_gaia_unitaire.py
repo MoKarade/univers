@@ -59,9 +59,21 @@ def bras():
         th = math.radians(180.0 - bk)
         v = vl.bras(np.array([rk * math.cos(th)]), np.array([rk * math.sin(th)]))[0]
         verifie(abs(v - 1) < 1e-9, f'bras {nom} : au coude ({bk}°, {rk} kpc)')
-    # hors de l'étendue mesurée : rien (Local : beta de -8 à 34°)
+    # bras courts non prolongés : préservés à poids 1 sur tout leur arc mesuré et nuls loin de cet arc
+    bras_par_nom = {b[0]: b for b in vl.BRAS}
+    poids_3kpc_arc = vl.bras_geometrie(*bras_par_nom['3-kpc'], np.array([15.0, 16.5, 18.0]))[3]
+    poids_3kpc_loin = vl.bras_geometrie(*bras_par_nom['3-kpc'], np.array([0.0, 120.0]))[3]
+    verifie(np.allclose(poids_3kpc_arc, 1.0) and np.all(poids_3kpc_loin < 1e-9),
+            'bras 3-kpc : poids 1 sur [15°, 18°] et nul loin de l’arc')
+    # bras Local (non prolongé) : contrôlé séparément des 4 grands bras PROLONGES (qui traversent beta = 120°)
+    local = bras_par_nom['Local']
+    verifie('Local' not in vl.PROLONGES, 'bras Local non inclus dans PROLONGES')
+    poids_local_loin = vl.bras_geometrie(*local, np.array([-40.0, 120.0, 240.0]))[3]
+    verifie(np.all(poids_local_loin < 1e-6), 'bras Local absent hors de l’azimut mesuré (séparé de PROLONGES)')
+    # à (R = 8,26 kpc, beta = 120°), toute contribution éventuelle dans vl.bras() provient uniquement de PROLONGES
     th = math.radians(180.0 - 120.0)
-    verifie(vl.bras(np.array([8.26 * math.cos(th)]), np.array([8.26 * math.sin(th)]))[0] < 1e-6, 'bras Local absent hors de l’azimut mesuré')
+    prof, _, prol = vl.bras(np.array([8.26 * math.cos(th)]), np.array([8.26 * math.sin(th)]))
+    verifie(abs(prof[0] - prol[0]) < 1e-6, 'à beta = 120° (R = 8,26 kpc), seul le prolongement PROLONGES contribue')
 
 
 def disque():

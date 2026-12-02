@@ -56,9 +56,9 @@ public:
         dl.bindingCount = 2;
         dl.pBindings = bind;
         check(vkCreateDescriptorSetLayout(g.dev, &dl, nullptr, &setLayout_), "agencement des cartes");
-        const VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kSphereMapCount};
+        const VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * (kSphereMapCount + 1)};
         VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dp.maxSets = kSphereMapCount;
+        dp.maxSets = kSphereMapCount + 1;
         dp.poolSizeCount = 1;
         dp.pPoolSizes = &ps;
         check(vkCreateDescriptorPool(g.dev, &dp, nullptr, &pool_), "réserve des cartes");
@@ -121,6 +121,76 @@ public:
         pci.pDynamicState = &ds;
         pci.layout = layout_;
         check(vkCreateGraphicsPipelines(g.dev, VK_NULL_HANDLE, 1, &pci, nullptr, &pipeline_), "pipeline des sphères");
+
+        // Carte neutre 1x1 (teinte grise uniforme, surface non cartographiée) pour Pluton et les lunes au rayon mesuré sans carte.
+        {
+            VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ii.imageType = VK_IMAGE_TYPE_2D;
+            ii.format = VK_FORMAT_R8G8B8A8_SRGB;
+            ii.extent = {1, 1, 1};
+            ii.mipLevels = 1;
+            ii.arrayLayers = 1;
+            ii.samples = VK_SAMPLE_COUNT_1_BIT;
+            ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            check(vkCreateImage(g.dev, &ii, nullptr, &neutral_.image), "carte neutre");
+            VkMemoryRequirements mr;
+            vkGetImageMemoryRequirements(g.dev, neutral_.image, &mr);
+            VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            mai.allocationSize = mr.size;
+            mai.memoryTypeIndex = memoryType(g, mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            check(vkAllocateMemory(g.dev, &mai, nullptr, &neutral_.mem), "mémoire de la carte neutre");
+            vkBindImageMemory(g.dev, neutral_.image, neutral_.mem, 0);
+            const uint8_t px[4] = {176, 176, 176, 255};
+            Buffer staging = createBuffer(g, 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            void* p = nullptr;
+            check(vkMapMemory(g.dev, staging.mem, 0, 4, 0, &p), "accès à la carte neutre");
+            std::memcpy(p, px, 4);
+            vkUnmapMemory(g.dev, staging.mem);
+            VkCommandBuffer cmd = beginOnce(g);
+            VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            b.srcAccessMask = 0;
+            b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            b.image = neutral_.image;
+            b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+            VkBufferImageCopy region{};
+            region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            region.imageExtent = {1, 1, 1};
+            vkCmdCopyBufferToImage(cmd, staging.buf, neutral_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+            b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+            endOnce(g, cmd);
+            destroy(g, staging);
+            VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            vi.image = neutral_.image;
+            vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            vi.format = ii.format;
+            vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            check(vkCreateImageView(g.dev, &vi, nullptr, &neutral_.view), "vue de la carte neutre");
+            VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            da.descriptorPool = pool_;
+            da.descriptorSetCount = 1;
+            da.pSetLayouts = &setLayout_;
+            check(vkAllocateDescriptorSets(g.dev, &da, &neutral_.set), "ressources de la carte neutre");
+            const VkDescriptorImageInfo info[2] = {{sampler_, neutral_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                                   {sampler_, neutral_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+            VkWriteDescriptorSet wr[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+            for (uint32_t j = 0; j < 2; ++j) {
+                wr[j].dstSet = neutral_.set;
+                wr[j].dstBinding = j;
+                wr[j].descriptorCount = 1;
+                wr[j].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                wr[j].pImageInfo = &info[j];
+            }
+            vkUpdateDescriptorSets(g.dev, 2, wr, 0, nullptr);
+            neutral_.ready = true;
+        }
 
         // Décodage des cartes dans un fil à part : la fenêtre n'attend pas.
         loader_ = std::thread([this, textureDir]() {
@@ -282,21 +352,22 @@ public:
             if (b.kind != Kind::Sun && b.kind != Kind::Planet && b.kind != Kind::Star) continue;
             // rayon à la date montrée : celui du cycle de vie (cycle_appli.h) pour le Soleil et les étoiles nommées
             const double radiusKm = b.lifeOn ? b.lifeRadiusKm : b.radiusKm;
-            if (((b.kind == Kind::Star || b.kind == Kind::Sun) && radiusKm <= 0) || !sim.visible(i)) continue;
+            if (radiusKm <= 0 || !sim.visible(i)) continue;
             // étoile (audit E3) : disque de son rayon calculé et de sa couleur, sans carte de surface (aucune n'est mesurée) ;
-            // la carte du Soleil sert seulement à remplir l'emplacement de la ressource, elle n'est pas lue
+            // Pluton et lunes au rayon mesuré sans carte : sphère éclairée par le Soleil en teinte neutre (surface non cartographiée).
             const bool star = b.kind == Kind::Star;
             const int naif = b.kind == Kind::Sun || star ? static_cast<int>(eph::kSun) : b.naif;
             int map = -1;
             for (int k = 0; k < kSphereMapCount; ++k)
                 if (kSphereMaps[k].naif == naif && textures_[k].ready) map = k;
+            if (map < 0 && (b.kind == Kind::Planet || star) && neutral_.ready) map = kNeutralMap;
             if (map < 0) continue;
             const Vec3 p = sim.position(i), c = p - cam.pos;
             const double dist = std::sqrt(dot(c, c)), z = dot(c, cam.fwd);
             const double rho = (radiusKm / kLyInKm) / dist;
             if (z <= 0 || rho >= 0.95 || rho / pixel < 1.5) continue;
-            ori::Mat3 m;
-            if (!ori::eclipticToBody(naif, days, m)) continue;
+            ori::Mat3 m{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+            if (!ori::eclipticToBody(naif, days, m) && map != kNeutralMap && !star) continue;
             const bool ringed = naif == eph::kSaturnBary && textures_[kRingMap].ready;
             Draw d{};
             d.map = map;
@@ -394,7 +465,8 @@ public:
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
         for (const Draw& d : draws_) {
             vkCmdSetScissor(cmd, 0, 1, &d.scissor);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &textures_[d.map].set, 0, nullptr);
+            const VkDescriptorSet set = d.map == kNeutralMap ? neutral_.set : textures_[d.map].set;
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
             vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SpherePush), &d.pc);
             vkCmdDraw(cmd, 3, 1, 0, 0);
         }
@@ -404,6 +476,11 @@ public:
         stop_ = true;
         if (loader_.joinable()) loader_.join();
         for (auto& d : decoded_) stbi_image_free(d.pixels);
+        if (neutral_.ready) {
+            vkDestroyImageView(g.dev, neutral_.view, nullptr);
+            vkDestroyImage(g.dev, neutral_.image, nullptr);
+            vkFreeMemory(g.dev, neutral_.mem, nullptr);
+        }
         for (auto& t : textures_) {
             if (!t.ready) continue;
             vkDestroyImageView(g.dev, t.view, nullptr);
@@ -451,7 +528,9 @@ private:
     VkPipelineLayout layout_{};
     VkPipeline pipeline_{};
     VkShaderModule vs_{}, fs_{};
+    static constexpr int kNeutralMap = kSphereMapCount;
     Texture textures_[kSphereMapCount];
+    Texture neutral_;
     std::vector<Draw> draws_;
     std::thread loader_;
     std::mutex mutex_;

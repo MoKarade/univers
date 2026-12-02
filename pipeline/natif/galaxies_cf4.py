@@ -9,11 +9,15 @@ Sources (fichiers déjà sur le PC, récupérés pour la page) :
 - Cosmicflows-4, Tully et al. 2023, ApJ 944, 94, table 2 (VizieR J/ApJ/944/94) : PGC, direction, module de distance DM
   toutes méthodes et son erreur, modules par méthode (SN Ia, Tully-Fisher, plan fondamental, fluctuations de brillance…) ;
 - OpenNGC (Mattia Verga, github.com/mattiaverga/OpenNGC, NGC.csv) : noms NGC/IC/Messier et noms usuels, reliés par PGC.
-Calcul : distance = 10^((DM - 25) / 5) Mpc, telle que publiée (échelle de CF4, H0 = 75) ; erreur relative = 0,461 × e_DM.
+Calcul : distance brute CF4 = 10^((DM - 25) / 5) Mpc (échelle publiée de CF4 : H0_CF4 = 74,6 ± 0,8 km/s/Mpc,
+Tully et al. 2023), puis harmonisation documentée à H0_cible (défaut : H0_PLANCK = 67,4 km/s/Mpc, Planck 2018 VI,
+échelle des relevés de décalage vers le rouge galaxies.bin / cosmologie.h) via d_harm = d_CF4 × (H0_CF4 / H0_cible),
+supprimant la discontinuité de ~10 % entre CF4 et les galaxies placées par z ; erreur relative = 0,461 × e_DM.
+Passer --h0 74.6 conserve l'échelle CF4 brute sans recalage.
 Repère : écliptique J2000 (obliquité IAU 1976, 84381,448″), comme etoiles.bin. Les galaxies déjà nommées par l'appli
 (galaxies_noms.tsv, Groupe local) sont laissées à leur fichier : rien n'est en double à moins de 0,2° et 30 %.
 Sortie : nom, x, y, z (années-lumière), texte de la fiche, priorité 9 (nom montré seulement de près ou au survol).
-Usage : python galaxies_cf4.py <dossier univers-raw> <galaxies_noms.tsv existant> <dossier de sortie>
+Usage : python galaxies_cf4.py [--h0 67.4] <dossier univers-raw> <galaxies_noms.tsv existant> <dossier de sortie>
 """
 import csv
 import math
@@ -25,10 +29,35 @@ import numpy as np
 
 MPC_LY = 3.2615637771674333e6
 OBLIQ = math.radians(84381.448 / 3600)
+H0_CF4 = 74.6           # km/s/Mpc : point zéro publié de Cosmicflows-4 (Tully et al. 2023, ApJ 944, 94 : 74,6 ± 0,8 stat)
+H0_PLANCK = 67.4        # km/s/Mpc : Planck 2018 VI (A&A 641, A6 ; échelle de galaxies.bin et cosmologie.h)
 METHODES = [('DMsnIa', 'supernovas Ia'), ('DMtf', 'Tully-Fisher'), ('DMfp', 'plan fondamental'),
             ('DMsbf', 'fluctuations de brillance'), ('DMsnII', 'supernovas II'), ('DMtrgb', 'pointe des géantes rouges'),
             ('DMceph', 'céphéides'), ('DMmas', 'maser')]
 TYPES = {'G': 'galaxie', 'GPair': 'paire de galaxies', 'GTrpl': 'triplet de galaxies', 'GGroup': 'groupe de galaxies'}
+
+
+def facteur_h0(h0_cible: float = H0_PLANCK, h0_cf4: float = H0_CF4) -> float:
+    """Facteur d'harmonisation d_harm / d_CF4 = H0_CF4 / H0_cible (supprime le saut ~10 % entre CF4 et z Planck)."""
+    if h0_cible <= 0 or h0_cf4 <= 0:
+        raise ValueError('H0 doit être strictement positif')
+    return h0_cf4 / h0_cible
+
+
+def harmoniser_distance_mpc(d_cf4_mpc: float, h0_cible: float = H0_PLANCK, h0_cf4: float = H0_CF4) -> float:
+    """Recale une distance CF4 (Mpc) de l'échelle H0_CF4 (74,6) vers H0_cible (défaut 67,4, Planck 2018)."""
+    return d_cf4_mpc * facteur_h0(h0_cible, h0_cf4)
+
+
+def distance_cf4_mpc(dm: float, h0_cible: float = H0_PLANCK, h0_cf4: float = H0_CF4) -> float:
+    """Distance en Mpc depuis un module de distance CF4 DM, harmonisée à H0_cible."""
+    return harmoniser_distance_mpc(10.0 ** ((dm - 25.0) / 5.0), h0_cible=h0_cible, h0_cf4=h0_cf4)
+
+
+def note_h0(h0_cible: float) -> str:
+    if abs(h0_cible - H0_CF4) < 1e-6:
+        return f'échelle CF4 brute H0 = {H0_CF4:.1f}'.replace('.', ',')
+    return f'harmonisée de H0 = {H0_CF4:.1f} à {h0_cible:.1f} km/s/Mpc'.replace('.', ',')
 
 
 def lire_cf4(chemin: str) -> list[dict]:
@@ -97,7 +126,13 @@ def ecliptique(ra: float, dec: float) -> np.ndarray:
 
 
 def main() -> None:
-    raw, deja, sortie = sys.argv[1], sys.argv[2], sys.argv[3]
+    args = sys.argv[1:]
+    h0_cible = H0_PLANCK
+    if len(args) >= 2 and args[0] == '--h0':
+        h0_cible = float(args[1])
+        args = args[2:]
+    raw, deja, sortie = args[0], args[1], args[2]
+    echelle_note = note_h0(h0_cible)
     cf4 = lire_cf4(os.path.join(raw, 'cf4_table2.tsv'))
     noms = lire_openngc(raw)
     existants = []
@@ -115,7 +150,7 @@ def main() -> None:
             ra, dec = float(r['_RAJ2000']), float(r['_DEJ2000'])
         except (KeyError, ValueError):
             continue
-        d = 10 ** ((dm - 25) / 5) * MPC_LY
+        d = distance_cf4_mpc(dm, h0_cible=h0_cible) * MPC_LY
         p = ecliptique(ra, dec) * d
         cosang = (E @ p) / (En * d)
         if np.any((cosang > math.cos(math.radians(0.2))) & (np.abs(En / d - 1) < 0.3)):
@@ -129,7 +164,7 @@ def main() -> None:
         mal = f'{d / 1e6:,.0f}'.replace(',', ' ')
         methodes = ', '.join(meth) if meth else 'méthodes combinées'
         texte = (f'{genre} ; distance mesurée {mpc} Mpc ({mal} millions d’al) ± {max(1, round(46.1 * edm))} % '
-                 f'({methodes} ; Cosmicflows-4, Tully et al. 2023)')
+                 f'({methodes} ; Cosmicflows-4, Tully et al. 2023 ; {echelle_note})')
         lignes.append(f'{nom}\t{p[0]:.6g}\t{p[1]:.6g}\t{p[2]:.6g}\t{texte}\t9\n')
     # Galaxie dominante d'un groupe, sans distance à elle dans la table 2 (M77 = NGC 1068 : Seyfert vue de face, ni
     # Tully-Fisher ni autre mesure) : elle prend la distance MESURÉE de son groupe (table 3, moyenne pondérée des modules de
@@ -145,7 +180,7 @@ def main() -> None:
             continue
         if pgc in individuelles or pgc not in coords or pgc not in noms:
             continue
-        d = 10 ** ((dm - 25) / 5) * MPC_LY
+        d = distance_cf4_mpc(dm, h0_cible=h0_cible) * MPC_LY
         p = ecliptique(*coords[pgc]) * d
         cosang = (E @ p) / (En * d)
         if np.any((cosang > math.cos(math.radians(0.2))) & (np.abs(En / d - 1) < 0.3)):
@@ -157,14 +192,14 @@ def main() -> None:
         vpec = f' ; vitesse propre du groupe {g["Vpec"]} km/s (Cosmicflows-4)' if g.get('Vpec') else ''
         texte = (f'{genre} ; distance mesurée du groupe {mpc} Mpc ({mal} millions d’al) ± {max(1, round(46.1 * edm))} % '
                  f'(moyenne des {ngal} galaxies mesurées de son groupe, pas d’elle-même ; Cosmicflows-4 table 3, '
-                 f'Tully et al. 2023){vpec}')
+                 f'Tully et al. 2023 ; {echelle_note}){vpec}')
         lignes.append(f'{nom}\t{p[0]:.6g}\t{p[1]:.6g}\t{p[2]:.6g}\t{texte}\t9\n')
         de_groupe += 1
     os.makedirs(sortie, exist_ok=True)
     with open(os.path.join(sortie, 'galaxies_cf4.tsv'), 'w', encoding='utf-8', newline='\n') as f:
         f.writelines(lignes)
-    print(f'{len(lignes)} galaxies écrites ({nommees} avec un nom OpenNGC, {de_groupe} à la distance de leur groupe) ; '
-          f'{doubles} déjà nommées par l\'appli ; {len(cf4)} lignes dans CF4')
+    print(f'{len(lignes)} galaxies écrites ({nommees} avec un nom OpenNGC, {de_groupe} à la distance de leur groupe ; '
+          f'{echelle_note}) ; {doubles} déjà nommées par l\'appli ; {len(cf4)} lignes dans CF4')
 
 
 if __name__ == '__main__':

@@ -103,4 +103,19 @@ Toutes les vues des 4 balayages (`64` points de vue de `10⁻⁵` à `10¹⁰ al
 À noter : dans `resume_cadence.py --saccades`, les 16 images `k = 40, 80, ..., 600` (à ~`400 ms`) correspondent à l'écriture disque des captures `b_NNN.ppm` par `UNIVERS_BALAYAGE` (non représentatives du rendu) `[Certain]`. Le mécanisme de pause GPU (`C:/tmp/natif/pause_carte.txt`, `carte_partagee.h`, `mesure_cadence.sh`, `pipeline/fusion/carte.py`) interrompt proprement les mesures sans lancer `univers.exe` `[Mesuré]`.
 
 - **Contexte des captures `+4 Ga` (`avant_4ga_100k` vs `apres_4ga_100k`)** `[Mesuré]` : la mesure Phase 1 (`30/11`, `cadence-phase1-base/4000000027.log`) utilisait le **Film v2** (`ancres des galaxies voisines dans le film : lues`, `999 999` étoiles), tandis que la mesure finale (`02/12`, `cadence-finale/4000000027.log`) utilise le **Film v3** (`film v3`, `ancres des galaxies voisines dans le film : absentes (centre ecrit par le calcul)`, `4 000 000 + 4 500 000` traceurs). Cela explique le déplacement du *Grand Nuage de Magellan* (haut-droite en Phase 1, bas-droite derrière la barre de temps en Finale), la barre de la Voie lactée, l'orbite du Soleil et la densité stellaire restant fidèles `[Certain]`.
-- **Note lentille fort champ (`lentille.frag:50-52`, `preuve_sgra.png`)** `[Certain]` : sous fort champ à `60°`, l'écrêtage de la texture HDR 2D dans `[0, 1]` (repris à l'identique de `etoiles-vie` `c877e36`) coupe verticalement (`±30°`) plus tôt qu'horizontalement (`±45,8°`), formant un ovale noir vertical (`~77×92 px`) autour de l'anneau circulaire (`~50 px`) avant les étoiles déviées ; piste future : rendu HDR à champ élargi ou cubemap lorsque `lensOn` est actif (aucune modification requise pour la phase 2).
+- **Note lentille fort champ (`lentille.frag:50-52`, `preuve_sgra.png`)** `[Certain]` : sous fort champ à `60°`, l'écrêtage de la texture HDR 2D dans `[0, 1]` (repris à l'identique de `etoiles-vie` `c877e36`) formait un ovale noir vertical en Phase 2 ; **résolu en Phase 3 (02/12/2026)** par le repli tout-ciel équirectangulaire (`skyFallback` construit depuis `etoiles.bin` + repli galactique continu) et le fondu bord conditionné au déplacement `length(s - uv)`.
+
+## Mesures Phase 3 sur RTX 5080 (02/12/2026, fenêtre cachée `1600×900`, carte libre) [Certain]
+
+Mesurées sur `C:\tmp\natif\build-phase3\univers.exe` (Ceintures repères activées par défaut, 437 lunes `kMax = 512`, Pluton/lunes en sphères neutres, métrique de Kerr + disque Doppler EHT + repli tout-ciel, 19 trous noirs stellaires BlackCAT/DR3 + 23 nouveaux trous noirs dormants Gaia DR4 `BH4–BH26`) :
+
+| Scénario / Date (Phase 3) | Pire médiane | Pire 95ᵉ centile | Meilleure médiane | Détail GPU clé | Statut |
+|---|---|---|---|---|---|
+| Aujourd'hui (`maintenant`, 16 vues) | `12,3 ms` (`81 im/s`, `10⁴ al`) | `12,3 ms` | `5,7 ms` (`176 im/s`) | `asteroides` `0,6–2,2 ms`, `Gaia` `4,8 ms` | Mesuré |
+| `+1 Ma` (`1000027`, 16 vues) | `14,0 ms` (`71 im/s`, `10³ al`) | `14,0 ms` | `6,5 ms` (`155 im/s`) | `Gaia` `5,6 ms`, `Gaia B` `2,2 ms` | Mesuré |
+| `+100 Ma` (`100000027`, 16 vues) | `6,1 ms` (`164 im/s`, `10 al`) | `8,4 ms` (`10¹⁰ al`) | `3,7 ms` (`267 im/s`) | `modele` `1,6 ms` | Mesuré |
+| `+4 Ga` (`4000000027`, 16 vues) | `7,3 ms` (`138 im/s`, `10³ al`) | `8,4 ms` (`10⁴ al`) | `3,5 ms` (`284 im/s`) | `precalcul modele` `3,4 ms` | Mesuré |
+| Ceintures repères — Kuiper (`45 UA`, `7,12e-4 al`) | `9,2 ms` (`109 im/s`) | `10,4 ms` | — | `carte 9,1 ms` (1 seul draw call GPU) | Mesuré |
+| Lentille Kerr + EHT + ciel complet : **Sgr A*** (`35 r_s`, `4,7e-5 al`) | `6,3 ms` (`158 im/s`) | `8,6 ms` | — | passe `lentille` `2,4 ms` GPU | Mesuré |
+| Lentille Kerr + EHT + ciel complet : **M87*** (`35 r_s`, `0,071 al`) | `6,0 ms` (`168 im/s`) | `7,7 ms` | — | passe `lentille` `3,0 ms` GPU | Mesuré |
+| Temps rapide `100 Ma/s` (`30 000 al`, actif `< 500 Ma`, bureau IDE chargé) | `12,54 ms` (`80 im/s`) | `22,36 ms` (CPU IDE ; GPU `8,52 ms` méd. / `12,58 ms` p95) | Arrêt `≥ 500 Ma` : `5,98 ms` (`167 im/s`), p95 `8,70 ms` | Contrôle A/B simultané sur binaire Phase 2 : `12,78 ms` méd. / `22,88 ms` p95 (zéro régression, −0,24 ms) | Mesuré |

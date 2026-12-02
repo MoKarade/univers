@@ -107,8 +107,9 @@ def _rampe(a, lo, hi):
 
 def bras_geometrie(nom, bmin, bmax, bk, rk, pin, pout, w, beta):
     """Rayon de l'axe du bras, angle d'enroulement, largeur et poids (0 à 1) pour des azimuts beta de Reid (°).
-    Portion mesurée : poids 1, bouts adoucis sur 8° pour les bras non prolongés. Prolongements : poids qui s'éteint en
-    douceur aux bornes R_PROLONGE (aucun bord net)."""
+    Portion mesurée [bmin, bmax] : poids 1 ; pour les bras non prolongés, bouts adoucis à l'extérieur de l'arc mesuré
+    sur au plus 8° (rampe bornée à la largeur de l'arc pour préserver les bras courts comme 3-kpc). Prolongements :
+    poids qui s'éteint en douceur aux bornes R_PROLONGE (aucun bord net)."""
     def axe(b):
         ps = np.radians(np.where(b <= bk, pin, pout))
         return rk * np.exp(-np.radians(b - bk) * np.tan(ps)), ps
@@ -123,7 +124,8 @@ def bras_geometrie(nom, bmin, bmax, bk, rk, pin, pout, w, beta):
                          * (1 - _rampe(ecart, *ECART_PROLONGE)))
         larg = np.where(mesure, w, np.clip(w * Rb / rk, w, 0.45))
     else:
-        poids = _rampe(beta, bmin, bmin + 8) * (1 - _rampe(beta, bmax - 8, bmax))
+        marge = min(8.0, max(1.0, float(bmax - bmin)))
+        poids = _rampe(beta, bmin - marge, bmin) * (1.0 - _rampe(beta, bmax, bmax + marge))
         larg = np.full_like(Rb, w)
     return Rb, psi, larg, poids, mesure
 
@@ -139,10 +141,12 @@ def bras(x, y):
             Rb, psi, larg, poids, mesure = bras_geometrie(nom, bmin, bmax, bk, rk, pin, pout, w, beta)
             if not (poids > 1e-3).any(): continue
             d = (R - Rb) * np.cos(psi)
-            poids = np.where(mesure, poids, PART_PROLONGE * poids)      # non mesuré : atténué
+            if nom in PROLONGES:
+                poids = np.where(mesure, poids, PART_PROLONGE * poids)      # non mesuré : atténué
             g = poids * np.exp(-0.5 * (d / larg) ** 2)
             prof = np.maximum(prof, g)
-            prol = np.maximum(prol, np.where(mesure, 0.0, g))
+            if nom in PROLONGES:
+                prol = np.maximum(prol, np.where(mesure, 0.0, g))
             sl = np.maximum(0.45 * larg, 0.08)
             bande = np.maximum(bande, poids * np.exp(-0.5 * ((d + 1.1 * larg) / sl) ** 2))
     return prof, bande, prol
