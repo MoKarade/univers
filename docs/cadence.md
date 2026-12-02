@@ -75,11 +75,29 @@ Captures comparées à l'appli d'avant, mêmes vues (3 dates × 3 distances) :
 
 Au départ (20/11) : pire 17 à 23 im/s selon la date ; temps qui défile 9 à 12. [Mesuré]
 
-## Ce qui reste
+## Ce qui ralentissait encore en Phase 1 et ce qui a été levé (Phase 2a + 2b, 30 nov. – 2 déc. 2026)
 
-- Vers 10 000 al d'aujourd'hui, la carte dessine 140 millions de points Gaia (79 M + 62 M) : 11 ms, autant à 800 × 450 qu'à
-  1600 × 900, donc limité par le nombre de points, pas par les pixels. Piste : dessiner ces points par un calcul (somme exacte
-  par pixel) au lieu du tracé de points de la carte.
-- Vers 10⁵ al dans 4 Ga : 6 millions d'étoiles du modèle sur peu de pixels, l'addition par pixel sature (16 ms).
-- Le processeur garde ~5 ms après l'attente de la carte (interface, préparation des couches) : seules deux images en vol
-  le masqueraient entièrement.
+| Goulot mesuré en Phase 1 | Avant (Phase 1, 30/11) | Correction | Après (Finale, 02/12) |
+|---|---|---|---|
+| Attente bloquante entre deux images (~5 ms CPU après la carte, `endOnce` / tampons simples) | 1 image en vol | 2 images en vol (`kFrames = 2`), tampons doublés/en anneau, barrière inter-images sans `vkDeviceWaitIdle` | Masqué en recouvrement CPU–GPU `[Mesuré]` |
+| ~140 M points Gaia vers 10 000 al (tracé de points `23,21–24,07 ms` médiane) | `23,21 ms` (`0 aj.`), `24,07 ms` (`+1 Ma`) | Activation par défaut du calcul dans une somme entière (`gaia_points.comp` / `GaiaPointsSum`) quand la carte est libre (`!partage.light`), avec repli au-dessus du seuil d'exposition et lissage continu de `fluxMin` | `12,25 ms` (`0 aj.`), `12,14 ms` (`+1 Ma`) `[Mesuré]` |
+| Saturation à 10⁵ al / +4 Ga (6 M d'étoiles du modèle sur peu de pixels) | `17,01 ms` (p95 `17,43 ms`, `59 im/s`) | Repli des sous-nuages lointains / galaxie entière à distance (`gaia.h`), tri et précalcul optimisés | `3,78 ms` (p95 `3,95 ms`, `265 im/s`) `[Mesuré]` |
+| Temps qui défile à `100 Ma/s` (`--vitesse 1e8 --horloge-reelle`, `30 000 al`) | Actif `23,68 ms` (p95 `30,52 ms`, `42 im/s`) ; arrêt `18,49 ms` | Film v3 en `pStaging_` + lecture d'avance alternée (`filmTurn`, `requestAhead(true)`), passe unique `GalaxyShapes::prepare`, cache `galIndices_` (`simulation.h`), `drawLabels` sans allocation | Actif `8,89 ms` (p95 `15,21 ms`, `113 im/s`) ; arrêt `5,53 ms` (p95 `5,70 ms`, `181 im/s`) `[Mesuré]` |
+| Lentille gravitationnelle active (`lentille.frag`, `LensPass`, `PoseAuto`) | absente sur `appli-pc` | Portage depuis `etoiles-vie` (`deviation.h`, `lentille.h`, `lentille.frag`), table RK4 parallèle (`fillTable`), sortie `lens.target` vers `screenLens` et `autoPose` | Soleil `6,71 ms` (p95 `7,35 ms`) ; Sgr A* `5,96 ms` (p95 `6,56 ms`), dont passe `lentille` `1,43–1,47 ms` GPU `[Mesuré]` |
+
+## Mesures complètes Avant / Après sur RTX 5080 (fenêtre cachée `1600×900`, carte libre) [Certain]
+
+Toutes les vues des 4 balayages (`64` points de vue de `10⁻⁵` à `10¹⁰ al`, 40 images par vue, 5 premières écartées), le trajet à `100 Ma/s` et les vues sous lentille active respectent `≤ 16,67 ms` en médiane et au 95ᵉ centile `[Mesuré]` :
+
+| Scénario / Date | Pire médiane avant (Phase 1) | Pire 95ᵉ centile avant | Pire médiane après (Finale) | Pire 95ᵉ centile après | Meilleure médiane après | Statut |
+|---|---|---|---|---|---|---|
+| Aujourd'hui (`maintenant`, 16 vues) | `23,21 ms` (`43 im/s`, `10⁴ al`) | `23,61 ms` | `12,25 ms` (`82 im/s`, `10⁴ al`) | `12,35 ms` | `5,91 ms` (`169 im/s`) | Mesuré |
+| `+1 Ma` (`1000027`, 16 vues) | `24,07 ms` (`42 im/s`, `10⁴ al`) | `25,87 ms` | `13,65 ms` (`73 im/s`, `10³ al`) | `14,01 ms` | `5,42 ms` (`184 im/s`) | Mesuré |
+| `+100 Ma` (`100000027`, 16 vues) | `12,25 ms` (`82 im/s`, `10⁻⁵ al`) | `14,58 ms` | `5,73 ms` (`175 im/s`, `10⁴ al`) | `6,18 ms` | `3,41 ms` (`293 im/s`) | Mesuré |
+| `+4 Ga` (`4000000027`, 16 vues) | `17,01 ms` (`59 im/s`, `10⁵ al`) | `17,43 ms` | `6,81 ms` (`147 im/s`, `10⁴ al`) | `7,74 ms` | `3,52 ms` (`284 im/s`) | Mesuré |
+| Temps rapide `100 Ma/s` actif (`< 500 Ma`) | `23,68 ms` (`42 im/s`) | `30,52 ms` | `8,89 ms` (`113 im/s`) | `15,21 ms` | — | Mesuré |
+| Temps rapide `100 Ma/s` arrêté (`≥ 500 Ma`) | `18,49 ms` (`54 im/s`) | `19,19 ms` | `5,53 ms` (`181 im/s`) | `5,70 ms` | — | Mesuré |
+| Lentille active : Soleil (`2e-4 al`, `0,5°`) | — | — | `6,71 ms` (`149 im/s`) | `7,35 ms` | — | Mesuré |
+| Lentille active : Sgr A* (`5,37e-5 al`, `60°`) | — | — | `5,96 ms` (`168 im/s`) | `6,56 ms` | — | Mesuré |
+
+À noter : dans `resume_cadence.py --saccades`, les 16 images `k = 40, 80, ..., 600` (à ~`400 ms`) correspondent à l'écriture disque des captures `b_NNN.ppm` par `UNIVERS_BALAYAGE` (non représentatives du rendu) `[Certain]`. Le mécanisme de pause GPU (`C:/tmp/natif/pause_carte.txt`, `carte_partagee.h`, `mesure_cadence.sh`, `pipeline/fusion/carte.py`) interrompt proprement les mesures sans lancer `univers.exe` `[Mesuré]`.

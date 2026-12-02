@@ -700,6 +700,7 @@ int runWindow(const WindowOptions& opt) {
     auto last = std::chrono::steady_clock::now();
     const auto start = last;
     int frame = 0, shown = 0;
+    uint32_t filmTurn = 0;
     // Contrôle : balayage du zoom dans un seul lancement (UNIVERS_BALAYAGE=<d0>:<d1>:<n>:<dossier>) : n vues de d0 à d1
     // années-lumière (pas égaux en logarithme), chacune après opt.testFrames images, écrites en dossier/b_NNN.ppm, avec une
     // ligne par vue (distance, pose automatique). Sert à trouver les sauts de vue et d'éclat au zoom (audit, 20/11/2026).
@@ -969,7 +970,7 @@ int runWindow(const WindowOptions& opt) {
                     const double y = shownYears, h = 1.0e3;
                     const phys::Vec3 s0 = sim.exact.position(0, y - h), s1 = sim.exact.position(0, y + h), s = sim.exact.position(0, y);
                     const double k = 3.0856775814913673e16 / (2.0 * h * kYearSeconds);      // kpc par an -> km/s
-                    if (filmGpu.update(g, filmStars, milkyWayStars.orbitsForFilm(), tExact, dir, gaPerSecond, s, {(s1.x - s0.x) * k, (s1.y - s0.y) * k, (s1.z - s0.z) * k}, gaiaOff, step, (frame & 1) == 0)) {
+                    if (filmGpu.update(g, filmStars, milkyWayStars.orbitsForFilm(), tExact, dir, gaPerSecond, s, {(s1.x - s0.x) * k, (s1.y - s0.y) * k, (s1.z - s0.z) * k}, gaiaOff, step, (filmTurn & 1u) == 0)) {
                         filmStars.lastStep = step;
                         filmGpuT = tExact;
                     }
@@ -998,7 +999,7 @@ int runWindow(const WindowOptions& opt) {
                 if (filmNeighboursOk) {
                     filmNeighbours.reload(dt);
                     if (byFilm && filmGpuNeighboursOk && filmNeighbours.covers(tExact)) {
-                        if (filmGpuNeighbours.update(g, filmNeighbours, neighbourStars.orbitsForFilm(), tExact, dir, gaPerSecond, {}, {}, gaiaOff, step, (frame & 1) == 1)) {
+                        if (filmGpuNeighbours.update(g, filmNeighbours, neighbourStars.orbitsForFilm(), tExact, dir, gaPerSecond, {}, {}, gaiaOff, step, (filmTurn & 1u) == 1)) {
                             filmNeighbours.lastStep = step;
                             filmGpuNeighboursT = tExact;
                         }
@@ -1139,7 +1140,9 @@ int runWindow(const WindowOptions& opt) {
             gaiaB.improved = sim.bestLook;
             if (!partage.light) {
                 const float fmBase = 3.0e-5f + (1.0e-4f - 3.0e-5f) * static_cast<float>(std::clamp((std::log10(std::max(sim.dist, 1.0)) - 2.0) / 1.0, 0.0, 1.0));
-                const float fm = (fmBase / static_cast<float>(std::clamp(sim.autoPose, 0.001, 1.0))) * (sim.autoPose < 0.02 ? 20.0f : 1.0f);
+                const double t = std::clamp((0.03 - sim.autoPose) / (0.03 - 0.001), 0.0, 1.0);
+                const double s = t * t * (3.0 - 2.0 * t);
+                const float fm = (fmBase / static_cast<float>(std::clamp(sim.autoPose, 0.001, 1.0))) * std::exp(static_cast<float>(s * std::log(20.0)));
                 gaia.fluxMin = fm;
                 gaiaB.fluxMin = fm;
             }
@@ -1493,7 +1496,7 @@ int runWindow(const WindowOptions& opt) {
                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         // 2. Conversion pour l'écran, puis l'interface par-dessus.
         transition(cmd, final.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
         beginPass(cmd, final.view, sc.extent);
         (lensOn ? screenLens : screen).draw(cmd, sc.extent, sim.bestLook && sim.photoExposure ? static_cast<float>(sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0f,
                                             static_cast<float>(autoPose.pose));      // étirement « photo » fondu avec le poids des objets qui règlent la pose
@@ -1539,6 +1542,7 @@ int runWindow(const WindowOptions& opt) {
         slot = 1 - slot;
 
         ++frame;
+        ++filmTurn;
         if (test && pathActive) {      // mesure du trajet : années parcourues et images, à l'horloge réelle
             if (pathFrames == 0) pathYears0 = sim.years;
             ++pathFrames;

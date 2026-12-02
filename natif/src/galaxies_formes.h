@@ -54,8 +54,8 @@ public:
             check(vkMapMemory(g.dev, ind_[r].mem, 0, VK_WHOLE_SIZE, 0, &indMap_[r]), "galaxies : dessins");
         }
         world_.resize(count);
-        for (uint32_t i = 0; i < count; ++i)
-            if (!(recs_[i].d > 0)) byZ_.push_back({i, GalaxyRenderer::zPlace(recs_[i].z)});
+        zPlaces_.resize(count);
+        for (uint32_t i = 0; i < count; ++i) zPlaces_[i] = GalaxyRenderer::zPlace(recs_[i].z);
         createPipeline(g, hdrFormat);
         ready = true;
         return true;
@@ -67,44 +67,10 @@ public:
     void prepare(const Camera& cam, const GalaxyRenderer& cat, uint32_t height) {
         if (!ready) return;
         ring_ = (ring_ + 1) % kRing;
-        if (cat.tableVersion != version_) {
-            // La table change à chaque million d'années (l'univers grandit) : seules les galaxies placées par leur décalage
-            // vers le rouge bougent alors ; celles à distance mesurée sont placées une fois. Leur place dans la table (case,
-            // fraction) est calculée une fois (byZ_) : mêmes opérations que distanceLy, mêmes distances, 10 ms -> ~1 ms.
-            const bool first = version_ == ~0ull;
-            version_ = cat.tableVersion;
-            // Distance mesurée : agrandie elle aussi par l'expansion au-delà de 10 Mal, comme le nom et le point de la galaxie
-            // (simulation.h, refreshGalaxies). Avant, la forme restait à sa place d'aujourd'hui pendant que son nom et son
-            // point s'éloignaient avec l'univers : M77 « se baladait » (Marc, 20/11/2026).
-            const double k = cat.scale;
-            parallele::pour(count, [&](uint64_t a, uint64_t b, unsigned) {
-                for (uint64_t i = a; i < b; ++i) {
-                    const Rec& r = recs_[i];
-                    if (r.d <= 0) continue;
-                    const double d = r.d > 1.0e7 ? r.d * k : r.d;
-                    world_[i] = {r.ux * d, r.uy * d, r.uz * d, d};
-                }
-            });
-            if (first) {
-                parallele::pour(count, [&](uint64_t a, uint64_t b, unsigned) {
-                    for (uint64_t i = a; i < b; ++i) {
-                        const Rec& r = recs_[i];
-                        if (r.d > 0) continue;
-                        const double d = cat.distanceLy(r.z);
-                        world_[i] = {r.ux * d, r.uy * d, r.uz * d, d};
-                    }
-                });
-            } else {
-                parallele::pour(byZ_.size(), [&](uint64_t a, uint64_t b, unsigned) {
-                    for (uint64_t j = a; j < b; ++j) {
-                        const ByZ& bz = byZ_[j];
-                        const Rec& r = recs_[bz.i];
-                        const double d = cat.distanceAt(bz.p);
-                        world_[bz.i] = {r.ux * d, r.uy * d, r.uz * d, d};
-                    }
-                });
-            }
-        }
+        const bool updateWorld = cat.tableVersion != version_;
+        const bool first = version_ == ~0ull;
+        if (updateWorld) version_ = cat.tableVersion;
+        const double k = cat.scale;
         const double pxPerRad = height / (2.0 * cam.tanHalf);
         pxPerRad_ = pxPerRad;
         auto* pos = static_cast<float*>(posMap_[ring_]);
@@ -123,6 +89,12 @@ public:
             T.wSum = 0;
             T.logSum = 0;
             for (uint32_t i = static_cast<uint32_t>(ia); i < ib; ++i) {
+                if (updateWorld) {
+                    const Rec& r = recs_[i];
+                    const double d = r.d > 0 ? (r.d > 1.0e7 ? r.d * k : r.d)
+                                             : (first ? cat.distanceLy(r.z) : cat.distanceAt(zPlaces_[i]));
+                    world_[i] = {r.ux * d, r.uy * d, r.uz * d, d};
+                }
                 const W& w = world_[i];
                 const double rx = w.x - cam.pos.x, ry = w.y - cam.pos.y, rz = w.z - cam.pos.z;
                 pos[i * 4] = static_cast<float>(rx);
@@ -276,10 +248,7 @@ public:
             recs_[static_cast<size_t>(k)].d = static_cast<float>(n);
             ++fixed;
         }
-        if (fixed) {      // les distances remplacées ne suivent plus la table des décalages vers le rouge
-            byZ_.erase(std::remove_if(byZ_.begin(), byZ_.end(), [&](const ByZ& b) { return recs_[b.i].d > 0; }), byZ_.end());
-            version_ = ~0ull;
-        }
+        if (fixed) version_ = ~0ull;
         return fixed;
     }
 
@@ -466,8 +435,7 @@ private:
         double wMax = 0, wSum = 0, logSum = 0;
     };
     std::vector<ShapeTranche> tranches_;
-    struct ByZ { uint32_t i; GalaxyRenderer::ZPlace p; };
-    std::vector<ByZ> byZ_;      // galaxies placées par leur décalage vers le rouge, et leur place dans la table des distances
+    std::vector<GalaxyRenderer::ZPlace> zPlaces_;      // place dans la table des distances (calculée une fois)
     uint64_t version_ = ~0ull;
     double pxPerRad_ = 1;
     int ring_ = 0;

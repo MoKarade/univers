@@ -426,6 +426,7 @@ bool labelWanted(const Sim& sim, const UiState& ui, const Camera& cam, int i, fl
 
 // L'astre sous la souris : le point le plus proche à moins de 16 pixels (ou sur son disque), ou -1.
 inline int pickBody(const Sim& sim, const UiState& ui, const Camera& cam, float w, float h, ImVec2 mouse) {
+    if (!ImGui::IsMousePosValid(&mouse)) return -1;
     int best = -1;
     double bestD = 1e30;
     for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i) {
@@ -516,16 +517,13 @@ inline void drawLabels(const Sim& sim, const UiState& ui, const Camera& cam, flo
     const double boostMag = 2.5 * std::log10(sim.brightnessBoost());
     std::vector<ImVec4> placed;
     // L'astre suivi d'abord, puis le survolé : ils gardent toujours leur nom, les autres s'effacent devant eux.
-    std::vector<int> order{sim.focus};
-    if (hovered >= 0 && hovered != sim.focus) order.push_back(hovered);
-    for (int i = 0; i < count; ++i)
-        if (i != sim.focus && i != hovered) order.push_back(i);
-    for (const int i : order) {
-        if (!sim.visible(i)) continue;
+    auto drawOne = [&](int i) {
+        if (i < 0 || i >= count || !sim.visible(i)) return;
         const Body& b = sim.bodies[static_cast<size_t>(i)];
-        double x = 0, y = 0;
-        if (!cam.project(sim.position(i), w, h, x, y)) continue;
         const bool isFocus = i == sim.focus, isHover = i == hovered;
+        if (!isHover && !isFocus && b.kind == Kind::Star && (sim.dist < 0.02 || sim.dist > 3000.0)) return;
+        double x = 0, y = 0;
+        if (!cam.project(sim.position(i), w, h, x, y)) return;
         const ImVec2 p{static_cast<float>(x), static_cast<float>(y)};
         const float discR = static_cast<float>(std::min(discRadiusPx(sim, cam, i, h), 3000.0));
         if (isHover && !isFocus) {      // survol : anneau fin et halo doux
@@ -533,7 +531,7 @@ inline void drawLabels(const Sim& sim, const UiState& ui, const Camera& cam, flo
             if (discR < 40.0f) dl->AddCircleFilled(p, r, theme::alpha(theme::kAccent, 0.10f), 48);      // une grande forme n'est pas voilée
             dl->AddCircle(p, r, theme::alpha(theme::kAccent, 0.85f), 48, 1.4f * ui.s);
         }
-        if (!isHover && !labelWanted(sim, ui, cam, i, w, h, x, y, boostMag)) continue;
+        if (!isHover && !labelWanted(sim, ui, cam, i, w, h, x, y, boostMag)) return;
         const char* name = b.name.c_str();
         const ImVec2 size = ImGui::CalcTextSize(name);
         const ImVec2 at{p.x + 10 * ui.s, p.y - size.y * 0.5f};
@@ -541,7 +539,7 @@ inline void drawLabels(const Sim& sim, const UiState& ui, const Camera& cam, flo
         if (!isFocus && !isHover) {
             bool overlaps = false;
             for (const ImVec4& r : placed) overlaps |= box.x < r.z && box.z > r.x && box.y < r.w && box.w > r.y;
-            if (overlaps) continue;
+            if (overlaps) return;
         }
         placed.push_back(box);
         if (isFocus) focusBrackets(dl, p, std::max(10.0f * ui.s, discR + 7.0f * ui.s), ui.s);
@@ -554,11 +552,15 @@ inline void drawLabels(const Sim& sim, const UiState& ui, const Camera& cam, flo
             const ImVec2 lp{p.x + std::max(14.0f * ui.s, discR * 0.7f + 10.0f * ui.s), p.y - ts.y * 0.5f};
             dl->AddRectFilled({lp.x - 7 * ui.s, lp.y - 2 * ui.s}, {lp.x + ts.x + 7 * ui.s, lp.y + ts.y + 2 * ui.s}, IM_COL32(8, 11, 20, 190), ts.y);
             dl->AddText(f, fs, lp, kAccent, name);
-            continue;
+            return;
         }
         dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {at.x + 1, at.y + 1}, IM_COL32(0, 0, 0, 200), name);
         dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), at, b.kind == Kind::Star ? kInkSoft : kInk, name);
-    }
+    };
+    drawOne(sim.focus);
+    if (hovered >= 0 && hovered != sim.focus) drawOne(hovered);
+    for (int i = 0; i < count; ++i)
+        if (i != sim.focus && i != hovered) drawOne(i);
 }
 
 inline std::string natureOf(const Body& b) { return b.natureLabel(); }

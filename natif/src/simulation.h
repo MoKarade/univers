@@ -1028,23 +1028,30 @@ struct Sim {
         return r;
     }
     void refreshGalaxies() {
-        if (galIndicesBuilt_ != bodies.size()) {
+        const bool centresReady = centres && centres->ready;
+        if (galIndicesBuilt_ != bodies.size() || galCentresReady_ != centresReady) {
             galIndices_.clear();
             for (size_t i = 0; i < bodies.size(); ++i)
-                if (bodies[i].kind == Kind::Galaxy) galIndices_.push_back(i);
+                if (bodies[i].kind == Kind::Galaxy) {
+                    const Body& b = bodies[i];
+                    const int ci = centresReady && b.priority < 9 ? CentresReference::indexOf(b.name) : -1;
+                    galIndices_.push_back({i, ci});
+                }
             galIndicesBuilt_ = bodies.size();
+            galCentresReady_ = centresReady;
         }
         if (galPos.size() != bodies.size()) {
             galPos.assign(bodies.size(), {0, 0, 0});
             galValid.assign(bodies.size(), 0);
         } else {
-            for (size_t i : galIndices_) { galPos[i] = {0, 0, 0}; galValid[i] = 0; }
+            for (const GalRef& gr : galIndices_) { galPos[gr.i] = {0, 0, 0}; galValid[gr.i] = 0; }
         }
         const double tGa = replayGa();
         const bool deep = deepTime();
         const Vec3 shift = sunShift();
         const double scale = galaxyScale > 0 ? galaxyScale : deep ? cosmo::scaleFactorAt(cosmology, tGa) : 1.0;
-        for (size_t i : galIndices_) {
+        for (const GalRef& gr : galIndices_) {
+            const size_t i = gr.i;
             const Body& b = bodies[i];
             if (b.nebula) {      // nébuleuse : dessinée à sa place d'aujourd'hui (nebuleuses.h), autour d'aujourd'hui seulement
                 galPos[i] = b.fixedPos;
@@ -1053,7 +1060,7 @@ struct Sim {
             }
             // Centres de référence (centres_reference.h) : Andromède, Triangle, Nuages de Magellan, en bloc le long de leur
             // centre, à toute date calculée, aujourd'hui compris (mêmes valeurs que la table unique et que leurs étoiles).
-            const int ci = centres && centres->ready && b.priority < 9 ? CentresReference::indexOf(b.name) : -1;
+            const int ci = gr.ci;
             if (ci >= 0) {
                 phys::Vec3 g;
                 bool ok = false;
@@ -1069,7 +1076,7 @@ struct Sim {
                 continue;
             }
             const int ref = i < replayRef.size() ? replayRef[i] : -1;
-            if (ref == -1 && std::sqrt(dot(b.fixedPos, b.fixedPos)) > 1.0e7) {
+            if (ref == -1 && dot(b.fixedPos, b.fixedPos) > 1.0e14) {
                 // au-delà de 10 Mal, sans mouvement calculé à part : place mesurée × facteur d'échelle, sans le déplacement du
                 // Soleil dans la Galaxie, exactement comme leur dessin (galaxies.vert, galaxies_formes.h), à toute date
                 galPos[i] = {b.fixedPos.x * scale, b.fixedPos.y * scale, b.fixedPos.z * scale};
@@ -1096,8 +1103,10 @@ struct Sim {
         galCachedFilmEnd_ = film.pret() ? film.finSureGa() : -1.0;
         galCachedBodies_ = bodies.size();
     }
-    std::vector<size_t> galIndices_;
+    struct GalRef { size_t i; int ci; };
+    std::vector<GalRef> galIndices_;
     size_t galIndicesBuilt_ = 0;
+    bool galCentresReady_ = false;
     bool galCachedValid_ = false;
     double galCachedYears_ = 0, galCachedScale_ = -1, galCachedFilmEnd_ = -1;
     const phys::fusion::Rejeu* galCachedReplay_ = nullptr;

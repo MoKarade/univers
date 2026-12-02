@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
                 saut = std::fmax(saut, std::hypot(b.x - (c.x + vx), b.y - (c.y + vy), b.z - (c.z + vz)));
                 if (g == 0) mw = std::fmax(mw, std::hypot(c.x, c.y, c.z));
             }
-        ok(saut < 1e-6 && mw < 1e-9, "centres : continus aux dates, Voie lactée à l'origine");
+        ok(saut < 1e-9 && mw < 1e-9, "centres : continus aux dates, Voie lactée à l'origine");
     }
     std::vector<float> etats(f.traceursP() * 6);
     const double tm = 0.5 * (f.debutGa() + f.finGa());

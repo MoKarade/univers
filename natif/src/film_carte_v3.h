@@ -182,8 +182,8 @@ public:
             }
             if (freed) cv_.notify_all();
         }
-        const bool pTurn = (updateCount_ & 1u) == (base_ == 0 ? 0u : 1u);
-        requestAhead(pTurn);
+        const bool pTurn = allowAhead;
+        requestAhead(true);
         ++clock_;
         // Images voulues absentes des cases : prises parmi pStaging_ (prêtes ou en cours de lecture), done_, ou lues tout de suite.
         const size_t nw = wanted.size();
@@ -191,13 +191,13 @@ public:
         std::vector<int> directP(nw, -1);
         std::vector<size_t> directBytes(nw, 0);
         std::vector<std::future<bool>> reading(nw);
-        std::vector<char> missing(nw, 0);
+        std::vector<char> missing(nw, 0), readyP(nw, 0);
         for (size_t j = 0; j < nw; ++j) {
             if (find(wanted[j]) >= 0) continue;
             if (wanted[j].k == 0) {
-                if (tryQueueReadyP(wanted[j].date, wanted, false)) continue;
+                if (hasReadyP(wanted[j].date)) { readyP[j] = 1; continue; }
                 waitFillingP(wanted[j].date);
-                if (tryQueueReadyP(wanted[j].date, wanted, false)) continue;
+                if (hasReadyP(wanted[j].date)) { readyP[j] = 1; continue; }
             }
             missing[j] = 1;
             if (!take(wanted[j], img[j])) {
@@ -206,7 +206,14 @@ public:
                     if (ps >= 0) {
                         directP[j] = ps;
                         reading[j] = std::async(std::launch::async, [this, ps, date = wanted[j].date, &directBytes, j] {
-                            return readSliceInto(date, pStaging_[static_cast<size_t>(ps)].map, static_cast<size_t>(slotBytes_[0]), directBytes[j]);
+                            std::vector<uint8_t>& scratch = directScratch_[static_cast<size_t>(ps)];
+                            if (scratch.size() < static_cast<size_t>(slotBytes_[0])) scratch.resize(static_cast<size_t>(slotBytes_[0]));
+                            size_t outBytes = 0;
+                            const bool good = readSliceInto(date, scratch.data(), scratch.size(), outBytes);
+                            if (good && outBytes > 0)
+                                std::memcpy(pStaging_[static_cast<size_t>(ps)].map, scratch.data(), outBytes);
+                            directBytes[j] = outBytes;
+                            return good;
                         });
                         continue;
                     }
@@ -233,19 +240,50 @@ public:
             }
             if (!okRead) complete = false;
         }
-        if (!complete) return false;
-        for (size_t j = 0; j < nw; ++j) {
-            if (!missing[j]) continue;
-            if (directP[j] >= 0) {
-                if (!tryQueueReadyP(wanted[j].date, wanted, false)) return false;
-            } else if (place(g, wanted[j], img[j], wanted, false) < 0) {
-                return false;
+        if (!complete) {
+            std::lock_guard<std::mutex> l(m_);
+            for (size_t j = 0; j < nw; ++j) {
+                if (!missing[j] || directP[j] >= 0 || img[j].empty()) continue;
+                if (done_.find(wanted[j]) == done_.end()) done_[wanted[j]] = std::move(img[j]);
             }
+            return false;
+        }
+        const auto slotSnap = slot_;
+        const auto usedSnap = used_;
+        const size_t copiesSnap = copies_.size();
+        const size_t copiesKSnap = copiesK_.size();
+        const size_t pCopiesSnap = pCopies_.size();
+        const VkDeviceSize stagingUsedSnap = stagingUsed_;
+        const bool copiedSnap = copied_;
+        const long uploadsSnap = uploads;
+        bool placedAll = true;
+        for (size_t j = 0; j < nw; ++j) {
+            if (readyP[j] || directP[j] >= 0) {
+                if (!tryQueueReadyP(wanted[j].date, wanted, false)) { placedAll = false; break; }
+            } else if (missing[j]) {
+                if (place(g, wanted[j], img[j], wanted, false) < 0) { placedAll = false; break; }
+            }
+        }
+        if (!placedAll) {
+            slot_ = slotSnap;
+            used_ = usedSnap;
+            copies_.resize(copiesSnap);
+            copiesK_.resize(copiesKSnap);
+            if (pCopies_.size() > pCopiesSnap) {
+                std::lock_guard<std::mutex> l(m_);
+                for (size_t i = pCopiesSnap; i < pCopies_.size(); ++i) {
+                    PSlot& ps = pStaging_[static_cast<size_t>(pCopies_[i].pSlot)];
+                    if (ps.state == PState::Queued) ps.state = PState::Ready;
+                }
+            }
+            pCopies_.resize(pCopiesSnap);
+            stagingUsed_ = stagingUsedSnap;
+            copied_ = copiedSnap;
+            uploads = uploadsSnap;
+            return false;
         }
         for (const Key& x : wanted) used_[static_cast<size_t>(x.k)][static_cast<size_t>(find(x))] = clock_;
         // Images lues d'avance : P directement via pStaging_ (sans copie CPU, 1 max en alternance), C/M/L via staging_.
-        ++updateCount_;
-        (void)allowAhead;
         if (pTurn && pCopies_.empty()) {
             int bestPs = -1, bestDate = -1;
             {
@@ -453,6 +491,7 @@ private:
     bool hasGain_ = false, copied_ = false;
     Buffer rawP_{}, rawK_{}, ordre_{}, info_{}, gain_{}, staging_{};
     std::array<PSlot, kPStaging> pStaging_{};
+    std::array<std::vector<uint8_t>, kPStaging> directScratch_{};
     VkBuffer stateBuf_ = VK_NULL_HANDLE;
     Push push_{};
     bool hasDispatch_ = false, lastValid_ = false, ledThisFrame_ = false;
@@ -462,7 +501,6 @@ private:
     std::array<std::array<int, kMaxSlots>, kFam> slot_{};      // date dans chaque case (-1 : vide)
     std::array<std::array<long, kMaxSlots>, kFam> used_{};
     long clock_ = 0;
-    uint32_t updateCount_ = 0;
     std::vector<Key> ahead_, aheadSnapshot_;
     VkPipeline pipe_{};
     VkPipelineLayout layout_{};
@@ -563,6 +601,12 @@ private:
         used_[0][static_cast<size_t>(best)] = clock_;
         ++uploads;
         return true;
+    }
+    bool hasReadyP(int date) {
+        std::lock_guard<std::mutex> l(m_);
+        for (const PSlot& ps : pStaging_)
+            if (ps.state == PState::Ready && ps.date == date) return true;
+        return false;
     }
     bool tryQueueReadyP(int date, const std::vector<Key>& wanted, bool forAhead) {
         int pSlot = -1;
