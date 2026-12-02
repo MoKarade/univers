@@ -183,14 +183,31 @@ class TestRepriseEtColab(unittest.TestCase):
             self.assertIn('5500 Mo', r_glob)
             self.assertEqual(p_def_g.freed, 1)
 
-            # 4. Marge VRAM libre critique (< 1 500 Mo) pendant calcul actif (ma_mem = 12 000 Mo sur 16 303 Mo) -> détecté anti-TDR
+            # 4a. Calcul 20 M normal sur bureau 4K (15 430 / 16 303 Mo -> 873 Mo libres >= 384 Mo) -> autorisé !
+            def smi_20m_normal(args):
+                if '--query-compute-apps=name' in args:
+                    return 'python.exe\n'
+                if '--query-gpu=memory.used,utilization.gpu,memory.total' in args:
+                    return '15430, 98, 16303\n'
+                return ''
+
+            r_20m = carte.prise(
+                12700.0,
+                pause_fichier=no_pause,
+                smi_fn=smi_20m_normal,
+                procs_fn=lambda: ['explorer.exe', 'python.exe'],
+                mem_par_proc_fn=lambda: [(os.getpid(), 'python', 12700.0), (2001, 'chrome', 900.0)],
+            )
+            self.assertIsNone(r_20m)
+
+            # 4b. Marge VRAM libre critique (< 384 Mo) pendant calcul actif (16 000 / 16 303 Mo) -> détecté anti-TDR
             fake_cp_oom, p_def_oom, _ = make_fake_cupy()
 
             def smi_quasi_plein(args):
                 if '--query-compute-apps=name' in args:
                     return 'python.exe\n'
                 if '--query-gpu=memory.used,utilization.gpu,memory.total' in args:
-                    return '15200, 10, 16303\n'
+                    return '16000, 10, 16303\n'
                 return ''
 
             r_oom = carte.prise(
@@ -203,7 +220,7 @@ class TestRepriseEtColab(unittest.TestCase):
             )
             self.assertIsNotNone(r_oom)
             self.assertIn('VRAM libre critique', r_oom)
-            self.assertEqual(p_def_oom.freed, 1)
+            self.assertGreaterEqual(p_def_oom.freed, 1)
 
     def test_carte_jeux_pmon_et_univers_exe(self):
         with tempfile.TemporaryDirectory() as td:

@@ -89,7 +89,7 @@ PROCESSUS_SYSTEME_IGNORES: frozenset[str] = frozenset({
 MEMOIRE_PROCESSUS_AUTRE_MO = 1500.0   # 1,5 Go max pour un seul autre processus (attrape les jeux)
 MEMOIRE_AUTRES_MO = MEMOIRE_PROCESSUS_AUTRE_MO  # alias rétrocompatible
 MEMOIRE_AUTRES_TOTAL_MO = 5500.0      # plafond global des autres applis (tolère le bureau 4K Windows ~3-4 Go)
-MEMOIRE_LIBRE_MIN_MO = 1500.0         # marge libre minimale sous charge active (anti-TDR OOM 16 Go)
+MEMOIRE_LIBRE_MIN_MO = 384.0          # marge libre critique anti-TDR OOM 16 Go (28M part. ~12,7 Go + bureau 4K ~2,7 Go -> ~874 Mo libres normaux)
 UTILISATION_AUTRES_PCT = 25.0         # > 25 % GPU par un autre processus -> céder la carte
 PAUSE = os.environ.get('UNIVERS_PAUSE_FICHIER', '').strip() or 'C:/tmp/natif/pause_carte.txt'
 
@@ -436,12 +436,18 @@ def prise(
             if exacte is not None:
                 ma_mem = max(ma_mem, exacte)
 
-        # 4. Garde-fou VRAM libre minimale en calcul actif (évite tout TDR OOM sur 16 Go)
+        # 4. Garde-fou VRAM libre critique en calcul actif (évite tout TDR OOM sur 16 Go).
+        # Si le seuil est franchi, on tente d'abord de vider les blocs inutilisés du pool CuPy avant retrait.
         if ma_mem > 0.0 and mem_total > 0.0 and (mem_total - utilisee) < seuil_libre_min_mo:
-            return _retourner(
-                f'VRAM libre critique : {mem_total - utilisee:.0f} Mo libres sur {mem_total:.0f} Mo '
-                f'(seuil sécurité {seuil_libre_min_mo:.0f} Mo)'
-            )
+            if liberer and liberer_memoire_cupy(cp_module=cp_module) and smi_fn is None:
+                nvml_apres = nvml_call(mon_pid)
+                if nvml_apres is not None:
+                    utilisee = float(nvml_apres['mem_used_mo'])
+            if (mem_total - utilisee) < seuil_libre_min_mo:
+                return _retourner(
+                    f'VRAM libre critique : {mem_total - utilisee:.0f} Mo libres sur {mem_total:.0f} Mo '
+                    f'(seuil sécurité {seuil_libre_min_mo:.0f} Mo)'
+                )
 
         # 5. Plafond global de sécurité pour la somme des autres programmes (tolère le bureau 4K Windows ~3–4 Go)
         autres_mo = utilisee - ma_mem
