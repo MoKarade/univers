@@ -24,6 +24,7 @@
 #include "systeme_solaire.h"
 #include "trous_noirs_catalogue.h"
 #include "chaos.h"
+#include "gaia_dr4_donnees.h"
 #include "passe_contraint.h"
 
 namespace univers {
@@ -813,7 +814,9 @@ struct Sim {
         // Passé cosmologique contraint HESTIA/CLUES (−13,2 → −1,0 Ga, histoire_paire_fin_v17.json), jamais bloquant si absent.
         {
             const size_t cut = galaxiesPath.find_last_of("/\\");
-            passeContraint.chargerAuto(cut == std::string::npos ? std::string() : galaxiesPath.substr(0, cut));
+            const std::string dataRoot = cut == std::string::npos ? std::string() : galaxiesPath.substr(0, cut);
+            passeContraint.chargerAuto(dataRoot);
+            if (!dataRoot.empty()) gaiaDr4.charge(dataRoot);
         }
         refreshEphemeris();
         refreshGalaxies();
@@ -953,6 +956,7 @@ struct Sim {
     std::vector<Vec3> galPos;            // position de chaque galaxie à la date courante
     std::vector<char> galValid;
     PasseContraint passeContraint;       // modèle contraint HESTIA/CLUES (−13,2 → −1,0 Ga, un passé possible)
+    GaiaDr4Catalogue gaiaDr4;            // tables Gaia DR4 (ESA, 2 déc. 2026), jamais bloquant si absent
 
     bool deepTime() const { return std::fabs(years - kStartYears) > kLinearLimitYears; }
     double replayGa() const { return (years - kStartYears) / 1.0e9; }

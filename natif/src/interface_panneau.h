@@ -517,6 +517,26 @@ inline void tabUniverse(Sim& sim, UiState& ui) {
         ImGui::Spacing();
         drawConstrainedPastSection();
     }
+    if (sim.gaiaDr4.pret() && ImGui::CollapsingHeader("Gaia DR4 (ESA, 2 déc. 2026)##univ-dr4")) {
+        const Dr4Summary& s = sim.gaiaDr4.summary;
+        if (s.gaiaBinRvAfter > 0)
+            row("Vitesses radiales dans gaia.bin",
+                completude::entier(double(s.gaiaBinRvAfter)) + " (avant : " + completude::entier(double(s.gaiaBinRvBefore)) + ")",
+                "mesuré — GaiaSourceWithRv", ui.s);
+        if (s.exoplanetsRaw > 0)
+            row("Exoplanètes (DR4)",
+                completude::entier(double(s.exoplanetsConfirmed)) + " confirmées, " + completude::entier(double(s.exoplanetsCandidates)) + " candidates",
+                "mesuré & candidats — ESA 2026", ui.s);
+        if (s.nssTwoBody > 0)
+            row("Orbites deux corps (NSS)", completude::entier(double(s.nssTwoBody)) + " systèmes", "mesuré — NssTwoBodyOrbit", ui.s);
+        if (s.gravLensCombinations > 0)
+            row("Lentilles gravitationnelles fortes", completude::entier(double(s.gravLensCombinations)) + " combinaisons", "candidats — GravLens", ui.s);
+        if (s.m31Members > 0 || s.lmcMembers > 0)
+            row("Membres M31 / M33 / LMC / SMC",
+                completude::entier(double(s.m31Members)) + " / " + completude::entier(double(s.m33Members)) + " / " +
+                    completude::entier(double(s.lmcMembers)) + " / " + completude::entier(double(s.smcMembers)),
+                "mesuré — Gaia DR4", ui.s);
+    }
 }
 
 // ---------------------------------------------------------------- onglet Réglages

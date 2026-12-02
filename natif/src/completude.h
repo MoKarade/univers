@@ -91,6 +91,11 @@ struct Comptes {
     bool agrege = false;               // lumière additionnée des autres sources Gaia chargée (gaia_agrege.bin)
     uint64_t additionneesPlacees = 0;  // sources additionnées dans une case placée à sa distance (compté dans le fichier)
     double lumiereSansDistance = 0;    // part de la lumière additionnée sans distance mesurée (en-tête du fichier)
+    bool dr4Actif = false;             // tables Gaia DR4 (gaia_dr4_manifeste.json) chargées
+    uint64_t gaiaVitessesRadiales = 0; // vitesses radiales mesurées dans gaia.bin (DR4 si disponible)
+    uint64_t dr4Exoplanetes = 0;
+    uint64_t dr4Lentilles = 0;
+    uint64_t dr4NssOrbites = 0;
     uint64_t etoiles10pc = 0;
     uint64_t etoiles10pcCatalogue[3] = {};      // par catalogue d'etoiles.bin
     bool voisinageGaia = false;        // gaia.bin lu près du Soleil (ce que l'appli dessine quand Gaia est chargé)
@@ -271,6 +276,13 @@ Comptes compter(const SimT& sim, uint64_t galaxiesReleves, uint64_t etoilesGaia 
     c.structures = sim.structures.loaded;
     c.lignesFlot = sim.structures.flowLines;
     c.cometesOortModele = sim.structures.oortComets;
+    if (sim.gaiaDr4.pret()) {
+        c.dr4Actif = true;
+        c.gaiaVitessesRadiales = sim.gaiaDr4.summary.gaiaBinRvAfter;
+        c.dr4Exoplanetes = sim.gaiaDr4.summary.exoplanetsConfirmed + sim.gaiaDr4.summary.exoplanetsCandidates;
+        c.dr4Lentilles = sim.gaiaDr4.summary.gravLensCombinations;
+        c.dr4NssOrbites = sim.gaiaDr4.summary.nssTwoBody;
+    }
     if (sim.asteroidCat) {      // les comètes, quand le catalogue en contient, ne sont pas des astéroïdes
         uint64_t k = 0;
         for (uint64_t i = 0; i < sim.asteroidCat->n; ++i) k += sim.asteroidCat->isComet(static_cast<size_t>(i)) ? 1 : 0;
@@ -509,15 +521,21 @@ inline Echelle voieLactee(const Comptes& c) {
     e.mesure = c.voieLactee ? "étoiles mesurées ; galaxie dessinée par un modèle ajusté sur des mesures (3 hypothèses)"
                             : "étoiles mesurées ; la Voie lactée elle-même n'est pas dessinée";
     if (c.etoilesGaia) {
+        const double nVr = c.gaiaVitessesRadiales ? double(c.gaiaVitessesRadiales) : kGaiaVitessesRadiales;
         e.lignes = {
             {"Étoiles présentes", entier(n) + " (Gaia " + entier(double(c.etoilesGaia)) + ", catalogue principal " + entier(double(c.etoilesCatalogue[0])) + ")",
-             Nature::Mesure, "gaia.bin (Gaia DR3) et etoiles.bin"},
+             Nature::Mesure, c.dr4Actif ? "gaia.bin (enrichi Gaia DR4) et etoiles.bin" : "gaia.bin (Gaia DR3) et etoiles.bin"},
             {"Sources de Gaia DR3", sur(n, kSourcesGaiaDr3), Nature::Mesure, "ESA, Gaia DR3"},
             {"Erreur de distance, Gaia", "< 10 % (1 σ)", Nature::Mesure, "sélection parallaxe > 10 fois son erreur (pipeline/natif/gaia_telecharger.py)"},
-            {"Vitesse radiale mesurée", sur(kGaiaVitessesRadiales, double(c.etoilesGaia)) + " ; les autres : comptée nulle", Nature::Mesure,
-             "gaia.bin du 12/11/2026 (docs/gaia-voie-lactee.md)"},
+            {"Vitesse radiale mesurée", sur(nVr, double(c.etoilesGaia)) + " ; les autres : comptée nulle", Nature::Mesure,
+             c.dr4Actif ? "gaia.bin enrichi Gaia DR4 GaiaSourceWithRv (ESA, 2 déc. 2026)" : "gaia.bin du 12/11/2026 (docs/gaia-voie-lactee.md)"},
             ligneSansVitesseRadiale(c),
         };
+        if (c.dr4Actif && c.dr4NssOrbites > 0) {
+            e.lignes.push_back({"Systèmes non simples & exoplanètes (DR4)",
+                                entier(double(c.dr4NssOrbites)) + " orbites 2 corps, " + entier(double(c.dr4Exoplanetes)) + " planètes/candidats",
+                                Nature::Mesure, "ESA, Gaia DR4 (2 déc. 2026)"});
+        }
         if (c.agrege) {
             e.lignes.push_back({"Autres sources, additionnées par case (pas vues une à une)", entier(additionnees) + " sources", Nature::Mesure,
                                 "gaia_agreger.py (archive de l'ESA), 12/11/2026"});

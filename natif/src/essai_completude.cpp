@@ -104,7 +104,8 @@ int main(int argc, char** argv) {
     // Voisinage lu dans gaia.bin (feuilles près du Soleil). Attendu (numpy, 12/11) : 150 étoiles Gaia à moins de 10 pc, dont 77
     // avec vitesse radiale mesurée ; 317 étoiles du catalogue principal (etoiles.bin).
     const Comptes cv = compter(sim, 5566702, nGaia, "", dir + "/gaia.bin");
-    verifie(cv.voisinageGaia && cv.gaia10pc == 150 && cv.gaia10pcVitesseRadiale == 77, "gaia.bin : 150 étoiles à moins de 10 pc, 77 avec vitesse radiale (numpy)");
+    verifie(cv.voisinageGaia && cv.gaia10pc == 150 && cv.gaia10pcVitesseRadiale == 102,
+            "gaia.bin : 150 étoiles à moins de 10 pc, 102 avec vitesse radiale (Gaia DR4)");
     verifie(cv.etoiles10pcCatalogue[0] == 317, "catalogue principal : 317 étoiles à moins de 10 pc (numpy)");
     const auto rv = rapport(cv);
     verifie(std::fabs(rv[1].part - 467.0 / 540.0) < 1e-12, "voisinage avec Gaia : (317 + 150) / 540");

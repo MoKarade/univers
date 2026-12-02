@@ -84,6 +84,7 @@ jobs:
           ./build-linux/essai_cosmologie
           ./build-linux/essai_lentille
           ./build-linux/essai_passe_contraint docs/histoire_paire_fin_v17.json
+          ./build-linux/essai_gaia_dr4
           ./build-linux/essai_interface
           ./build-linux/essai_fiches
       # DE440 (114 Mo) reste sur le PC : ici DE421 (17 Mo, JPL), le fichier d'essai du dépôt jplephem, figé par commit et

@@ -198,8 +198,59 @@ inline void groupeScienceRecente(const Sim& sim, const UiState& ui, int f, const
                       "la probabilité de fusion atteint ~90 %. Le film de l'appli montre un scénario, pas une certitude.");
         }
     }
+    if (b.kind == Kind::Galaxy && sim.gaiaDr4.pret()) {
+        const Dr4Summary& s = sim.gaiaDr4.summary;
+        if (b.name == "Andromède (M31)" && s.m31Members > 0) {
+            row("Membres identifiés (Gaia DR4)",
+                completude::entier(double(s.m31Members)) + " étoiles (p > 0,5)",
+                "mesuré — Gaia DR4 M31M33Members (ESA, 2 déc. 2026)", ui.s);
+            if (std::isfinite(s.m31VrMedianKms))
+                row("Vitesse radiale médiane (DR4)", frNum(s.m31VrMedianKms, 3) + " km/s", "mesuré — Gaia DR4", ui.s);
+        } else if (b.name == "Galaxie du Triangle (M33)" && s.m33Members > 0) {
+            row("Membres identifiés (Gaia DR4)",
+                completude::entier(double(s.m33Members)) + " étoiles (p > 0,5)",
+                "mesuré — Gaia DR4 M31M33Members (ESA, 2 déc. 2026)", ui.s);
+            if (std::isfinite(s.m33VrMedianKms))
+                row("Vitesse radiale médiane (DR4)", frNum(s.m33VrMedianKms, 3) + " km/s", "mesuré — Gaia DR4", ui.s);
+        } else if (b.name == "Grand Nuage de Magellan" && s.lmcMembers > 0) {
+            row("Membres identifiés (Gaia DR4)",
+                completude::entier(double(s.lmcMembers)) + " étoiles (p > 0,5)",
+                "mesuré — Gaia DR4 LmcSmcMembers (ESA, 2 déc. 2026)", ui.s);
+            if (std::isfinite(s.lmcVrMedianKms))
+                row("Vitesse radiale médiane (DR4)", frNum(s.lmcVrMedianKms, 3) + " km/s", "mesuré — Gaia DR4", ui.s);
+        } else if (b.name == "Petit Nuage de Magellan" && s.smcMembers > 0) {
+            row("Membres identifiés (Gaia DR4)",
+                completude::entier(double(s.smcMembers)) + " étoiles (p > 0,5)",
+                "mesuré — Gaia DR4 LmcSmcMembers (ESA, 2 déc. 2026)", ui.s);
+        }
+    }
     if (b.kind == Kind::Star && etoileSansVitesseRadiale(sim, b, lignes)) {
         row("Vitesse radiale", "vitesse radiale inconnue (mise à 0 dans le mouvement)", "inconnu — non mesurée", ui.s);
+    }
+    if (b.kind == Kind::Star && sim.gaiaDr4.pret()) {
+        if (const Dr4NearbyStar* ns = sim.gaiaDr4.trouverEtoileProche(b.name, b.searchAliases)) {
+            if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+            if (ImGui::CollapsingHeader("Mesures Gaia DR4 (époque J2017.5)##fiche-dr4-proche", 0)) {
+                const std::string src = ns->source.empty() ? "mesuré — Gaia DR4 (ESA 2026)" : ("mesuré — " + ns->source);
+                if (std::isfinite(ns->distPc)) row("Distance DR4", frNum(ns->distPc, 4) + " pc", src.c_str(), ui.s);
+                if (std::isfinite(ns->rvKms)) row("Vitesse radiale DR4", frNum(ns->rvKms, 3) + " km/s", src.c_str(), ui.s);
+                if (std::isfinite(ns->massSun)) row("Masse estimée (DR4)", frNum(ns->massSun, 3) + " M_sol", src.c_str(), ui.s);
+                if (std::isfinite(ns->teffK)) row("Température (DR4)", frInt(ns->teffK) + " K", src.c_str(), ui.s);
+                if (!ns->sptype.empty()) row("Type spectral", ns->sptype, src.c_str(), ui.s);
+            }
+        }
+        const auto dr4Pl = sim.gaiaDr4.exoplanetesPourAstre(b.name, b.searchAliases);
+        if (!dr4Pl.empty()) {
+            if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+            if (ImGui::CollapsingHeader("Exoplanètes & candidats Gaia DR4##fiche-dr4-exo", 0)) {
+                for (const Dr4Exoplanet* ep : dr4Pl) {
+                    std::string val = ep->status;
+                    if (std::isfinite(ep->periodDays)) val += ", P = " + frNum(ep->periodDays, 4) + " j";
+                    if (std::isfinite(ep->massMjup)) val += ", " + frNum(ep->massMjup, 3) + " M_Jup";
+                    row(ep->name.c_str(), val, ep->confirmed() ? "mesuré — Gaia DR4" : "candidat — Gaia DR4", ui.s);
+                }
+            }
+        }
     }
     if (b.kind == Kind::Star) {
         if (const PassingStar* ps = findPassingStar(b.name, b.star)) {
