@@ -312,6 +312,58 @@ def verifier_version(film, t0, opts):
     os.replace(chemin + '.tmp', chemin)
 
 
+def verifier_reprise_npz(chemin):
+    """Vérifie rapidement l'intégrité d'un fichier reprise*.npz (archive ZIP lisible + clés physiques requises)."""
+    import zipfile
+    if not os.path.isfile(chemin) or not zipfile.is_zipfile(chemin):
+        return False
+    try:
+        with np.load(chemin, allow_pickle=False) as z:
+            requis = {'t', 'pos', 'vel', 'm', 'eps'}
+            if not requis.issubset(set(z.files)):
+                return False
+            _ = float(z['t'])
+            if z['pos'].ndim != 2 or z['pos'].shape[1] != 3 or z['pos'].shape[0] <= 0:
+                return False
+            if int(np.count_nonzero(~np.isfinite(z['pos']))) > 0:
+                return False
+            return True
+    except Exception:
+        return False
+
+
+def sauvegarder_reprise(dossier, t, etat_dict):
+    """Sauvegarde atomique avec copie tournante `reprise.prev.npz` pour résister à une coupure de courant."""
+    import shutil, zipfile
+    tmp = os.path.join(dossier, 'reprise.tmp.npz')
+    final = os.path.join(dossier, 'reprise.npz')
+    prev = os.path.join(dossier, 'reprise.prev.npz')
+    prev_tmp = os.path.join(dossier, 'reprise.prev.tmp.npz')
+    np.savez(tmp, t=t, **etat_dict)
+    if os.path.isfile(final) and zipfile.is_zipfile(final):
+        if os.path.exists(prev_tmp):
+            os.remove(prev_tmp)
+        try:
+            os.link(final, prev_tmp)      # instantané sur NTFS (0 octet supplémentaire avant remplacement)
+        except OSError:
+            shutil.copy2(final, prev_tmp)
+        os.replace(prev_tmp, prev)
+    os.replace(tmp, final)
+    return final
+
+
+def choisir_reprise_valide(dossier):
+    """Retourne le chemin de `reprise.npz` s'il est sain, sinon bascule automatiquement sur `reprise.prev.npz`."""
+    principal = os.path.join(dossier, 'reprise.npz')
+    secours = os.path.join(dossier, 'reprise.prev.npz')
+    if verifier_reprise_npz(principal):
+        return principal
+    if os.path.exists(principal) and verifier_reprise_npz(secours):
+        print(f'  ATTENTION : {principal} corrompu/tronqué -> bascule automatique sur {secours}', flush=True)
+        return secours
+    return principal if os.path.exists(principal) else (secours if os.path.exists(secours) else None)
+
+
 def avancer(S, t0, t1, sortie, dt_ma=0.25, releve_ma=20.0, instantane_ga=0.5, journal=None, a_chaque_releve=None, replacement=None,
             pas_rencontre_ma=None, rencontres=None):
     """Avance de t0 à t1 (Ga). Écrit journal.json (centres relatifs à la Voie lactée, énergie) et des instantanés.
@@ -361,7 +413,7 @@ def avancer(S, t0, t1, sortie, dt_ma=0.25, releve_ma=20.0, instantane_ga=0.5, jo
         if replacement and not replacement.get('fait') and t >= replacement['t'] - 1e-9: replacer(S, replacement)
         if (s + 1) % every == 0: releve(t)
         if (s + 1) % snap == 0 and s + 1 < steps:
-            np.savez(os.path.join(sortie, 'reprise.tmp.npz'), t=t, **S.etat()); os.replace(os.path.join(sortie, 'reprise.tmp.npz'), os.path.join(sortie, 'reprise.npz'))
+            sauvegarder_reprise(sortie, t, S.etat())
         S.attendre()
     return journal
 
@@ -511,8 +563,8 @@ def main():
         # (20/11/2026 : 36 minutes de calcul perdues sur un retrait). Réservé au passe : le lanceur efface la sauvegarde
         # entre ses deux passages ; un dossier de tir peut garder celle d'un autre réglage.
         t_reprise, journal0 = t_depart, None
-        f_rep, f_jou = os.path.join(sortie, 'reprise.npz'), os.path.join(sortie, 'journal.json')
-        if mode == 'passe' and os.path.exists(f_rep) and os.path.exists(f_jou):
+        f_rep, f_jou = choisir_reprise_valide(sortie), os.path.join(sortie, 'journal.json')
+        if mode == 'passe' and f_rep and os.path.exists(f_jou):
             j0 = json.load(open(f_jou, encoding='utf-8'))
             with np.load(f_rep) as z:
                 if len(z['m']) == len(p['m']) and j0['t'] and abs(j0['t'][0] - t_depart) < 1e-6:
@@ -787,10 +839,10 @@ def futur(sortie, t_fin, opts, cible):
     lactée, énergie, nombre de traceurs par galaxie, décalage appliqué à t = 0) et une image par date, img_NNNNN.f16 :
     pour chaque traceur, dans l'ordre des fichiers fournis (galaxie après galaxie), sa position RELATIVE AU CENTRE DE SA
     GALAXIE D'ORIGINE, trois nombres à virgule sur 16 bits, en kpc (précision relative 5e-4 : 4 pc à 8 kpc)."""
-    reprise = os.path.join(sortie, 'film', 'reprise.npz')
     film = os.path.join(sortie, 'film'); os.makedirs(film, exist_ok=True)
+    reprise = choisir_reprise_valide(film)
     releve_ma = float(opts.get('releve-ma', 10.0))
-    if os.path.exists(reprise) and os.path.exists(os.path.join(film, 'film.json')):      # reprise après un arrêt
+    if reprise and os.path.exists(os.path.join(film, 'film.json')):      # reprise après un arrêt
         with np.load(reprise) as z:
             p = {k: z[k] for k in ('pos', 'vel', 'm', 'eps', 'kind', 'gid', 'h_gaz', 'naissance', 'age0', 'u_gaz', 'reserve_sn') if k in z.files}; t0 = float(z['t'])
         meta = json.load(open(os.path.join(film, 'film.json'), encoding='utf-8'))

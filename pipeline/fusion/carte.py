@@ -1,28 +1,27 @@
 #!/usr/bin/env python3
-"""La carte graphique est-elle prise par Marc ? (jeu, appli Univers ou processus GPU lourd)
+"""La carte graphique est-elle prise par Marc ? (jeu, plein écran, appli lourde ou sécurité matériel)
 
-Durcissement Phase 4 (post-audit du crash pilote nvlddmkm du 28/11/2026 sur vingt-fin) :
-- Vérifie immédiatement `C:/tmp/natif/pause_carte.txt` (pause manuelle prioritaire).
-- Détecte les jeux et l'appli Univers de Marc à la fois dans les processus GPU (`nvidia-smi` / NVML)
-  et dans les processus Windows actifs (car les jeux DirectX/Vulkan n'apparaissent pas toujours
-  dans `--query-compute-apps`).
-- Applique trois garde-fous mémoire complémentaires (calibrés pour un bureau 4K Windows normal
-  qui répartit ~2,5–4,1 Go sur ~25 petits processus sans empêcher le calcul, tout en bloquant
-  immédiatement tout jeu ou approche de saturation des 16 Go de la RTX 5080) :
-  1. Seuil **par processus individuel autre** : `MEMOIRE_PROCESSUS_AUTRE_MO = 1500 Mo` (hors ce
-     calcul, `univers.exe`, `dwm.exe` et `csrss.exe`) ;
-  2. Plafond **global agrégé** des autres programmes : `MEMOIRE_AUTRES_TOTAL_MO = 5500 Mo` ;
-  3. Marge minimale de **VRAM libre totale** pendant un calcul actif (`ma_mem > 0`) :
-     `MEMOIRE_LIBRE_MIN_MO = 1500 Mo` (évite tout TDR `nvlddmkm` OOM sur 16 Go).
-- Détecte tout autre processus GPU dépassant `25 %` d'utilisation SM (`nvidia-smi pmon` / NVML).
-- Libère explicitement les pools mémoire CuPy (`free_all_blocks()` sur les pools par défaut et
-  épinglé) dès qu'une pause ou un retrait est détecté, pour rendre la VRAM immédiatement à Marc.
-- Offre une commande 1 ligne : `python carte.py --pause`, `--reprendre`, ou `--statut` (défaut).
+Durcissement Phase 4 + Pause automatique multi-signaux :
+- Distingue clairement `auto:<raison>|<horodatage>` (pause posée/levée par `gardien_univers.ps1`)
+  et pause manuelle de Marc (jamais levée automatiquement).
+- Détecte les jeux en plein écran DirectX/Vulkan/Windows via `shell32.dll!SHQueryUserNotificationState`
+  (`QUNS_BUSY=2`, `QUNS_RUNNING_D3D_FULL_SCREEN=3`), même pour un jeu inconnu.
+- Détecte les jeux, launchers, montage vidéo/3D et `UniversPC.exe` dans les processus GPU et Windows.
+- Garde-fous VRAM calibrés pour un bureau 4K Windows (~2,5–4,1 Go répartis) :
+  1. `MEMOIRE_PROCESSUS_AUTRE_MO = 1500 Mo` par processus individuel autre (hors ce calcul, `univers.exe`, `dwm.exe`, `csrss.exe`) ;
+  2. `MEMOIRE_AUTRES_TOTAL_MO = 5500 Mo` plafond global agrégé des autres programmes ;
+  3. `MEMOIRE_LIBRE_MIN_MO = 384 Mo` marge libre critique en calcul actif (avec purge CuPy préalable) ;
+  4. `UTILISATION_AUTRES_PCT = 25 %` SM par autre processus (`nvidia-smi pmon`).
+- Sécurité matériel : température GPU `> 83 °C` (`TEMP_GPU_MAX_C`) et espace disque `C:` `< 80 Go` (`ESPACE_DISQUE_MIN_GO`).
+- Libère explicitement les pools mémoire CuPy (`free_all_blocks()` défaut + épinglé) dès qu'une pause ou un retrait est déclenché.
+- Commande 1 ligne : `python carte.py --pause`, `--reprendre`, ou `--statut` (défaut).
 """
 from __future__ import annotations
 
 import argparse
+import ctypes
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -56,6 +55,12 @@ JEUX: tuple[str, ...] = (
     'flightsimulator',
     'bf2042',
     'minecraft',
+    'blender.exe',
+    'resolve.exe',
+    'premiere pro',
+    'afterfx.exe',
+    'obs64.exe',
+    'unrealengine',
 )
 
 PROCESSUS_JEUX_NOMS: tuple[str, ...] = (
@@ -75,6 +80,11 @@ PROCESSUS_JEUX_NOMS: tuple[str, ...] = (
     'rdr2.exe',
     'flightsimulator.exe',
     'bf2042.exe',
+    'blender.exe',
+    'resolve.exe',
+    'adobe premiere pro.exe',
+    'afterfx.exe',
+    'obs64.exe',
 )
 
 PROCESSUS_SYSTEME_IGNORES: frozenset[str] = frozenset({
@@ -91,7 +101,26 @@ MEMOIRE_AUTRES_MO = MEMOIRE_PROCESSUS_AUTRE_MO  # alias rétrocompatible
 MEMOIRE_AUTRES_TOTAL_MO = 5500.0      # plafond global des autres applis (tolère le bureau 4K Windows ~3-4 Go)
 MEMOIRE_LIBRE_MIN_MO = 384.0          # marge libre critique anti-TDR OOM 16 Go (28M part. ~12,7 Go + bureau 4K ~2,7 Go -> ~874 Mo libres normaux)
 UTILISATION_AUTRES_PCT = 25.0         # > 25 % GPU par un autre processus -> céder la carte
+TEMP_GPU_MAX_C = 83.0                 # sécurité thermique RTX 5080
+ESPACE_DISQUE_MIN_GO = 80.0           # sécurité espace libre volume de calcul
+DISQUE_SURVEILLE = 'C:/tmp/natif'
 PAUSE = os.environ.get('UNIVERS_PAUSE_FICHIER', '').strip() or 'C:/tmp/natif/pause_carte.txt'
+
+# SHQueryUserNotificationState (shell32.dll)
+QUNS_BUSY = 2                         # plein écran / mode jeu Windows (aussi renvoyé par l'écran verrouillé ou Lively !)
+QUNS_RUNNING_D3D_FULL_SCREEN = 3      # Direct3D / Vulkan plein écran exclusif
+
+# Processus bureau/coque/navigateur/fond animé qui peuvent provoquer QUNS=2 sans être un jeu
+PROCESSUS_BUREAU_PLEIN_ECRAN: frozenset[str] = frozenset({
+    'explorer', 'explorer.exe', 'lockapp', 'lockapp.exe', 'logonui', 'logonui.exe',
+    'searchhost', 'searchhost.exe', 'shellexperiencehost', 'shellexperiencehost.exe',
+    'lively', 'lively.exe', 'lively.ui.winui', 'lively.ui.winui.exe',
+    'chrome', 'chrome.exe', 'msedge', 'msedge.exe', 'firefox', 'firefox.exe',
+    'antigravity', 'antigravity.exe', 'code', 'code.exe',
+    'windowsterminal', 'windowsterminal.exe', 'pwsh', 'pwsh.exe',
+    'powershell', 'powershell.exe', 'cmd', 'cmd.exe', 'conhost', 'conhost.exe',
+    'python', 'python.exe', 'taskmgr', 'taskmgr.exe', 'dwm', 'dwm.exe',
+})
 
 _NO_WIN = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -135,27 +164,142 @@ def liberer_memoire_cupy(cp_module=None) -> bool:
     return libere
 
 
-def poser_pause(raison: str = 'pause demandée par Marc', chemin: str = PAUSE) -> str:
-    """Écrit atomiquement le fichier de pause GPU (`C:/tmp/natif/pause_carte.txt`)."""
+def lire_etat_pause(chemin: str = PAUSE) -> dict:
+    """Lit `pause_carte.txt` et distingue `libre`, `auto` (`auto:<raison>|<horodatage>`) et `manuel`."""
+    if not chemin or not os.path.exists(chemin):
+        return {'actif': False, 'mode': 'libre', 'raison': '', 'horodatage': '', 'brut': ''}
+    try:
+        with open(chemin, encoding='utf-8', errors='replace') as f:
+            brut = f.read().strip()
+    except OSError:
+        brut = ''
+    premiere = brut.splitlines()[0].strip() if brut else ''
+    if premiere.startswith('auto:'):
+        corps = premiere[5:]
+        if '|' in corps:
+            raison, horodatage = corps.rsplit('|', 1)
+        else:
+            raison, horodatage = corps, ''
+        return {
+            'actif': True,
+            'mode': 'auto',
+            'raison': raison.strip() or 'activité détectée',
+            'horodatage': horodatage.strip(),
+            'brut': brut,
+        }
+    return {
+        'actif': True,
+        'mode': 'manuel',
+        'raison': premiere or 'pause manuelle',
+        'horodatage': '',
+        'brut': brut,
+    }
+
+
+def poser_pause(raison: str = 'pause demandée par Marc', chemin: str = PAUSE, *, auto: bool = False) -> str:
+    """Écrit atomiquement le fichier de pause GPU (`C:/tmp/natif/pause_carte.txt`).
+
+    Si `auto=True`, écrit le préfixe `auto:<raison>|<horodatage>` et ne remplace JAMAIS une pause manuelle existante.
+    """
+    if auto:
+        etat = lire_etat_pause(chemin)
+        if etat['actif'] and etat['mode'] == 'manuel':
+            return chemin
     dossier = os.path.dirname(os.path.abspath(chemin))
     if dossier:
         os.makedirs(dossier, exist_ok=True)
     tmp = chemin + '.tmp'
     horodatage = time.strftime('%Y-%m-%dT%H:%M:%S')
+    r_clean = raison.replace('\n', ' ').replace('|', '/').strip()
+    ligne = f'auto:{r_clean}|{horodatage}\n' if auto else f'{horodatage} {r_clean}\n'
     with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
-        f.write(f'{horodatage} {raison.strip()}\n')
+        f.write(ligne)
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, chemin)
     return chemin
 
 
-def lever_pause(chemin: str = PAUSE) -> bool:
-    """Supprime le fichier de pause GPU s'il existe. Retourne True s'il existait."""
-    if os.path.exists(chemin):
-        os.remove(chemin)
-        return True
-    return False
+def lever_pause(chemin: str = PAUSE, *, seulement_si_auto: bool = False) -> bool:
+    """Supprime le fichier de pause GPU. Si `seulement_si_auto=True`, ne touche JAMAIS à une pause manuelle."""
+    if not chemin or not os.path.exists(chemin):
+        return False
+    if seulement_si_auto:
+        etat = lire_etat_pause(chemin)
+        if etat['mode'] != 'auto':
+            return False
+    os.remove(chemin)
+    return True
+
+
+def _nom_processus_pid_windows(pid: int) -> str:
+    """Retourne le nom (minuscules) du processus Windows pour `pid`, ou chaîne vide."""
+    if os.name != 'nt' or pid <= 0:
+        return ''
+    try:
+        out = _run_text(['tasklist', '/FI', f'PID eq {pid}', '/FO', 'CSV', '/NH'], timeout=5)
+        for ligne in out.splitlines():
+            l = ligne.strip()
+            if l.startswith('"'):
+                fin = l.find('"', 1)
+                if fin > 1:
+                    return l[1:fin].lower()
+    except Exception:
+        pass
+    return ''
+
+
+def detecter_plein_ecran_windows() -> str | None:
+    """Détecte un jeu plein écran DirectX/Vulkan via `shell32.dll!SHQueryUserNotificationState`.
+
+    - `QUNS_RUNNING_D3D_FULL_SCREEN (3)` : plein écran exclusif D3D/Vulkan -> jeu détecté immédiatement.
+    - `QUNS_BUSY (2)` : filtré par la fenêtre au premier plan (`GetForegroundWindow`) pour ignorer
+      l'écran verrouillé (`fg_pid == 0`), Lively Wallpaper, le bureau ou un navigateur (évite les faux
+      positifs qui bloqueraient le calcul nocturne).
+    """
+    if os.name != 'nt':
+        return None
+    try:
+        state = ctypes.c_int(0)
+        hr = ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
+        if hr != 0:
+            return None
+        if state.value == QUNS_RUNNING_D3D_FULL_SCREEN:
+            return 'application plein écran DirectX/Vulkan détectée (QUNS=3)'
+        if state.value == QUNS_BUSY:
+            hwnd = ctypes.windll.user32.GetForegroundWindow()
+            if not hwnd:
+                return None      # écran verrouillé / aucune fenêtre au premier plan
+            fg_pid = ctypes.c_ulong(0)
+            ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(fg_pid))
+            if fg_pid.value <= 0:
+                return None
+            nom = _nom_processus_pid_windows(int(fg_pid.value))
+            if not nom or nom in PROCESSUS_BUREAU_PLEIN_ECRAN:
+                return None
+            return f'application plein écran active ({nom}, QUNS=2)'
+    except Exception:
+        return None
+    return None
+
+
+def verifier_espace_disque_libre(
+    chemin: str = DISQUE_SURVEILLE,
+    seuil_go: float = ESPACE_DISQUE_MIN_GO,
+    disk_usage_fn: Callable = shutil.disk_usage,
+) -> tuple[bool, float]:
+    """Retourne `(ok, libre_gio)` pour le volume de `chemin`."""
+    cible = os.path.abspath(chemin)
+    while not os.path.exists(cible):
+        parent = os.path.dirname(cible)
+        if parent == cible:
+            break
+        cible = parent
+    try:
+        libre_go = disk_usage_fn(cible).free / (1024 ** 3)
+        return libre_go >= seuil_go, libre_go
+    except Exception:
+        return True, -1.0
 
 
 def memoire_de(pid: int) -> float | None:
@@ -238,7 +382,7 @@ def _lister_processus_windows() -> list[str]:
 
 
 def detecter_jeu_dans_noms(noms_texte: str, processus_actifs: Iterable[str] = ()) -> str | None:
-    """Détecte un jeu ou l'appli UniversPC.exe dans la sortie GPU ou la liste de processus."""
+    """Détecte un jeu, appli lourde vidéo/3D ou UniversPC.exe dans la sortie GPU ou la liste de processus."""
     bas = (noms_texte or '').lower()
     for motif in JEUX:
         if motif in bas:
@@ -313,6 +457,11 @@ def _requete_nvml(mon_pid: int) -> dict | None:
             h = pynvml.nvmlDeviceGetHandleByIndex(0)
             mem = pynvml.nvmlDeviceGetMemoryInfo(h)
             util = pynvml.nvmlDeviceGetUtilizationRates(h)
+            temp_c = 0.0
+            try:
+                temp_c = float(pynvml.nvmlDeviceGetTemperature(h, 0))
+            except Exception:
+                pass
             noms: list[str] = []
             procs_vram: list[tuple[int, str, float]] = []
             for fn_name in ('nvmlDeviceGetComputeRunningProcesses', 'nvmlDeviceGetGraphicsRunningProcesses'):
@@ -335,6 +484,7 @@ def _requete_nvml(mon_pid: int) -> dict | None:
                 'mem_used_mo': mem.used / (1024 ** 2),
                 'mem_total_mo': mem.total / (1024 ** 2),
                 'gpu_util_pct': float(util.gpu),
+                'temp_c': temp_c,
                 'procs_vram': procs_vram,
             }
         finally:
@@ -347,34 +497,44 @@ def prise(
     memoire_a_moi_mo: float = 0.0,
     *,
     pause_fichier: str | None = None,
+    ignorer_fichier_pause: bool = False,
     seuil_proc_mo: float = MEMOIRE_PROCESSUS_AUTRE_MO,
     seuil_total_mo: float = MEMOIRE_AUTRES_TOTAL_MO,
     seuil_libre_min_mo: float = MEMOIRE_LIBRE_MIN_MO,
     seuil_util_pct: float = UTILISATION_AUTRES_PCT,
+    seuil_temp_c: float = TEMP_GPU_MAX_C,
+    seuil_disque_go: float = ESPACE_DISQUE_MIN_GO,
+    disque_chemin: str = DISQUE_SURVEILLE,
     liberer: bool = True,
     cp_module=None,
     smi_fn: Callable[[list[str]], str] | None = None,
     procs_fn: Callable[[], list[str]] | None = None,
+    plein_ecran_fn: Callable[[], str | None] | None = None,
+    disk_usage_fn: Callable | None = None,
     mem_pid_fn: Callable[[int], float | None] | None = None,
     mem_essais_fn: Callable[[], float] | None = None,
     mem_par_proc_fn: Callable[[], list[tuple[int, str, float]]] | None = None,
     nvml_fn: Callable[[int], dict | None] | None = None,
 ) -> str | None:
-    """Rend la raison (texte) si Marc utilise la carte, sinon None.
-
-    En cas de détection (pause manuelle, jeu, processus > 1,5 Go, total autres > 5,5 Go,
-    VRAM libre < 1,5 Go en calcul actif, ou GPU > 25 % par un autre processus), libère les pools
-    CuPy si `liberer=True` et CuPy est chargé.
-    """
+    """Rend la raison (texte) si Marc utilise la carte ou si une sécurité matériel s'active, sinon None."""
     chemin_pause = PAUSE if pause_fichier is None else pause_fichier
-    if chemin_pause and os.path.exists(chemin_pause):
+    if not ignorer_fichier_pause and chemin_pause and os.path.exists(chemin_pause):
         if liberer:
             liberer_memoire_cupy(cp_module=cp_module)
-        return f'pause demandée ({chemin_pause})'
+        etat_p = lire_etat_pause(chemin_pause)
+        if etat_p['mode'] == 'auto':
+            return f"pause automatique ({etat_p['raison']}, {chemin_pause})"
+        return f"pause demandée ({etat_p['raison']}, {chemin_pause})"
 
     mon_pid = os.getpid()
     smi_call = _smi if smi_fn is None else smi_fn
     procs_call = _lister_processus_windows if procs_fn is None else procs_fn
+    plein_ecran_call = (
+        plein_ecran_fn
+        if plein_ecran_fn is not None
+        else ((lambda: None) if smi_fn is not None else detecter_plein_ecran_windows)
+    )
+    disk_call = shutil.disk_usage if disk_usage_fn is None else disk_usage_fn
     mem_pid_call = memoire_de if mem_pid_fn is None else mem_pid_fn
     mem_essais_call = memoire_des_essais if mem_essais_fn is None else mem_essais_fn
     mem_par_proc_call = memoire_par_processus_windows if mem_par_proc_fn is None else mem_par_proc_fn
@@ -386,7 +546,18 @@ def prise(
         return raison
 
     try:
-        # 1. Processus Windows connus (attrape aussi les jeux DX12/Vulkan absents de compute-apps)
+        # 0. Plein écran DirectX / Vulkan / Jeu Windows (attrape tout jeu inconnu)
+        pe = plein_ecran_call()
+        if pe:
+            return _retourner(pe)
+
+        # 0b. Sécurité espace disque (< 80 Go sur le volume de calcul)
+        if seuil_disque_go > 0:
+            ok_disk, libre_go = verifier_espace_disque_libre(disque_chemin, seuil_disque_go, disk_usage_fn=disk_call)
+            if not ok_disk:
+                return _retourner(f'espace disque critique : {libre_go:.1f} Go libres (< {seuil_disque_go:.0f} Go)')
+
+        # 1. Processus Windows connus (attrape aussi les jeux DX12/Vulkan et montage vidéo/3D)
         proc_actifs = procs_call()
         jeu_proc = detecter_jeu_dans_noms('', proc_actifs)
         if jeu_proc:
@@ -395,20 +566,35 @@ def prise(
         # 2. Métriques GPU globales (NVML si dispo et non mocké via smi_fn, sinon nvidia-smi)
         nvml_info = nvml_call(mon_pid) if smi_fn is None else None
         mem_total = 0.0
+        temp_c = 0.0
         procs_vram_nvml: list[tuple[int, str, float]] = []
         if nvml_info is not None:
             noms = nvml_info['noms']
             utilisee = float(nvml_info['mem_used_mo'])
             mem_total = float(nvml_info.get('mem_total_mo') or 0.0)
-            gpu_util = float(nvml_info['gpu_util_pct'])
+            temp_c = float(nvml_info.get('temp_c') or 0.0)
             procs_vram_nvml = list(nvml_info.get('procs_vram') or [])
         else:
             noms = smi_call(['--query-compute-apps=name', '--format=csv,noheader'])
-            ligne_gpu = smi_call(['--query-gpu=memory.used,utilization.gpu,memory.total', '--format=csv,noheader,nounits']).strip()
+            ligne_gpu = smi_call([
+                '--query-gpu=memory.used,utilization.gpu,memory.total',
+                '--format=csv,noheader,nounits',
+            ]).strip()
             champs = [c.strip() for c in ligne_gpu.split(',') if c.strip()]
             utilisee = float(champs[0].split()[0])
-            gpu_util = float(champs[1].split()[0]) if len(champs) >= 2 else 0.0
             mem_total = float(champs[2].split()[0]) if len(champs) >= 3 else 0.0
+            try:
+                t_out = smi_call(['--query-gpu=temperature.gpu', '--format=csv,noheader,nounits']).strip()
+                if t_out and ',' not in t_out:
+                    val_t = float(t_out.split()[0])
+                    if 0.0 < val_t <= 150.0:
+                        temp_c = val_t
+            except Exception:
+                temp_c = 0.0
+
+        # 2b. Sécurité thermique GPU (> 83 °C)
+        if seuil_temp_c > 0 and temp_c > seuil_temp_c:
+            return _retourner(f'température GPU élevée : {temp_c:.0f} °C (seuil {seuil_temp_c:.0f} °C)')
 
         jeu_gpu = detecter_jeu_dans_noms(noms)
         if jeu_gpu:
@@ -437,7 +623,6 @@ def prise(
                 ma_mem = max(ma_mem, exacte)
 
         # 4. Garde-fou VRAM libre critique en calcul actif (évite tout TDR OOM sur 16 Go).
-        # Si le seuil est franchi, on tente d'abord de vider les blocs inutilisés du pool CuPy avant retrait.
         if ma_mem > 0.0 and mem_total > 0.0 and (mem_total - utilisee) < seuil_libre_min_mo:
             if liberer and liberer_memoire_cupy(cp_module=cp_module) and smi_fn is None:
                 nvml_apres = nvml_call(mon_pid)
@@ -463,8 +648,7 @@ def prise(
                 f'(plafond global {seuil_total_mo:.0f} Mo)'
             )
 
-        # 6. Seuil d'utilisation GPU par un autre processus (> 25 % SM via pmon ; le taux global seul
-        # fluctue entre 20 et 40 % sur le bureau Windows 4K/Lively sans qu'un jeu tourne).
+        # 6. Seuil d'utilisation GPU par un autre processus (> 25 % SM via pmon)
         if smi_fn is not None or nvml_info is None:
             try:
                 pmon_out = smi_call(['pmon', '-c', '1'])
@@ -484,23 +668,37 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description='Vérifie ou contrôle la disponibilité GPU pour les calculs Univers.')
     grp = ap.add_mutually_exclusive_group()
     grp.add_argument('--pause', nargs='?', const='pause demandée par Marc', metavar='RAISON',
-                     help='Pose C:/tmp/natif/pause_carte.txt pour mettre les calculs GPU en pause immédiatement')
+                     help='Pose une pause manuelle dans pause_carte.txt')
+    grp.add_argument('--pause-auto', nargs='?', const='activité GPU détectée', metavar='RAISON',
+                     help='Pose une pause automatique (auto:<raison>|<date>) sans écraser une pause manuelle')
     grp.add_argument('--reprendre', action='store_true',
-                     help='Supprime C:/tmp/natif/pause_carte.txt pour autoriser la reprise')
+                     help='Supprime pause_carte.txt (pause manuelle ou auto)')
+    grp.add_argument('--reprendre-auto', action='store_true',
+                     help='Supprime pause_carte.txt UNIQUEMENT si pause automatique (ne touche pas aux pauses manuelles)')
     grp.add_argument('--statut', action='store_true', help="Affiche libre ou la raison d'occupation (défaut)")
+    grp.add_argument('--verifier-capteurs', action='store_true',
+                     help='Vérifie jeux/plein-écran/GPU/temp/disque en ignorant pause_carte.txt (pour le gardien)')
     ap.add_argument('--fichier-pause', default=PAUSE, help='Chemin du fichier de pause (défaut : C:/tmp/natif/pause_carte.txt)')
     args = ap.parse_args(argv)
 
     if args.pause is not None:
-        chemin = poser_pause(args.pause, chemin=args.fichier_pause)
-        print(f'pause posée : {chemin}')
+        chemin = poser_pause(args.pause, chemin=args.fichier_pause, auto=False)
+        print(f'pause manuelle posée : {chemin}')
+        return 0
+    if args.pause_auto is not None:
+        chemin = poser_pause(args.pause_auto, chemin=args.fichier_pause, auto=True)
+        print(f'pause automatique posée : {chemin}')
         return 0
     if args.reprendre:
-        etait = lever_pause(chemin=args.fichier_pause)
+        etait = lever_pause(chemin=args.fichier_pause, seulement_si_auto=False)
         print('pause levée' if etait else 'aucune pause active')
         return 0
+    if args.reprendre_auto:
+        etait = lever_pause(chemin=args.fichier_pause, seulement_si_auto=True)
+        print('pause auto levée' if etait else 'inchangé (absent ou pause manuelle)')
+        return 0
 
-    r = prise(pause_fichier=args.fichier_pause)
+    r = prise(pause_fichier=args.fichier_pause, ignorer_fichier_pause=args.verifier_capteurs)
     print(r or 'libre')
     return 1 if r else 0
 

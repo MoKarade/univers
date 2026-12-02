@@ -24,6 +24,7 @@ param(
     [switch]$Basculer,
     [switch]$Pause,
     [switch]$Reprendre,
+    [switch]$ReparerSiCorrompu,
     [switch]$VeilleurInterne,
     [switch]$SansGpu,
     [string]$Sortie = 'C:\tmp\natif\vingt-fin',
@@ -35,6 +36,8 @@ param(
     [double]$FinGa = 10.0,
     [int]$SauvegardeMa = 14,
     [double]$PasRencontreMa = 0.0625,
+    [int]$MaxCrashsConsecutifs = 5,
+    [int]$MaxJournalMo = 50,
     [bool]$ChangerCode = $true,
     [string]$RaisonPause = 'pause demandee par Marc'
 )
@@ -51,6 +54,7 @@ $CartePy = Join-Path $Ici 'carte.py'
 $LanceurSh = Join-Path $Ici 'lancer_rencontre.sh'
 $FilmDir = Join-Path $Sortie 'film'
 $RepriseNpz = Join-Path $FilmDir 'reprise.npz'
+$ReprisePrevNpz = Join-Path $FilmDir 'reprise.prev.npz'
 $FilmJson = Join-Path $FilmDir 'film.json'
 $CodeJson = Join-Path $FilmDir 'code.json'
 $JournalTxt = Join-Path $Sortie 'journal.txt'
@@ -59,10 +63,84 @@ $PidVeilleur = Join-Path $Sortie 'reprise_veilleur.pid'
 
 function Write-Journal([string]$Message) {
     $ligne = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $Message"
-    Write-Output $ligne
+    Write-Host $ligne
     if (Test-Path -LiteralPath $Sortie) {
+        if ((Test-Path -LiteralPath $LogVeilleur) -and ((Get-Item -LiteralPath $LogVeilleur).Length -gt (5 * 1024 * 1024))) {
+            Move-Item -LiteralPath $LogVeilleur -Destination "$LogVeilleur.prev" -Force
+        }
         Add-Content -LiteralPath $LogVeilleur -Value $ligne -Encoding utf8
     }
+}
+
+function Invoke-RotationJournal {
+    $seuilOctets = [int64]$MaxJournalMo * 1024 * 1024
+    if ((Test-Path -LiteralPath $JournalTxt) -and ((Get-Item -LiteralPath $JournalTxt).Length -gt $seuilOctets)) {
+        $prev = Join-Path $Sortie 'journal.prev.txt'
+        Move-Item -LiteralPath $JournalTxt -Destination $prev -Force
+        Write-Journal "Rotation de journal.txt (> ${MaxJournalMo} Mo) -> journal.prev.txt"
+    }
+}
+
+function Write-AvancementSecurite([string]$Etat, [string]$Detail) {
+    try {
+        if (-not (Test-Path -LiteralPath $AvancementDir)) {
+            New-Item -ItemType Directory -Path $AvancementDir -Force | Out-Null
+        }
+        $dst = Join-Path $AvancementDir 'groupe_local.txt'
+        $tmp = "$dst.tmp"
+        $ts = Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'
+        $contenu = @(
+            'nom=Groupe local : cinq galaxies, du passe a la fusion'
+            'fait=0'
+            "total=$(Format-Invariant $FinGa)"
+            'unite=milliards d annees'
+            "debut=$ts"
+            "maj=$ts"
+            "etat=$Etat"
+            "detail=$Detail"
+        ) -join "`n"
+        [System.IO.File]::WriteAllText($tmp, "$contenu`n", [System.Text.UTF8Encoding]::new($false))
+        Move-Item -LiteralPath $tmp -Destination $dst -Force
+    } catch {}
+}
+
+function Test-RepriseZipValide([string]$Chemin) {
+    if (-not (Test-Path -LiteralPath $Chemin)) { return $false }
+    $pyCmd = if (Test-Path -LiteralPath $PythonExe) { $PythonExe } else { 'python' }
+    $pyCode = @'
+import sys, zipfile, numpy as np
+p = sys.argv[1]
+if not zipfile.is_zipfile(p): sys.exit(1)
+try:
+    with np.load(p, allow_pickle=False) as z:
+        assert {'t', 'pos', 'vel', 'm', 'eps'}.issubset(set(z.files))
+        _ = float(z['t'])
+        assert z['pos'].ndim == 2 and z['pos'].shape[1] == 3 and z['pos'].shape[0] > 0
+except Exception:
+    sys.exit(1)
+sys.exit(0)
+'@
+    & $pyCmd -B -c $pyCode $Chemin *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Repair-RepriseSiCorrompu {
+    if (Test-RepriseZipValide $RepriseNpz) {
+        return $true
+    }
+    if (Test-RepriseZipValide $ReprisePrevNpz) {
+        if (Test-Path -LiteralPath $RepriseNpz) {
+            $corrupt = Join-Path $FilmDir ("reprise.corrompu.{0}.npz" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+            Move-Item -LiteralPath $RepriseNpz -Destination $corrupt -Force
+            Write-Journal "ALERTE reprise.npz corrompu archive -> $corrupt"
+        }
+        Copy-Item -LiteralPath $ReprisePrevNpz -Destination "$RepriseNpz.tmp" -Force
+        Move-Item -LiteralPath "$RepriseNpz.tmp" -Destination $RepriseNpz -Force
+        Write-Journal 'RECUPERATION : reprise.prev.npz restaure en reprise.npz.'
+        return $true
+    }
+    Write-Journal 'ERREUR CRITIQUE : ni reprise.npz ni reprise.prev.npz ne sont valides.'
+    return $false
 }
 
 function Invoke-Pause {
@@ -210,6 +288,7 @@ function Invoke-VeilleurInterne {
     Set-Content -LiteralPath $PidVeilleur -Value $PID -Encoding ascii
     Write-Journal "Veilleur Phase 4 demarre (PID=$PID, sortie=$Sortie, fin=+$(Format-Invariant $FinGa) Ga, sauvegarde=${SauvegardeMa} Ma, pas_rencontre=$(Format-Invariant $PasRencontreMa) Ma)"
 
+    $crashsConsecutifs = 0
     try {
         while ($true) {
             if ((Test-Path -LiteralPath $JournalTxt) -and (Select-String -LiteralPath $JournalTxt -Pattern 'film termin' -Quiet -ErrorAction SilentlyContinue)) {
@@ -217,7 +296,8 @@ function Invoke-VeilleurInterne {
                 break
             }
 
-            # Attendre que la carte soit libre (2 verifications espacees de 15 s au demarrage, puis 60 s apres retrait)
+            Invoke-RotationJournal
+
             $statut = & $PythonExe -B $CartePy --statut --fichier-pause $PauseFichier 2>&1
             if ($LASTEXITCODE -ne 0) {
                 Write-Journal "Attente carte libre ($statut)..."
@@ -225,12 +305,19 @@ function Invoke-VeilleurInterne {
                 continue
             }
 
+            if (-not (Repair-RepriseSiCorrompu)) {
+                Write-AvancementSecurite 'échec' 'Sauvegarde reprise.npz et reprise.prev.npz invalides : arret securite.'
+                break
+            }
+
             Remove-Item -LiteralPath (Join-Path $Sortie 'lanceur.pid') -ErrorAction SilentlyContinue
             Write-Journal "Carte libre : lancement de lancer_rencontre.sh $Sortie"
+            $tDebut = Get-Date
             $lanceurPosix = ($LanceurSh -replace '\\', '/')
             $sortiePosix = ($Sortie -replace '\\', '/')
             & $BashExe $lanceurPosix $sortiePosix
             $code = $LASTEXITCODE
+            $dureeS = ((Get-Date) - $tDebut).TotalSeconds
 
             if ($code -eq 0) {
                 Write-Journal 'lancer_rencontre.sh termine avec code 0.'
@@ -238,15 +325,30 @@ function Invoke-VeilleurInterne {
             }
             if ($code -eq 4) {
                 Write-Journal 'ARRET code 4 : version de code refusee (verifier film/code.json ou UNIVERS_CHANGER_CODE=1).'
+                Write-AvancementSecurite 'échec' 'Version de code refusee (code 4) : verifier film/code.json.'
                 break
             }
             if ($code -eq 3) {
+                $crashsConsecutifs = 0
                 Write-Journal 'Retrait propre (code 3 : jeu/pause/VRAM). Nouvelle verification dans 60 s.'
                 Start-Sleep -Seconds 60
                 continue
             }
-            Write-Journal "Arret inattendu (code $code). Pause de securite 180 s avant verification."
-            Start-Sleep -Seconds 180
+
+            if ($dureeS -gt 120) {
+                $crashsConsecutifs = 1
+            } else {
+                $crashsConsecutifs++
+            }
+            if ($crashsConsecutifs -ge $MaxCrashsConsecutifs) {
+                $msg = "Arret securite anti-boucle apres $crashsConsecutifs crashs consecutifs (dernier code=$code)."
+                Write-Journal $msg
+                Write-AvancementSecurite 'échec' $msg
+                break
+            }
+            $attenteS = [int]([math]::Min(960, 60 * [math]::Pow(2, $crashsConsecutifs - 1)))
+            Write-Journal "Arret inattendu (code $code, crash $crashsConsecutifs/$MaxCrashsConsecutifs). Backoff ${attenteS} s."
+            Start-Sleep -Seconds $attenteS
         }
     } finally {
         Remove-Item -LiteralPath $PidVeilleur -ErrorAction SilentlyContinue
@@ -371,6 +473,10 @@ if ($Pause) {
 if ($Reprendre) {
     Invoke-Reprendre
     exit 0
+}
+if ($ReparerSiCorrompu) {
+    $okRep = Repair-RepriseSiCorrompu
+    exit $(if ($okRep) { 0 } else { 1 })
 }
 if ($Verifier) {
     $ok = Test-Prerequis -SkipGpu:$SansGpu
