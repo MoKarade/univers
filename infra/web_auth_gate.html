@@ -4,104 +4,244 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#05070d">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#02030a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="./manifest.json">
 <title>Univers — Accès privé</title>
 <style>
   :root {
-    --bg: #05070d;
-    --panel: #0e1422;
-    --border: #25324a;
+    --scene: #02030a;
+    --glass: rgba(10, 14, 28, 0.68);
+    --line: rgba(233, 237, 245, 0.14);
+    --line-strong: rgba(233, 237, 245, 0.28);
     --text: #eef3fb;
-    --muted: #9eb0cc;
-    --accent: #56b4e9;
-    --ok: #009e73;
+    --muted: #98a6bf;
+    --ice: #56b4e9;
+    --amber: #e69f00;
+    --ok: #35c69a;
     --warn: #e69f00;
-    --err: #d55e00;
+    --err: #ff8a4c;
+    --sans: "Jost", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
   }
-  * { box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; width: 100%; height: 100%;
-    background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--scene);
+    color: var(--text);
+    font: 400 14px/1.45 var(--sans);
     -webkit-font-smoothing: antialiased;
+    overflow: hidden;
   }
   .gate {
+    position: relative;
     min-height: 100dvh;
-    display: flex; align-items: center; justify-content: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
              calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
-    background: radial-gradient(circle at 50% 25%, #111b33 0%, var(--bg) 68%);
+    background:
+      radial-gradient(1.2px 1.2px at 14% 22%, rgba(233, 237, 245, 0.65), transparent),
+      radial-gradient(1px 1px at 82% 18%, rgba(86, 180, 233, 0.6), transparent),
+      radial-gradient(1.2px 1.2px at 72% 76%, rgba(230, 159, 0, 0.5), transparent),
+      radial-gradient(1px 1px at 26% 80%, rgba(233, 237, 245, 0.45), transparent),
+      radial-gradient(1px 1px at 56% 12%, rgba(233, 237, 245, 0.4), transparent),
+      radial-gradient(ellipse 68% 48% at 50% 24%, rgba(28, 49, 96, 0.36) 0%, transparent 72%),
+      radial-gradient(circle at 50% 50%, #070b18 0%, var(--scene) 76%);
   }
   .card {
-    width: 100%; max-width: 420px;
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 16px; padding: 28px 24px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    width: 100%;
+    max-width: 332px;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(22px) saturate(1.35);
+    backdrop-filter: blur(22px) saturate(1.35);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 24px 22px 20px;
+    box-shadow:
+      0 24px 64px rgba(0, 0, 0, 0.62),
+      inset 0 1px 0 rgba(233, 237, 245, 0.08);
     text-align: center;
   }
-  h1 { margin: 0 0 8px; font-size: 1.45rem; font-weight: 600; letter-spacing: 0.02em; }
-  p { margin: 0 0 18px; color: var(--muted); font-size: 0.95rem; line-height: 1.45; }
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-    width: 100%; min-height: 48px; padding: 12px 18px;
-    border-radius: 10px; border: 1px solid var(--accent);
-    background: #12263d; color: var(--text);
-    font-size: 1rem; font-weight: 600; cursor: pointer;
-    transition: background 0.15s ease;
+  .emblem {
+    width: 38px;
+    height: 38px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 38% 35%, rgba(86, 180, 233, 0.24), rgba(10, 14, 28, 0.4));
+    border: 1px solid rgba(86, 180, 233, 0.34);
+    box-shadow: 0 0 22px rgba(86, 180, 233, 0.16);
   }
-  .btn:hover, .btn:focus-visible { background: #1a3859; outline: 2px solid var(--accent); outline-offset: 2px; }
-  .btn:disabled { opacity: 0.55; cursor: wait; }
+  .kicker {
+    display: inline-block;
+    margin: 0 0 4px;
+    font-size: 0.68rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ice);
+    opacity: 0.88;
+  }
+  h1 {
+    margin: 0 0 6px;
+    font: 500 1.42rem/1.12 var(--serif);
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  p {
+    margin: 0 0 18px;
+    color: var(--muted);
+    font-size: 0.84rem;
+    line-height: 1.45;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 15px;
+    border-radius: 11px;
+    border: 1px solid rgba(86, 180, 233, 0.48);
+    background: linear-gradient(180deg, rgba(25, 52, 86, 0.82), rgba(14, 30, 54, 0.9));
+    color: var(--text);
+    font: 500 0.88rem/1 var(--sans);
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  }
+  .btn:hover, .btn:focus-visible {
+    border-color: var(--ice);
+    background: linear-gradient(180deg, rgba(34, 70, 114, 0.92), rgba(18, 40, 70, 0.96));
+    outline: 2px solid rgba(86, 180, 233, 0.55);
+    outline-offset: 2px;
+  }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.52; cursor: wait; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
   .btn-sec {
-    margin-top: 10px; border-color: var(--border); background: transparent; color: var(--muted);
-    font-weight: 500; font-size: 0.9rem;
+    margin-top: 8px;
+    min-height: 36px;
+    border-color: var(--line);
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+  .btn-sec:hover, .btn-sec:focus-visible {
+    border-color: var(--line-strong);
+    background: rgba(233, 237, 245, 0.05);
+    color: var(--text);
   }
   .status {
-    margin-top: 16px; padding: 10px 12px; border-radius: 8px;
-    font-size: 0.88rem; line-height: 1.4; text-align: left;
-    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+    margin-top: 12px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    text-align: left;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--line);
+    color: var(--muted);
     display: none;
   }
   .status.show { display: block; }
-  .status.err { border-color: var(--err); color: #ffd4b8; }
-  .status.warn { border-color: var(--warn); color: #ffebc2; }
-  .status.ok { border-color: var(--ok); color: #c7f7e7; }
+  .status.err { border-color: rgba(255, 138, 76, 0.55); color: #ffd4b8; }
+  .status.warn { border-color: rgba(230, 159, 0, 0.55); color: #ffebc2; }
+  .status.ok { border-color: rgba(53, 198, 154, 0.55); color: #c7f7e7; }
   .frame-wrap {
-    position: fixed; inset: 0; display: none; background: var(--bg);
+    position: fixed;
+    inset: 0;
+    display: none;
+    background: var(--scene);
   }
   .frame-wrap.active { display: block; }
-  iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+  iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: var(--scene);
+  }
   .logout-fab {
     position: fixed;
     top: calc(8px + env(safe-area-inset-top));
     right: calc(8px + env(safe-area-inset-right));
     z-index: 20;
-    min-height: 36px; padding: 6px 12px;
-    border-radius: 999px; border: 1px solid var(--border);
-    background: rgba(14, 20, 34, 0.82); color: var(--muted);
-    font-size: 0.78rem; cursor: pointer; backdrop-filter: blur(6px);
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1px solid rgba(233, 237, 245, 0.16);
+    background: rgba(8, 11, 22, 0.52);
+    color: var(--muted);
+    cursor: pointer;
+    opacity: 0.48;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    transition: opacity 0.16s ease, color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
   }
-  .logout-fab:hover { color: var(--text); border-color: var(--accent); }
+  .logout-fab svg { width: 14px; height: 14px; }
+  .logout-fab:hover, .logout-fab:focus-visible {
+    opacity: 0.96;
+    color: var(--text);
+    border-color: var(--ice);
+    background: rgba(10, 16, 32, 0.86);
+    outline: 2px solid rgba(86, 180, 233, 0.5);
+    outline-offset: 2px;
+  }
   @media (prefers-reduced-motion: reduce) {
-    .btn { transition: none; }
+    .btn, .logout-fab { transition: none; }
+    .btn:active:not(:disabled) { transform: none; }
   }
 </style>
 </head>
 <body>
 <main class="gate" id="gate">
   <section class="card" aria-labelledby="title">
-    <h1 id="title">Univers — Accès privé</h1>
+    <div class="emblem" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4">
+        <circle cx="12" cy="12" r="3.2" fill="#e69f00" stroke="none"/>
+        <ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-24 12 12)" stroke="#56b4e9"/>
+        <circle cx="19.1" cy="8.8" r="1.35" fill="#eef3fb" stroke="none"/>
+      </svg>
+    </div>
+    <span class="kicker">Accès privé</span>
+    <h1 id="title">Univers</h1>
     <p id="subtitle">Simulation 3D sur données astronomiques réelles. Connexion requise avec le compte Google autorisé.</p>
-    <button class="btn" id="btn-login" type="button">Se connecter avec Google</button>
+    <button class="btn" id="btn-login" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#ea4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z"/>
+        <path fill="#34a853" d="M3.5 7.4l3.2 2.3C7.6 7.5 9.6 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 8.3 2.4 5.1 4.5 3.5 7.4z"/>
+        <path fill="#fbbc05" d="M12 21.6c2.5 0 4.6-.8 6.2-2.3l-2.9-2.4c-.8.5-1.8.9-3.3.9-2.5 0-4.6-1.7-5.4-4l-3.2 2.5c1.6 3.1 4.8 5.3 8.6 5.3z"/>
+        <path fill="#4285f4" d="M21.2 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.5c-.3 1.2-1 2.2-2 2.9l2.9 2.4c1.7-1.6 2.8-4 2.8-7.6z"/>
+      </svg>
+      <span>Se connecter avec Google</span>
+    </button>
     <button class="btn btn-sec" id="btn-local" type="button" style="display:none">Ouvrir la version locale hors ligne</button>
     <div class="status" id="status" role="status" aria-live="polite"></div>
   </section>
 </main>
 
 <div class="frame-wrap" id="frame-wrap">
-  <button class="logout-fab" id="btn-logout" type="button" title="Déconnexion Google">Déconnexion</button>
+  <button class="logout-fab" id="btn-logout" type="button" title="Déconnexion Google" aria-label="Déconnexion Google">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+      <polyline points="16 17 21 12 16 7"/>
+      <line x1="21" y1="12" x2="9" y2="12"/>
+    </svg>
+  </button>
   <iframe id="app-frame" title="Simulateur 3D Univers" allow="fullscreen"></iframe>
 </div>
 

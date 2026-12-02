@@ -1,6 +1,7 @@
 [
   {
     "origin": [
+      "https://univers.hubperso.com",
       "https://__FIREBASE_PROJECT_ID__.web.app",
       "https://__FIREBASE_PROJECT_ID__.firebaseapp.com"
     ],

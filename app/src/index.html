@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>try{var _cs=localStorage.getItem('color-scheme');if(_cs==='light'||_cs==='dark'){document.querySelector('meta[name="color-scheme"]').content=_cs;document.documentElement.dataset.theme=_cs;}}catch(e){}</script>
 <title>L’univers, du Soleil à l’horizon cosmique</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10,255 +12,311 @@
 <style>
 :root{
   box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
-  color-scheme:light;
-  --scene:#02030a; --on-scene:#e9edf5; --on-scene-dim:#b0b8cc; --rail:rgba(233,237,245,.34);
+  color-scheme:light dark;
+  --scene:#02030a; --on-scene:#e9edf5; --on-scene-dim:#b0b8cc; --rail:rgba(233,237,245,.30);
   --amber:#E69F00; --ice:#56B4E9; --orchid:#CC79A7; --indigo:#0072B2; --teal:#009E73; --vermilion:#D55E00;
-  --oi-meas:#005A8D; --oi-calc:#006B4E; --oi-mod:#8F4B00; --oi-warn:#A83200; --oi-warn-bg:rgba(213,94,0,.11); --oi-mod-bg:rgba(230,159,0,.11);
-  --panel:rgba(243,244,248,.94); --ink:#141826; --ink-dim:#485166; --line:rgba(20,24,38,.18); --track:rgba(20,24,38,.24); --fill:#141826; --fill-ink:#f3f4f8; --curve:#005A8D; --warm:#8F4B00;
-  --bar-h:120px;
+  --oi-meas:#005A8D; --oi-calc:#006B4E; --oi-mod:#8F4B00; --oi-warn:#A83200;
+  --oi-meas-bg:rgba(0,114,178,.13); --oi-calc-bg:rgba(0,158,115,.13); --oi-mod-bg:rgba(230,159,0,.14); --oi-warn-bg:rgba(213,94,0,.12);
+  --glass:rgba(246,247,251,.88); --glass-line:rgba(20,24,38,.14); --glass-shadow:0 8px 28px rgba(4,7,16,.24);
+  --panel:var(--glass); --ink:#141826; --ink-dim:#485166; --line:rgba(20,24,38,.16); --track:rgba(20,24,38,.22); --fill:#141826; --fill-ink:#f6f7fb; --curve:#005A8D; --warm:#8F4B00;
+  --scrollbar-thumb:rgba(20,24,38,.46); --scrollbar-track:rgba(20,24,38,.08);
+  --bar-h:48px; --top-h:54px;
   --sans:'Jost','Avenir Next','Century Gothic','Segoe UI',system-ui,sans-serif; --serif:'Newsreader','Iowan Old Style','Palatino Linotype',Georgia,serif;
 }
-@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){ color-scheme:dark;
-  --panel:rgba(9,12,24,.86); --ink:#e9edf5; --ink-dim:#a8b2c6; --line:rgba(233,237,245,.16); --track:rgba(233,237,245,.26); --fill:#e9edf5; --fill-ink:#0a0d18; --curve:#56B4E9; --warm:#E69F00;
-  --oi-meas:#56B4E9; --oi-calc:#35C69A; --oi-mod:#E69F00; --oi-warn:#FF8A4C; --oi-warn-bg:rgba(213,94,0,.18); --oi-mod-bg:rgba(230,159,0,.16); } }
-:root[data-theme="dark"]{ color-scheme:dark;
-  --panel:rgba(9,12,24,.86); --ink:#e9edf5; --ink-dim:#a8b2c6; --line:rgba(233,237,245,.16); --track:rgba(233,237,245,.26); --fill:#e9edf5; --fill-ink:#0a0d18; --curve:#56B4E9; --warm:#E69F00;
-  --oi-meas:#56B4E9; --oi-calc:#35C69A; --oi-mod:#E69F00; --oi-warn:#FF8A4C; --oi-warn-bg:rgba(213,94,0,.18); --oi-mod-bg:rgba(230,159,0,.16); }
+:root:has(> head > meta[name="color-scheme"][content="light"]), :root[data-theme="light"]{ color-scheme:light; }
+@media (prefers-color-scheme:dark){
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])):not([data-theme="light"]){
+    color-scheme:dark;
+    --glass:rgba(7,11,22,.76); --glass-line:rgba(255,255,255,.11); --glass-shadow:0 10px 32px rgba(0,0,0,.45);
+    --panel:var(--glass); --ink:#e9edf5; --ink-dim:#a8b2c6; --line:rgba(233,237,245,.13); --track:rgba(233,237,245,.24); --fill:#e9edf5; --fill-ink:#090d1a; --curve:#56B4E9; --warm:#E69F00;
+    --oi-meas:#56B4E9; --oi-calc:#35C69A; --oi-mod:#E69F00; --oi-warn:#FF8A4C;
+    --oi-meas-bg:rgba(86,180,233,.16); --oi-calc-bg:rgba(53,198,154,.16); --oi-mod-bg:rgba(230,159,0,.17); --oi-warn-bg:rgba(213,94,0,.20);
+    --scrollbar-thumb:rgba(233,237,245,.42); --scrollbar-track:rgba(233,237,245,.07);
+  }
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]), :root[data-theme="dark"]{
+  color-scheme:dark;
+  --glass:rgba(7,11,22,.76); --glass-line:rgba(255,255,255,.11); --glass-shadow:0 10px 32px rgba(0,0,0,.45);
+  --panel:var(--glass); --ink:#e9edf5; --ink-dim:#a8b2c6; --line:rgba(233,237,245,.13); --track:rgba(233,237,245,.24); --fill:#e9edf5; --fill-ink:#090d1a; --curve:#56B4E9; --warm:#E69F00;
+  --oi-meas:#56B4E9; --oi-calc:#35C69A; --oi-mod:#E69F00; --oi-warn:#FF8A4C;
+  --oi-meas-bg:rgba(86,180,233,.16); --oi-calc-bg:rgba(53,198,154,.16); --oi-mod-bg:rgba(230,159,0,.17); --oi-warn-bg:rgba(213,94,0,.20);
+  --scrollbar-thumb:rgba(233,237,245,.42); --scrollbar-track:rgba(233,237,245,.07);
+}
 *,*::before,*::after{box-sizing:border-box}
 html{height:100%; scroll-padding-top:env(safe-area-inset-top,0px)}
-body{height:100%; margin:0; background:var(--scene); color:var(--on-scene); font:400 15px/1.4 var(--sans); overflow:hidden; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; overscroll-behavior:none}
+body{height:100%; margin:0; background:var(--scene); color:var(--on-scene); font:400 14px/1.4 var(--sans); overflow:hidden; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; overscroll-behavior:none}
 #gl{position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; outline:none; cursor:grab}
 #gl.drag{cursor:grabbing}
 #labels{position:fixed; inset:0; pointer-events:none; overflow:hidden}
-.lb{position:absolute; left:0; top:0; white-space:nowrap; font:italic 400 13.5px/1 var(--serif); color:var(--on-scene); text-shadow:0 0 5px #000,0 0 2px #000,0 0 12px rgba(0,0,0,.8); padding:5px 6px 5px 10px; opacity:0; visibility:hidden}
+.lb{position:absolute; left:0; top:0; white-space:nowrap; font:italic 400 13px/1 var(--serif); color:var(--on-scene); text-shadow:0 0 5px #000,0 0 2px #000,0 0 12px rgba(0,0,0,.85); padding:4px 6px 4px 10px; opacity:0; visibility:hidden}
 .lb.k-body{font-style:normal; font-weight:500; pointer-events:auto; cursor:pointer}
 .lb.k-region{letter-spacing:.07em; color:var(--on-scene-dim)}
-.lb.k-here{font:500 12.5px/1 var(--sans); color:var(--amber)}
-/* R2 : repère de l'objet suivi. Anneau centré sur l'objet, nom et état dessous. Au bord de l'écran quand l'objet est hors champ. */
+.lb.k-here{font:500 12px/1 var(--sans); color:var(--amber)}
+.lb.k-hz{font:400 11.5px/1 var(--sans); color:var(--on-scene-dim); padding-left:0; transform-origin:50% 100%}
+/* R2 : repère de l'objet suivi. */
 #follow{position:fixed; left:0; top:0; pointer-events:none; z-index:2; will-change:transform}
-#follow i{position:absolute; left:-15px; top:-15px; width:30px; height:30px; border:1.5px solid var(--amber); border-radius:50%; box-shadow:0 0 6px rgba(0,0,0,.8)}
-#follow b{position:absolute; left:0; top:20px; transform:translateX(-50%); white-space:nowrap; font:500 12.5px/1 var(--sans); color:var(--amber); text-shadow:0 0 5px #000,0 0 2px #000}
-#follow small{position:absolute; left:0; top:37px; transform:translateX(-50%); white-space:nowrap; font:400 12px/1 var(--sans); color:var(--on-scene); background:rgba(0,0,0,.55); padding:3px 6px; border-radius:3px}
-#follow.gone i{border-style:dashed}
-#follow.edge i{border-width:2.5px}
-.lb.k-hz{font:400 12px/1 var(--sans); color:var(--on-scene-dim); padding-left:0; transform-origin:50% 100%}
-#top{position:fixed; z-index:3; left:0; top:0; padding:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) 0 calc(20px + env(safe-area-inset-left,0px)); max-width:min(540px,calc(100% - 64px)); pointer-events:none; text-shadow:0 1px 10px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.9)}
-#place{font:500 clamp(26px,5.2vw,38px)/1.04 var(--serif); letter-spacing:-.012em; margin:0}
-#field{margin:7px 0 0; font-size:14.5px; font-variant-numeric:tabular-nums}
-#prov{margin:2px 0 0; font-size:12.5px; color:var(--on-scene-dim); max-width:38ch}
-#notice{margin:10px 0 0; padding:7px 11px; border-left:2px solid var(--amber); background:rgba(6,8,18,.78); font-size:13px; max-width:40ch; pointer-events:auto}
-#card{margin:12px 0 0; pointer-events:auto; max-width:40ch; padding:10px 12px 11px; background:rgba(6,8,18,.78); border-left:2px solid var(--ice); text-shadow:none}
-#card h2{font:500 21px/1.1 var(--serif); margin:0 0 3px}
-#card p{margin:0 0 7px; font-size:13px; color:var(--on-scene-dim)}
-#nav{position:fixed; right:calc(56px + env(safe-area-inset-right,0px)); bottom:calc(var(--bar-h) + 22px + env(safe-area-inset-bottom,0px)); display:flex; gap:6px; pointer-events:auto}
-#nav .nb{width:42px; min-height:42px; font-size:20px; font-weight:600; background:rgba(10,14,28,.92); color:#fff; border-color:rgba(233,237,245,.65)} #nav .nb:disabled{opacity:.45; cursor:default}
-#hint{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--bar-h) + 84px + env(safe-area-inset-bottom,0px)); max-width:min(440px,calc(100% - 40px)); padding:10px 14px; border-radius:10px; background:rgba(6,8,18,.86); border:1px solid rgba(233,237,245,.3); color:var(--on-scene); font-size:13px; line-height:1.4; cursor:pointer; z-index:5}
-#find-res h3{margin:12px 0 6px; font:600 12.5px/1.2 var(--sans)} #find-res .chips{display:flex; flex-wrap:wrap; gap:6px} #find-res .chips button{padding:7px 11px; border-radius:999px}
-#findp{display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 0} #b-find, #b-about2{pointer-events:auto}
-#find-q{width:100%; box-sizing:border-box; margin:10px 0 8px; padding:9px 10px; font:inherit; color:inherit; background:rgba(128,140,170,.12); border:1px solid rgba(128,140,170,.5); border-radius:8px}
-#find-res{display:flex; flex-direction:column; gap:4px; -webkit-overflow-scrolling:touch; touch-action:pan-y} #find-res button{text-align:left; padding:8px 10px; border-radius:8px; border:1px solid rgba(128,140,170,.3); background:transparent; color:inherit; font:inherit; cursor:pointer} #find-res button small{opacity:.78; margin-left:8px}
-@media (max-width:720px){ #p-find{top:calc(var(--top-h, 92px) + 8px); bottom:auto; max-height:max(140px, calc(100% - var(--top-h, 92px) - var(--bar-h) - 30px - env(safe-area-inset-bottom,0px)))} body:has(#p-find:not([hidden])) #prov, body:has(#p-find:not([hidden])) #findp{display:none} }
-#card dl{margin:0 0 9px; gap:3px 12px; font-size:13px; max-height:max(120px, min(38vh, calc(100vh - 560px))); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y}      /* la fiche s'arrête au-dessus de l'échelle */
-#card dt{color:var(--on-scene-dim)} #card dd{text-align:left; font-weight:400}
-#card dt.grp{grid-column:1/-1; margin-top:8px; font:600 11.5px/1.2 var(--sans); letter-spacing:.05em; text-transform:uppercase; color:var(--on-scene)} #card dd.src{grid-column:1/-1; font-size:12px; color:var(--on-scene-dim); font-style:italic}
+#follow i{position:absolute; left:-14px; top:-14px; width:28px; height:28px; border:1.5px solid var(--amber); border-radius:50%; box-shadow:0 0 6px rgba(0,0,0,.85)}
+#follow b{position:absolute; left:0; top:19px; transform:translateX(-50%); white-space:nowrap; font:500 12px/1 var(--sans); color:var(--amber); text-shadow:0 0 5px #000,0 0 2px #000}
+#follow small{position:absolute; left:0; top:35px; transform:translateX(-50%); white-space:nowrap; font:400 11.5px/1 var(--sans); color:var(--on-scene); background:rgba(0,0,0,.58); padding:3px 6px; border-radius:4px}
+#follow.gone i{border-style:dashed} #follow.edge i{border-width:2.5px}
+
+/* ---- Verre dépoli cosmique, barre haute ultra-fine ---- */
+.glass{background:var(--glass); color:var(--ink); border:1px solid var(--glass-line); box-shadow:var(--glass-shadow); -webkit-backdrop-filter:blur(14px) saturate(135%); backdrop-filter:blur(14px) saturate(135%)}
+.scroller{scrollbar-width:thin; scrollbar-color:var(--scrollbar-thumb) var(--scrollbar-track); -webkit-overflow-scrolling:touch; touch-action:pan-y; overscroll-behavior:contain}
+@supports not (scrollbar-color:auto){
+  .scroller{scrollbar-width:auto}
+  .scroller::-webkit-scrollbar{width:7px; height:7px}
+  .scroller::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb); border-radius:99px}
+  .scroller::-webkit-scrollbar-track{background:var(--scrollbar-track)}
+}
+#top{position:fixed; z-index:4; left:0; right:0; top:0; padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 0 calc(12px + env(safe-area-inset-left,0px)); pointer-events:none; display:flex; flex-direction:column; align-items:flex-start}
+.hud-row{width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; pointer-events:none}
+.pill-loc{pointer-events:auto; display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:min(480px, calc(100% - 228px)); height:36px; padding:2px 12px 2px 4px; border-radius:999px}
+.pill-sep{width:1px; height:16px; background:var(--line); flex:none}
+#b-find{display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; color:var(--ink); min-height:30px; padding:0 8px; border-radius:999px; font:500 12.5px/1 var(--sans)}
+#b-find:hover{background:rgba(127,138,165,.14)}
+#b-find[aria-expanded="true"]{background:var(--fill); color:var(--fill-ink)}
+#b-find svg{width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none}
+#place{font:500 15.5px/1.05 var(--serif); letter-spacing:-.01em; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink)}
+#field{margin:0; font-size:12px; color:var(--ink-dim); font-variant-numeric:tabular-nums; white-space:nowrap; flex:none}
+#findp{pointer-events:auto; margin:0; display:inline-flex; align-items:center; gap:2px; padding:2px; border-radius:999px; flex:none}
+#findp .ib{width:32px; min-height:32px; border:0; border-radius:999px; background:transparent; color:var(--ink); padding:0; display:inline-grid; place-items:center; cursor:pointer; transition:background .16s ease,color .16s ease}
+#findp .ib:hover{background:rgba(127,138,165,.16)}
+#findp .ib[aria-expanded="true"], #findp .ib[aria-pressed="true"]{background:var(--fill); color:var(--fill-ink)}
+#findp .ib svg{width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.85; stroke-linecap:round; stroke-linejoin:round}
+.t-sun{display:none} .t-moon{display:block}
+@media (prefers-color-scheme:dark){ :root:not(:has(> head > meta[name="color-scheme"][content="light"])):not([data-theme="light"]) .t-sun{display:block} :root:not(:has(> head > meta[name="color-scheme"][content="light"])):not([data-theme="light"]) .t-moon{display:none} }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .t-sun, :root[data-theme="dark"] .t-sun{display:block}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .t-moon, :root[data-theme="dark"] .t-moon{display:none}
+#prov{margin:4px 0 0 10px; font-size:11.5px; line-height:1.25; color:var(--on-scene-dim); max-width:min(52ch, calc(100vw - 84px)); text-shadow:0 1px 6px rgba(0,0,0,.95),0 0 2px #000; pointer-events:none}
+#notice{margin:6px 0 0; padding:6px 10px; border-left:2.5px solid var(--amber); border-radius:0 10px 10px 0; background:rgba(7,11,22,.78); color:var(--on-scene); font-size:12.5px; line-height:1.32; max-width:min(36ch, calc(100vw - 64px)); pointer-events:auto; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; cursor:pointer; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px)}
+#notice.open{display:block} #notice[hidden]{display:none}
+
+/* ---- Mode cinéma (H) : 100 % univers ---- */
+body.cinema #top, body.cinema #time, body.cinema #rail, body.cinema #nav, body.cinema #scale, body.cinema #hint, body.cinema .panel, body.cinema #evt{opacity:0 !important; pointer-events:none !important; visibility:hidden !important}
+#cinema-exit{position:fixed; z-index:9; top:calc(10px + env(safe-area-inset-top,0px)); right:calc(12px + env(safe-area-inset-right,0px)); height:34px; padding:0 12px; border-radius:999px; font:500 12.5px/1 var(--sans); cursor:pointer; opacity:.52; transition:opacity .18s ease}
+#cinema-exit:hover, #cinema-exit:focus-visible{opacity:1}
+#cinema-exit[hidden]{display:none}
+
+/* ---- Fiche objet compacte par défaut ---- */
+#card{margin:8px 0 0; pointer-events:auto; width:min(290px, 86vw); padding:9px 11px 10px; border-radius:14px; border-left:2.5px solid var(--ice); text-shadow:none}
+#card[hidden]{display:none}
+.card-head{display:flex; align-items:center; justify-content:space-between; gap:6px; margin:0 0 2px}
+#card h2{font:500 18px/1.12 var(--serif); margin:0; color:var(--ink); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.badge{flex:none; display:inline-flex; align-items:center; font:600 10.5px/1 var(--sans); letter-spacing:.03em; text-transform:uppercase; padding:3px 7px; border-radius:999px; border:1px solid transparent}
+.badge[hidden]{display:none}
+.badge.st-m{color:var(--oi-meas); background:var(--oi-meas-bg); border-color:var(--oi-meas)}
+.badge.st-c{color:var(--oi-calc); background:var(--oi-calc-bg); border-color:var(--oi-calc)}
+.badge.st-s{color:var(--oi-mod); background:var(--oi-mod-bg); border-color:var(--oi-mod)}
+#card p{margin:0 0 6px; font-size:12px; line-height:1.3; color:var(--ink-dim)}
+#card dl{margin:0 0 8px; display:grid; grid-template-columns:minmax(0,42%) 1fr; gap:3px 10px; font-size:12.5px; max-height:max(72px, min(42vh, calc(100vh - var(--bar-h) - 290px))); overflow-y:auto; font-variant-numeric:tabular-nums}
+#card dt{color:var(--ink-dim)} #card dd{margin:0; text-align:left; font-weight:400; color:var(--ink)}
+#card dt.grp{grid-column:1/-1; margin-top:6px; font:600 11px/1.2 var(--sans); letter-spacing:.05em; text-transform:uppercase; color:var(--ink)}
 #card dt.grp.st-m{color:var(--oi-meas)} #card dt.grp.st-c{color:var(--oi-calc)} #card dt.grp.st-s{color:var(--oi-mod)}
-.warn-box{margin:8px 0 0; padding:8px 10px; border-left:3px solid var(--oi-warn); border-radius:0 8px 8px 0; background:var(--oi-warn-bg); color:var(--oi-warn); font-size:12.5px; line-height:1.35}
-.warn-box[hidden]{display:none}
-.model-box{margin:6px 0 0; padding:8px 10px; border-left:3px solid var(--oi-mod); border-radius:0 8px 8px 0; background:var(--oi-mod-bg); font-size:13px; line-height:1.35}
-.model-box p{margin:0} .model-box .hint{margin-top:5px}
-.cbtn{display:flex; flex-wrap:wrap; gap:6px}
-.events{list-style:none; margin:10px 0 0; padding:0; display:grid; gap:4px}
-.ev{display:grid; gap:1px; width:100%; text-align:left; background:none; border:0; border-left:2px solid var(--line); padding:6px 4px 6px 10px; color:inherit; font:400 13.5px/1.3 var(--sans); cursor:pointer}
-.ev b{font-weight:600; font-variant-numeric:tabular-nums} .ev span{color:var(--ink-dim)}
-.ev:hover{border-left-color:var(--curve)}
-#rail{position:fixed; right:calc(0px + env(safe-area-inset-right,0px)); top:46%; transform:translateY(-50%); height:min(60%,540px); width:210px; pointer-events:none}
-#rail .hit{position:absolute; right:0; top:-14px; bottom:-14px; width:46px; pointer-events:auto; touch-action:none; cursor:ns-resize}
-#rail .track{position:absolute; right:22px; top:0; bottom:0; width:1px; background:var(--rail)}
-#rail .tick{position:absolute; right:18px; width:9px; height:1px; background:var(--rail); transform:translateY(.5px)}
-#rail .tick b{position:absolute; right:14px; top:-7px; font:400 10.5px/1 var(--sans); color:var(--on-scene-dim); opacity:.75; white-space:nowrap}
-#thumb{position:absolute; right:11px; width:23px; height:3px; margin-bottom:-1.5px; background:var(--amber); border-radius:2px; box-shadow:0 0 10px var(--amber); pointer-events:none}
-#rail .stop{position:absolute; right:0; display:flex; flex-direction:row-reverse; align-items:center; gap:9px; margin-bottom:-15px; height:30px; padding:0 18px 0 8px; background:none; border:0; color:var(--on-scene-dim); font:400 12.5px/1 var(--sans); cursor:pointer; pointer-events:auto; text-shadow:0 0 6px #000,0 0 2px #000}
-#rail .stop::before{content:''; width:9px; height:9px; border-radius:50%; border:1px solid currentColor; background:var(--scene); flex:none}
-#rail .stop.on{color:var(--on-scene)}
-#rail .stop.on::before{background:var(--amber); border-color:var(--amber)}
-#rail .stop:hover{color:var(--on-scene)}
-#scale{position:fixed; left:calc(20px + env(safe-area-inset-left,0px)); bottom:calc(var(--bar-h) + 26px + env(safe-area-inset-bottom,0px)); font-size:12.5px; line-height:1.3; pointer-events:none; text-shadow:0 0 6px #000,0 0 2px #000; font-variant-numeric:tabular-nums}
-#scale-bar{height:6px; border:1px solid var(--on-scene); border-top:0; margin-bottom:5px; min-width:30px}
+#card dd.src{grid-column:1/-1; font-size:11.5px; color:var(--ink-dim); font-style:italic}
+.cbtn{display:flex; flex-wrap:wrap; gap:5px}
+#card .btn.sm{min-height:28px; padding:0 9px; font-size:12px; background:transparent; color:var(--ink); border-color:var(--line); border-radius:999px}
+#card .btn.sm:hover{border-color:var(--ink-dim)}
+
+/* ---- Navigation & Échelle discrètes ---- */
+#nav{position:fixed; z-index:3; right:calc(12px + env(safe-area-inset-right,0px)); bottom:calc(12px + env(safe-area-inset-bottom,0px)); display:flex; gap:3px; padding:2px; border-radius:999px; pointer-events:auto}
+#nav .nb{width:32px; min-height:32px; border:0; border-radius:999px; font-size:16px; font-weight:600; background:transparent; color:var(--ink)}
+#nav .nb:hover:not(:disabled){background:rgba(127,138,165,.18)}
+#nav .nb:disabled{opacity:.38; cursor:default}
+#scale{position:fixed; z-index:2; left:calc(14px + env(safe-area-inset-left,0px)); bottom:calc(16px + env(safe-area-inset-bottom,0px)); font-size:11.5px; line-height:1.25; pointer-events:none; text-shadow:0 0 6px #000,0 0 2px #000; font-variant-numeric:tabular-nums}
+#scale-bar{height:5px; border:1px solid var(--on-scene); border-top:0; margin-bottom:3px; min-width:28px}
 #scale-light{color:var(--on-scene-dim)}
-#fps{position:fixed; right:calc(12px + env(safe-area-inset-right,0px)); top:calc(10px + env(safe-area-inset-top,0px)); padding:3px 7px; border-radius:6px; background:rgba(0,0,0,.6); color:#9cf59c; font:500 12.5px/1 var(--sans); font-variant-numeric:tabular-nums; pointer-events:none; z-index:4}
-#time{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(12px + env(safe-area-inset-bottom,0px)); width:min(900px,calc(100% - 20px)); background:var(--panel); color:var(--ink); -webkit-backdrop-filter:blur(16px) saturate(1.3); backdrop-filter:blur(16px) saturate(1.3); border:1px solid var(--line); border-radius:16px; padding:10px 12px; display:grid; grid-template-columns:auto minmax(150px,1.1fr) minmax(170px,1.3fr) auto; grid-template-areas:"tl tl tl tl" "play date speed btns"; gap:8px 16px; align-items:center}
-.g-play{grid-area:play; display:flex; gap:6px}
-.g-date{grid-area:date; min-width:0}
-.g-speed{grid-area:speed; display:grid; grid-template-columns:1fr auto; gap:0 10px; align-items:center; font-size:12.5px; color:var(--ink-dim)}
-.g-speed input{grid-column:1/-1}
-.g-btns{grid-area:btns; display:flex; gap:6px}
-#date{font:500 16px/1.2 var(--sans); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-#age{font-size:12.5px; color:var(--ink-dim); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-#speed-out{font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap}
-.btn{appearance:none; -webkit-appearance:none; border:1px solid var(--line); background:transparent; color:inherit; font:500 13.5px/1 var(--sans); padding:0 12px; min-height:38px; border-radius:10px; cursor:pointer; white-space:nowrap}
-.btn:hover{border-color:var(--ink-dim)}
-.btn[aria-pressed="true"],.btn[aria-expanded="true"]{background:var(--fill); color:var(--fill-ink); border-color:var(--fill)}
-.btn.ic{width:40px; padding:0; display:inline-grid; place-items:center}
-.btn.ic svg{width:16px; height:16px; fill:currentColor}
-.btn.sm{min-height:32px; font-size:12.5px; background:rgba(6,8,18,.66); color:var(--on-scene); border-color:rgba(233,237,245,.3)}
+#hint{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--bar-h) + 22px + env(safe-area-inset-bottom,0px)); max-width:min(420px,calc(100% - 32px)); padding:8px 13px; border-radius:12px; font-size:12.5px; line-height:1.38; cursor:pointer; z-index:6}
+#fps{position:fixed; right:calc(12px + env(safe-area-inset-right,0px)); top:calc(52px + env(safe-area-inset-top,0px)); padding:2px 7px; border-radius:999px; background:rgba(0,0,0,.62); color:#9cf59c; font:500 11.5px/1.2 var(--sans); font-variant-numeric:tabular-nums; pointer-events:none; z-index:4}
+
+/* ---- Rail des échelles ---- */
+#rail{position:fixed; right:calc(0px + env(safe-area-inset-right,0px)); top:calc(58px + env(safe-area-inset-top,0px)); bottom:calc(var(--bar-h) + 26px + env(safe-area-inset-bottom,0px)); height:auto; width:190px; pointer-events:none}
+#rail .hit{position:absolute; right:0; top:-10px; bottom:-10px; width:46px; pointer-events:auto; touch-action:none; cursor:ns-resize}
+#rail .track{position:absolute; right:20px; top:0; bottom:0; width:1px; background:var(--rail)}
+#rail .tick{position:absolute; right:16px; width:8px; height:1px; background:var(--rail); transform:translateY(.5px)}
+#rail .tick b{position:absolute; right:12px; top:-6px; font:400 10px/1 var(--sans); color:var(--on-scene-dim); opacity:.7; white-space:nowrap}
+#rail .tick.nolab b{display:none}
+#thumb{position:absolute; right:10px; width:21px; height:3px; margin-bottom:-1.5px; background:var(--amber); border-radius:2px; box-shadow:0 0 8px var(--amber); pointer-events:none}
+#rail .stop{position:absolute; right:0; display:flex; flex-direction:row-reverse; align-items:center; gap:8px; margin-bottom:-15px; height:30px; padding:0 16px 0 8px; background:none; border:0; color:var(--on-scene-dim); font:400 12px/1 var(--sans); cursor:pointer; pointer-events:auto; text-shadow:0 0 6px #000,0 0 2px #000}
+#rail .stop::before{content:''; width:8px; height:8px; border-radius:50%; border:1px solid currentColor; background:var(--scene); flex:none}
+#rail .stop.on{color:var(--on-scene)} #rail .stop.on::before{background:var(--amber); border-color:var(--amber)}
+#rail .stop:hover{color:var(--on-scene)} #rail .stop.nolab span{display:none}
+#rail.tiny{visibility:hidden}
+
+/* ---- Barre de temps ultra-fine (<= 6 % desktop, <= 8 % mobile) ---- */
+#time{position:fixed; z-index:4; left:50%; transform:translateX(-50%); bottom:calc(12px + env(safe-area-inset-bottom,0px)); width:max-content; max-width:min(820px, calc(100% - 280px)); border-radius:999px; padding:3px 8px 3px 4px; display:flex; align-items:center; gap:7px}
+.g-play{display:flex; align-items:center; gap:2px; flex:none}
+.g-date{min-width:0; max-width:190px; display:flex; flex-direction:column; justify-content:center}
+#date{font:500 13.5px/1.15 var(--sans); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer}
+#age{display:none; font-size:11px; color:var(--ink-dim); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.g-tl{display:flex; align-items:center; gap:3px; flex:1 1 130px; min-width:110px}
+#tape{position:relative; flex:1 1 auto; height:26px; min-width:74px; border-radius:999px; border:1px solid var(--line); overflow:hidden; touch-action:none; cursor:ew-resize; -webkit-user-select:none; user-select:none; color:var(--ink); outline-offset:2px}
+#tape canvas{position:absolute; left:0; top:0; width:100%; height:100%; display:block}
+.g-speed{display:flex; align-items:center; gap:6px; flex:none; font-size:11.5px; color:var(--ink-dim)}
+.g-speed label{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+#speed-out{font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap; font-size:11.5px}
+.g-now{display:flex; align-items:center; flex:none}
+#b-now{min-height:30px; padding:0 10px; font-size:12px; border-radius:999px}
+.g-more{display:none; flex:none}
+.g-date #evt{position:static; transform:none; display:block; width:auto; max-width:100%; padding:1px 0 0; border:0; border-radius:0; background:none; -webkit-backdrop-filter:none; backdrop-filter:none; color:var(--warm); font:500 11.5px/1.2 var(--sans); text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer}
+.g-date #evt[hidden]{display:none} .g-date #evt b{display:inline; font-weight:600} .g-date #evt small{display:none}
+
+/* ---- Boutons, curseurs, contrôles ---- */
+.btn{appearance:none; -webkit-appearance:none; border:1px solid var(--line); background:transparent; color:inherit; font:500 12.5px/1 var(--sans); padding:0 10px; min-height:32px; border-radius:10px; cursor:pointer; white-space:nowrap; transition:background .15s ease,border-color .15s ease,color .15s ease}
+.btn:hover{border-color:var(--ink-dim); background:rgba(127,138,165,.10)}
+.btn[aria-pressed="true"], .btn[aria-expanded="true"]{background:var(--fill); color:var(--fill-ink); border-color:var(--fill)}
+.btn.ic{width:32px; min-height:32px; padding:0; border-radius:999px; display:inline-grid; place-items:center; border-color:transparent}
+.btn.ic:hover{background:rgba(127,138,165,.16); border-color:transparent}
+.btn.ic svg{width:14px; height:14px; fill:currentColor}
 :focus-visible{outline:2px solid var(--ice); outline-offset:2px}
-input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:26px; background:transparent; margin:0; cursor:pointer}
+input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:24px; background:transparent; margin:0; cursor:pointer; accent-color:var(--curve)}
+#time .g-speed input{width:68px; flex:none}
 input[type=range]::-webkit-slider-runnable-track{height:2px; background:var(--track); border-radius:2px}
 input[type=range]::-moz-range-track{height:2px; background:var(--track); border-radius:2px}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--fill); margin-top:-7px; border:0}
-input[type=range]::-moz-range-thumb{width:16px; height:16px; border-radius:50%; background:var(--fill); border:0}
-.panel{position:fixed; left:calc(16px + env(safe-area-inset-left,0px)); top:calc(176px + env(safe-area-inset-top,0px)); width:352px; max-height:calc(100% - 176px - var(--bar-h) - 34px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:16px; padding:14px 16px 18px; -webkit-backdrop-filter:blur(18px) saturate(1.3); backdrop-filter:blur(18px) saturate(1.3); font-size:14px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:var(--fill); margin-top:-6px; border:0}
+input[type=range]::-moz-range-thumb{width:14px; height:14px; border-radius:50%; background:var(--fill); border:0}
+
+/* ---- Panneaux tiroirs fins min(290px, 86vw) + accordéons <details> ---- */
+.panel{position:fixed; z-index:5; left:calc(12px + env(safe-area-inset-left,0px)); top:calc(54px + env(safe-area-inset-top,0px)); width:min(290px, 86vw); max-height:calc(100% - 118px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); overflow:auto; border-radius:16px; padding:12px 13px 15px; font-size:13px}
 .panel[hidden]{display:none}
-.ph{display:flex; align-items:center; justify-content:space-between; margin-bottom:4px}
-.panel h2{font:500 23px/1.1 var(--serif); margin:0}
-.panel h3{font:600 13.5px/1.2 var(--sans); margin:20px 0 8px}
-.panel p{margin:6px 0}
-.lead{color:var(--ink-dim); max-width:44ch}
-.hint{font-size:12.5px; color:var(--ink-dim); margin:4px 0 0}
-.x{width:34px; min-height:34px; font-size:20px; border-color:transparent}
-.presets{display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 8px}
-.presets .btn{min-height:32px; font-size:12.5px; padding:0 10px}
-.sl{display:grid; grid-template-columns:1fr auto; gap:0 8px; margin-top:8px}
-.sl input{grid-column:1/-1}
-.sl output{font-variant-numeric:tabular-nums; font-weight:500}
-.sl .hint{grid-column:1/-1; margin:0}
-canvas.plot{display:block; width:100%; height:auto; touch-action:none; border-radius:8px}
+.ph{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px}
+.panel h2{font:500 19px/1.1 var(--serif); margin:0}
+.panel h3{font:600 12px/1.2 var(--sans); letter-spacing:.03em; text-transform:uppercase; color:var(--ink-dim); margin:12px 0 6px}
+.panel p{margin:4px 0}
+.lead{color:var(--ink-dim); font-size:12.5px; line-height:1.35}
+.hint{font-size:11.5px; line-height:1.32; color:var(--ink-dim); margin:4px 0 0}
+.x{width:30px; min-height:30px; font-size:18px; border-color:transparent; border-radius:999px}
+details.acc{margin-top:9px; border-top:1px solid var(--line); padding-top:8px}
+details.acc > summary{list-style:none; cursor:pointer; font:600 12.5px/1.25 var(--sans); color:var(--ink); display:flex; align-items:center; justify-content:space-between; padding:2px 0; user-select:none}
+details.acc > summary::-webkit-details-marker{display:none}
+details.acc > summary::after{content:'▾'; font-size:12px; color:var(--ink-dim); transition:transform .16s ease}
+details.acc:not([open]) > summary::after{transform:rotate(-90deg)}
+details.acc:not([open]) > :not(summary){display:none}
+.presets{display:flex; flex-wrap:wrap; gap:5px; margin:8px 0 5px}
+.presets .btn{min-height:28px; font-size:11.5px; padding:0 9px; border-radius:999px}
+.sl{display:grid; grid-template-columns:1fr auto; gap:0 8px; margin-top:7px; font-size:12.5px}
+.sl input{grid-column:1/-1} .sl output{font-variant-numeric:tabular-nums; font-weight:500} .sl .hint{grid-column:1/-1; margin:0}
+canvas.plot{display:block; width:100%; height:auto; touch-action:none; border-radius:8px; margin-top:6px}
 #chart{cursor:ew-resize}
-dl{display:grid; grid-template-columns:auto 1fr; gap:5px 14px; margin:12px 0 0; font-variant-numeric:tabular-nums}
+dl{display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:8px 0 0; font-size:12px; font-variant-numeric:tabular-nums}
 dt{color:var(--ink-dim)} dd{margin:0; text-align:right; font-weight:500}
-.compo{display:flex; height:12px; border-radius:6px; overflow:hidden; background:var(--track)}
+.compo{display:flex; height:10px; border-radius:99px; overflow:hidden; background:var(--track); margin-top:6px}
 .compo i{display:block; height:100%}
-.leg{list-style:none; margin:8px 0 0; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:3px 10px; font-size:12.5px; font-variant-numeric:tabular-nums}
-.leg li::before{content:''; display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; background:var(--c)}
-.ck{display:flex; gap:9px; align-items:flex-start; margin:10px 0 0; cursor:pointer; line-height:1.3}
-.ck input{width:17px; height:17px; margin:1px 0 0; accent-color:var(--curve); flex:none}
-.about h3:first-of-type{margin-top:10px}
-.about ul{margin:4px 0; padding-left:18px} .about li{margin:3px 0}
-.about a{color:inherit}
-#loader{position:fixed; inset:0; background:var(--scene); display:grid; place-content:center; justify-items:center; gap:16px; text-align:center; padding:24px; transition:opacity .9s ease; z-index:10}
+.leg{list-style:none; margin:6px 0 0; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; font-size:11.5px; font-variant-numeric:tabular-nums}
+.leg li::before{content:''; display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; background:var(--c)}
+.ck{display:flex; gap:8px; align-items:flex-start; margin:7px 0 0; cursor:pointer; line-height:1.3; font-size:12.5px}
+.ck input{width:15px; height:15px; margin:1px 0 0; accent-color:var(--curve); flex:none}
+.warn-box{margin:7px 0 0; padding:7px 9px; border-left:3px solid var(--oi-warn); border-radius:0 8px 8px 0; background:var(--oi-warn-bg); color:var(--oi-warn); font-size:11.5px; line-height:1.32}
+.warn-box[hidden]{display:none}
+.model-box{margin:6px 0 0; padding:7px 9px; border-left:3px solid var(--oi-mod); border-radius:0 8px 8px 0; background:var(--oi-mod-bg); font-size:12px; line-height:1.32}
+.model-box p{margin:0} .model-box .hint{margin-top:4px}
+.events{list-style:none; margin:8px 0 0; padding:0; display:grid; gap:3px}
+#events{max-height:min(38vh,320px); overflow:auto; position:relative; padding-right:3px}
+.ev{display:grid; gap:1px; width:100%; text-align:left; background:none; border:0; border-left:2px solid var(--line); padding:5px 4px 5px 9px; color:inherit; font:400 12.5px/1.28 var(--sans); cursor:pointer}
+.ev b{font-weight:600; font-variant-numeric:tabular-nums} .ev span{color:var(--ink-dim)}
+.ev:hover{border-left-color:var(--curve)} .ev.maj span{color:var(--ink)} .ev.cur{border-left-color:var(--curve); background:rgba(127,138,165,.14)}
+.eh{font:600 10.5px/1.2 var(--sans); letter-spacing:.05em; text-transform:uppercase; color:var(--ink-dim); margin:9px 0 2px; padding-left:2px}
+.tgo label{display:block; font-size:11.5px; color:var(--ink-dim); margin:6px 0 3px} .tgo .row{display:flex; gap:5px}
+#t-date{flex:1; min-width:0; height:32px; border-radius:999px; border:1px solid var(--line); background:transparent; color:inherit; padding:0 11px; font:400 12.5px var(--sans)}
+.chips{display:flex; flex-wrap:wrap; gap:5px; margin:6px 0 2px} .chips .btn{min-height:28px; height:auto; padding:4px 9px; font-size:11.5px; border-radius:999px} .chips .btn[aria-pressed="false"]{opacity:.45}
+#find-q{width:100%; margin:4px 0 7px; padding:7px 11px; font:inherit; color:inherit; background:rgba(128,140,170,.12); border:1px solid var(--line); border-radius:999px}
+#find-res{display:flex; flex-direction:column; gap:4px}
+#find-res h3{margin:9px 0 4px}
+#find-res .chips{display:flex; flex-wrap:wrap; gap:5px; margin:0}
+#find-res .chips button{padding:5px 10px; border-radius:999px; font-size:12px}
+#find-res button{text-align:left; padding:7px 10px; border-radius:10px; border:1px solid var(--line); background:transparent; color:inherit; font:inherit; cursor:pointer}
+#find-res button:hover{background:rgba(127,138,165,.12); border-color:var(--ink-dim)}
+#find-res button small{opacity:.75; margin-left:6px; font-size:11px}
+.about h3:first-of-type{margin-top:8px} .about ul{margin:4px 0; padding-left:16px} .about li{margin:3px 0; font-size:12.5px} .about a{color:inherit}
+#loader{position:fixed; inset:0; background:var(--scene); display:grid; place-content:center; justify-items:center; gap:14px; text-align:center; padding:24px; transition:opacity .8s ease; z-index:10}
 #loader.out{opacity:0; pointer-events:none}
-#loader h2{font:500 clamp(28px,6vw,44px)/1.05 var(--serif); margin:0; letter-spacing:-.012em}
-#loader p{margin:0; color:var(--on-scene-dim); font-size:14px; max-width:34ch}
-#lbar{width:min(260px,60vw); height:2px; background:rgba(233,237,245,.16); overflow:hidden; border-radius:2px}
+#loader h2{font:500 clamp(26px,5.5vw,40px)/1.05 var(--serif); margin:0; letter-spacing:-.012em}
+#loader p{margin:0; color:var(--on-scene-dim); font-size:13.5px; max-width:34ch}
+#lbar{width:min(240px,58vw); height:2px; background:rgba(233,237,245,.16); overflow:hidden; border-radius:2px}
 #lbar i{display:block; height:100%; width:0; background:var(--amber); transition:width .2s linear}
-.g-tl{grid-area:tl; display:grid; grid-template-columns:auto 1fr auto; gap:8px; align-items:center; min-width:0}
-#tape{position:relative; height:46px; border-radius:10px; border:1px solid var(--line); overflow:hidden; touch-action:none; cursor:ew-resize; -webkit-user-select:none; user-select:none; color:var(--ink); outline-offset:2px}
-#tape canvas{position:absolute; left:0; top:0; width:100%; height:100%; display:block}
-#evt{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--bar-h) + 76px + env(safe-area-inset-bottom,0px)); width:max-content; max-width:min(560px,calc(100% - 24px)); padding:9px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font:400 13.5px/1.35 var(--sans); text-align:left; cursor:pointer; -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); z-index:6}
-#evt[hidden]{display:none} #evt b{font-weight:600; display:block} #evt small{display:block; color:var(--ink-dim); font-size:12px}
-.tgo label{display:block; font-size:12.5px; color:var(--ink-dim); margin:10px 0 4px} .tgo .row{display:flex; gap:6px}
-#t-date{flex:1; min-width:0; height:38px; border-radius:10px; border:1px solid var(--line); background:transparent; color:inherit; padding:0 10px; font:400 14px var(--sans)}
-.chips{display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 2px} .chips .btn{height:30px; padding:0 10px; font-size:12.5px} .chips .btn[aria-pressed="false"]{opacity:.42}
-.eh{font:600 11.5px/1.2 var(--sans); letter-spacing:.05em; text-transform:uppercase; color:var(--ink-dim); margin:12px 0 2px; padding-left:2px}
-.ev.maj span{color:var(--ink)} .ev.cur{border-left-color:var(--curve); background:rgba(127,127,127,.14)}
-@media (max-width:900px){
-  #time{grid-template-columns:auto 1fr auto; grid-template-areas:"tl tl tl" "play date btns" "speed speed speed"}
-  #rail .tick b{display:none}
-}
-@media (max-width:620px){
-  body{font-size:14.5px}
-  #time{grid-template-columns:auto 1fr; grid-template-areas:"tl tl" "play date" "speed speed" "btns btns"; padding:9px 10px; gap:6px 10px}
-  .g-btns .btn{flex:1; padding:0 6px; font-size:13px}
-  #rail{width:180px}
-  #rail .stop span{opacity:0; transition:opacity .25s; pointer-events:none}
-  #rail.show .stop span{opacity:1}
-  #rail .stop{padding-right:17px; pointer-events:none}
-  #rail.show .stop{pointer-events:auto}
-  #scale{left:calc(14px + env(safe-area-inset-left,0px))}
-  #top{padding-left:calc(14px + env(safe-area-inset-left,0px))}
-  .panel{left:calc(8px + env(safe-area-inset-left,0px)); right:calc(8px + env(safe-area-inset-right,0px)); width:auto; top:auto; bottom:calc(var(--bar-h) + 20px + env(safe-area-inset-bottom,0px)); max-height:44%}
-}
-@media (max-height:520px){ #rail{height:52%} .panel{top:calc(96px + env(safe-area-inset-top,0px)); max-height:calc(100% - 96px - var(--bar-h) - 30px)} #prov{display:none} }
-#events{max-height:min(46vh,430px); overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y; position:relative; padding-right:4px}
-@media (max-width:620px){ #events{max-height:27vh} }
-@media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{scroll-behavior:auto !important; animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important}
-  #loader, #lbar i, #rail .stop span{transition:none !important}
-}
-/* ---- Interface épurée (12/11/2026) : sobre par défaut, détail sur demande. Test : app/test/ui_chevauchement.py ---- */
-.g-more{grid-area:more; display:none}
-#notice{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; cursor:pointer}
-#notice.open{display:block} #notice[hidden]{display:none}
-#notice:not(.open){padding-bottom:0; border-bottom:7px solid transparent}
-.g-date #evt{position:static; transform:none; display:block; width:auto; max-width:100%; padding:2px 0 0; border:0; border-radius:0; background:none; -webkit-backdrop-filter:none; backdrop-filter:none; color:var(--warm); font:400 12.5px/1.3 var(--sans); text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.g-date #evt[hidden]{display:none} .g-date #evt b{display:inline; font-weight:500} .g-date #evt small{display:inline; color:var(--ink-dim); font-size:12px; margin-left:6px}
-#time:not(.open) .g-date:has(#evt:not([hidden])) #age{display:none}
-#rail{top:calc(72px + env(safe-area-inset-top,0px)); bottom:calc(var(--bar-h) + 84px + env(safe-area-inset-bottom,0px)); height:auto; transform:none}
-#rail .stop.nolab span{display:none}
-#time{grid-template-columns:auto minmax(210px,1.2fr) minmax(150px,1fr) auto}
-.panel{max-height:max(140px, calc(100% - 176px - var(--bar-h) - 84px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))}
+
+/* ---- Masquages contextuels propres ---- */
+body:has(.panel:not([hidden])) #card, body:has(.panel:not([hidden])) #notice, body:has(.panel:not([hidden])) #prov{display:none}
 body:has(#card.more:not([hidden])) #scale{display:none}
-#card dl{grid-template-columns:minmax(0,40%) 1fr; max-height:max(80px, calc(100vh - var(--bar-h) - 430px))}
-#rail .tick.nolab b{display:none}
-#rail.tiny{visibility:hidden}
-body:has(.panel:not([hidden])) #card, body:has(.panel:not([hidden])) #notice{display:none}
-@media (max-width:900px){ #time{grid-template-columns:auto 1fr auto} #date{white-space:normal} }
-/* PC (12/11/2026, retour de Marc « pas ouf sur PC ») : fiche sur la même surface que les panneaux, barre du bas plus large,
-   et sur grand écran toute l'interface grossie d'un cinquième (la scène 3D et ses noms gardent leur taille). */
-@media (min-width:621px) and (min-height:521px){
-  #card{background:var(--panel); color:var(--ink); border:1px solid var(--line); border-left:2px solid var(--ice); border-radius:14px; padding:12px 14px 12px; max-width:400px; text-shadow:none; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px)}
-  #card p, #card dt, #card dd.src{color:var(--ink-dim)} #card dt.grp{color:var(--ink)}
-  #card h2{font-size:23px}
-  #card .btn.sm{background:transparent; color:var(--ink); border-color:var(--line)}
-  #notice{max-width:400px; border-radius:0 10px 10px 0}
-  #time{width:min(1120px,calc(100% - 20px))}
+#evt{display:none}
+
+/* ---- Écrans moyens (<= 960px) ---- */
+@media (max-width:960px){
+  #rail .tick b{display:none}
+  #time{max-width:calc(100% - 20px)}
+  .g-tl{min-width:90px}
+  #scale{bottom:calc(var(--bar-h) + 18px + env(safe-area-inset-bottom,0px))}
+  #nav{bottom:calc(var(--bar-h) + 18px + env(safe-area-inset-bottom,0px))}
 }
-@media (min-width:1500px) and (min-height:800px){
-  #top, #time, #nav, #rail, #scale, .panel, #hint{zoom:1.22}
-  #card dl{max-height:max(80px, calc(100vh / 1.22 - var(--bar-h) - 430px))}      /* sous zoom, les longueurs sont grossies : on ramène la hauteur de l'écran à la même échelle */
-}
+
+/* ---- Mobile & petits écrans (<= 620px ou <= 520px haut) ---- */
 @media (max-width:620px), (max-height:520px){
-  #notice{-webkit-line-clamp:2}
-  #time{grid-template-columns:auto 1fr auto; grid-template-areas:"tl tl tl" "play date more" "speed speed speed" "btns btns btns"}
+  #top{padding:calc(8px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) 0 calc(10px + env(safe-area-inset-left,0px))}
+  .pill-loc{height:44px; max-width:calc(100% - 144px); padding:2px 10px 2px 2px; gap:4px}
+  .pill-sep, #b-find span, #field{display:none}
+  #b-find{width:40px; min-height:40px; padding:0; justify-content:center}
+  #place{font-size:14.5px}
+  #findp{gap:0; padding:0}
+  #findp .ib{width:44px; min-height:44px}
+  #findp .ib.m-menu{display:none}
+  body:has(#time.open) #findp{flex-wrap:wrap; border-radius:16px}
+  body:has(#time.open) #findp .ib.m-menu{display:inline-grid}
+  body:has(#time.open) .hud-row{flex-wrap:wrap}
+  body:has(#time.open) .pill-loc{max-width:100%}
+  #prov{font-size:11px; margin:3px 0 0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:calc(100vw - 68px)}
+  #notice{-webkit-line-clamp:2; max-width:calc(100vw - 24px)}
+  #time{border-radius:999px; padding:2px 4px; gap:5px; width:max-content; max-width:calc(100% - 20px)}
   .g-more{display:flex}
-  #time:not(.open) .g-tl, #time:not(.open) .g-speed, #time:not(.open) .g-btns, #time:not(.open) #b-dir, #time:not(.open) #age{display:none}
-  #time:not(.open){grid-template-areas:"play date more"; padding:8px 10px}
+  #b-more{min-height:44px; padding:0 12px; border-radius:999px; border-color:transparent; font-size:13px}
+  #time:not(.open) .g-tl, #time:not(.open) .g-speed, #time:not(.open) .g-now, #time:not(.open) #b-dir, #time:not(.open) #age{display:none}
+  #time.open{border-radius:18px; width:calc(100% - 20px); max-width:420px; padding:10px; display:grid; grid-template-columns:auto 1fr auto; grid-template-areas:"tl tl tl" "play date more" "speed speed now"; gap:8px 8px}
+  #time.open .g-tl{grid-area:tl; min-width:0} #time.open #tape{height:38px}
+  #time.open .g-play{grid-area:play} #time.open .g-date{grid-area:date; max-width:none} #time.open #age{display:block}
+  #time.open .g-more{grid-area:more} #time.open .g-speed{grid-area:speed} #time.open .g-speed input{width:100%; flex:1}
+  #time.open .g-now{grid-area:now}
   #n-out, #n-in{display:none}
-  #rail{top:calc(var(--top-h, 160px) + 8px); bottom:calc(var(--bar-h) + var(--card-h, 0px) + 80px + env(safe-area-inset-bottom,0px))}
-  #card{position:fixed; left:calc(8px + env(safe-area-inset-left,0px)); right:calc(8px + env(safe-area-inset-right,0px)); bottom:calc(var(--bar-h) + 20px + env(safe-area-inset-bottom,0px)); margin:0; max-width:none; max-height:min(46vh, calc(100% - var(--top-h, 160px) - var(--bar-h) - 36px)); overflow:auto; overscroll-behavior:contain; background:var(--panel); border:1px solid var(--line); border-left:2px solid var(--ice); border-radius:14px; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px)}
-  #card{display:flex; flex-direction:column; overflow:hidden} #card[hidden]{display:none}      /* la liste défile, titre et boutons restent visibles */
-  #card dl{max-height:none; flex:1 1 auto; min-height:0; overflow-y:auto} #card h2, #card p, #card .cbtn{flex:none}
-  #card .btn.sm{background:transparent; color:var(--ink); border-color:var(--line)}
-  #nav{bottom:calc(var(--bar-h) + var(--card-h, 0px) + 22px + env(safe-area-inset-bottom,0px))}
-  #scale{bottom:calc(var(--bar-h) + var(--card-h, 0px) + 26px + env(safe-area-inset-bottom,0px))}
+  #nav{right:calc(10px + env(safe-area-inset-right,0px)); bottom:calc(var(--bar-h) + 18px + var(--card-h, 0px) + env(safe-area-inset-bottom,0px))}
+  #scale{left:calc(12px + env(safe-area-inset-left,0px)); bottom:calc(var(--bar-h) + 20px + var(--card-h, 0px) + env(safe-area-inset-bottom,0px))}
+  #rail{width:170px; top:calc(var(--top-h, 64px) + 6px); bottom:calc(var(--bar-h) + var(--card-h, 0px) + 70px + env(safe-area-inset-bottom,0px))}
+  #rail .stop span{opacity:0; transition:opacity .2s; pointer-events:none} #rail.show .stop span, #rail .stop.on span{opacity:1}
+  #rail .stop{pointer-events:none} #rail.show .stop{pointer-events:auto}
+  #card{position:fixed; left:calc(8px + env(safe-area-inset-left,0px)); right:calc(8px + env(safe-area-inset-right,0px)); width:auto; bottom:calc(var(--bar-h) + 16px + env(safe-area-inset-bottom,0px)); margin:0; max-height:min(44vh, calc(100% - var(--top-h, 68px) - var(--bar-h) - 28px)); display:flex; flex-direction:column; overflow:hidden}
+  #card[hidden]{display:none} #card dl{max-height:none; flex:1 1 auto; min-height:0}
+  .panel{left:calc(8px + env(safe-area-inset-left,0px)); right:calc(8px + env(safe-area-inset-right,0px)); width:auto; top:auto; bottom:calc(var(--bar-h) + 16px + env(safe-area-inset-bottom,0px)); max-height:max(140px, calc(100% - var(--top-h, 68px) - var(--bar-h) - 28px))}
+  #p-find{top:calc(var(--top-h, 64px) + 6px); bottom:auto; max-height:max(140px, calc(100% - var(--top-h, 64px) - var(--bar-h) - 24px - env(safe-area-inset-bottom,0px)))}
+  body:has(#p-find:not([hidden])) #prov{display:none}
   body:has(#card.more:not([hidden])) #rail, body:has(#card.more:not([hidden])) #nav, body:has(#card.more:not([hidden])) #scale,
-  body:has(.panel:not([hidden])) #rail, body:has(.panel:not([hidden])) #nav, body:has(.panel:not([hidden])) #scale{display:none}
-  .panel{max-height:max(140px, calc(100% - var(--top-h, 160px) - var(--bar-h) - 40px))}
-  #rail .tick b{display:none} #rail .stop.on span{opacity:1}
-  #time.open #date{white-space:normal}
+  body:has(.panel:not([hidden])) #rail, body:has(.panel:not([hidden])) #nav, body:has(.panel:not([hidden])) #scale,
   body:has(#time.open) #notice, body:has(#time.open) #nav, body:has(#time.open) #scale{display:none}
-  #date{cursor:pointer}
-  #card{color:var(--ink); text-shadow:none} #card p, #card dt, #card dd.src{color:var(--ink-dim)} #card dt.grp{color:var(--ink)} #card dt.grp.st-m{color:var(--oi-meas)} #card dt.grp.st-c{color:var(--oi-calc)} #card dt.grp.st-s{color:var(--oi-mod)}
-  #hint{bottom:calc(var(--bar-h) + var(--card-h, 0px) + 74px + env(safe-area-inset-bottom,0px)); width:max-content; max-width:calc(100% - 24px)}
-  .g-btns{display:grid; grid-template-columns:1fr 1fr; gap:6px}
   body:has(#hint:not([hidden])) #rail{visibility:hidden}
+  #hint{bottom:calc(var(--bar-h) + var(--card-h, 0px) + 68px + env(safe-area-inset-bottom,0px)); width:max-content; max-width:calc(100% - 24px)}
+  #events{max-height:26vh}
 }
 @media (pointer:coarse), (max-width:620px){
-  .btn{min-height:44px}
-  .btn.ic{width:44px; min-height:44px}
-  .btn.sm{min-height:44px; padding:0 12px}
-  .x{width:44px; min-height:44px}
-  #nav .nb{width:44px; min-height:44px}
+  .btn, #b-now{min-height:44px}
+  .btn.ic, #nav .nb, .x{width:44px; min-height:44px}
+  #card .btn.sm{min-height:44px; padding:0 12px}
   .presets .btn{min-height:44px; padding:0 12px}
-  .chips .btn{min-height:44px; height:auto; padding:6px 12px}
-  #find-res button{min-height:44px}
-  #t-date{min-height:44px; height:44px}
-  .ev{min-height:44px; padding:8px 4px 8px 10px}
-  .ck{min-height:44px; padding:6px 0}
+  .chips .btn{min-height:44px; padding:6px 12px}
+  #find-res button, #t-date, .ev{min-height:44px}
+  #t-date{height:44px}
+  .ck{min-height:44px; padding:5px 0}
+  details.acc > summary{min-height:44px}
   input[type=range]{height:44px}
   input[type=range]::-webkit-slider-thumb{width:22px; height:22px; margin-top:-10px}
   input[type=range]::-moz-range-thumb{width:22px; height:22px}
 }
 @media (max-height:520px) and (min-width:621px){
-  /* paysage : la fiche prend la colonne de droite sur toute la hauteur ; la barre des échelles s'efface, les boutons passent à gauche */
-  #card{left:auto; right:8px; top:calc(8px + env(safe-area-inset-top,0px)); bottom:calc(var(--bar-h) + 16px + env(safe-area-inset-bottom,0px)); width:min(400px,42%); max-height:none}
-  body:has(#card:not([hidden])) #rail{display:none} body:has(#card:not([hidden])) #nav{right:auto; left:calc(8px + env(safe-area-inset-left,0px))}
-  #hint{left:8px; right:auto; transform:none; max-width:48%}
+  #prov{display:none}
+  #card{left:auto; right:calc(8px + env(safe-area-inset-right,0px)); top:calc(56px + env(safe-area-inset-top,0px)); bottom:calc(var(--bar-h) + 14px + env(safe-area-inset-bottom,0px)); width:min(320px,42%); max-height:none}
+  body:has(#card:not([hidden])) #rail, body:has(#card:not([hidden])) #scale{display:none}
+  body:has(#card:not([hidden])) #nav{right:auto; left:calc(8px + env(safe-area-inset-left,0px))}
   body:has(#time.open) #card{display:none}
-  #nav{bottom:calc(var(--bar-h) + 22px + env(safe-area-inset-bottom,0px))} #rail{bottom:calc(var(--bar-h) + 80px + env(safe-area-inset-bottom,0px))}
-  body:has(#card:not([hidden])) #scale{display:none}
-  .panel{left:8px; right:auto; width:min(420px,56%); top:auto; bottom:calc(var(--bar-h) + 20px); max-height:calc(100% - var(--top-h, 120px) - var(--bar-h) - 30px)}
-  #top{max-width:56%}
+  .panel{left:8px; right:auto; width:min(340px,54%); top:auto; bottom:calc(var(--bar-h) + 14px); max-height:calc(100% - var(--top-h, 58px) - var(--bar-h) - 24px)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto !important; animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important}
+  #loader, #lbar i, #rail .stop span, #cinema-exit{transition:none !important}
 }
 </style>
 </head>
@@ -266,113 +324,138 @@ body:has(.panel:not([hidden])) #card, body:has(.panel:not([hidden])) #notice{dis
 <canvas id="gl" tabindex="0" aria-label="Simulation de l’univers en trois dimensions. Glissez pour tourner, molette ou pincement pour changer d’échelle."></canvas>
 <div id="labels"></div>
 <div id="follow" hidden aria-hidden="true"><i></i><b></b><small hidden></small></div>
+<button type="button" class="glass" id="cinema-exit" hidden aria-label="Quitter le mode cinéma et réafficher l’interface">Afficher l’interface (H)</button>
 <header id="top">
-  <h1 id="place">Système solaire</h1>
-  <p id="field"></p>
+  <div class="hud-row">
+    <div class="pill-loc glass">
+      <button class="btn" id="b-find" type="button" aria-expanded="false" aria-controls="p-find" aria-label="Aller à un astre ou une destination" title="Aller à…"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8 14 14"/></svg><span>Aller à…</span></button>
+      <span class="pill-sep" aria-hidden="true"></span>
+      <h1 id="place">Système solaire</h1>
+      <p id="field"></p>
+    </div>
+    <nav id="findp" class="glass" aria-label="Outils">
+      <button class="ib m-menu" id="b-chrono" type="button" aria-expanded="false" aria-controls="p-chrono" aria-label="Chronologie" title="Chronologie"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5v3.8l2.6 1.5"/></svg></button>
+      <button class="ib m-menu" id="b-cosmo" type="button" aria-expanded="false" aria-controls="p-cosmo" aria-label="Cosmologie" title="Cosmologie"><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="6.5" ry="2.8" transform="rotate(-24 8 8)"/><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none"/></svg></button>
+      <button class="ib m-menu" id="b-view" type="button" aria-expanded="false" aria-controls="p-view" aria-label="Affichage" title="Affichage"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.3" fill="currentColor"/><circle cx="10.5" cy="8" r="1.3" fill="currentColor"/><circle cx="7" cy="11.5" r="1.3" fill="currentColor"/></svg></button>
+      <button class="ib" id="b-about2" type="button" aria-expanded="false" aria-controls="p-about" aria-label="Ce qui est vrai ici" title="Ce qui est vrai ici"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6M8 4.9h.01"/></svg></button>
+      <button class="ib" id="b-theme" type="button" aria-label="Changer le thème clair ou sombre" title="Thème clair / sombre"><svg class="t-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg><svg class="t-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.6 10.2A5.4 5.4 0 0 1 5.8 3.4a5.5 5.5 0 1 0 6.8 6.8Z"/></svg></button>
+      <button class="ib" id="b-cinema" type="button" aria-pressed="false" aria-label="Mode cinéma : masquer l’interface (H)" title="Mode cinéma (H)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.8V3.2h2.6M13.5 5.8V3.2h-2.6M2.5 10.2v2.6h2.6M13.5 10.2v2.6h-2.6"/></svg></button>
+    </nav>
+  </div>
   <p id="prov"></p>
-  <p id="findp"><button class="btn sm" id="b-find" aria-expanded="false" aria-controls="p-find">Aller à…</button> <button class="btn sm" id="b-about2" aria-controls="p-about">Ce qui est vrai ici</button></p>
   <p id="notice" role="status" hidden></p>
-  <section id="card" hidden><h2 id="card-title"></h2><p id="card-sub"></p><dl id="card-dl"></dl><div class="cbtn"><button class="btn sm" id="card-more" hidden>Plus de détails</button><button class="btn sm" id="card-center">Centrer la vue dessus</button><button class="btn sm" id="card-back">Revenir au système solaire</button><button class="btn sm" id="card-close">Fermer</button></div></section>
+  <section id="card" class="glass" hidden>
+    <div class="card-head"><h2 id="card-title"></h2><span class="badge" id="card-badge" hidden></span></div>
+    <p id="card-sub"></p>
+    <dl id="card-dl" class="scroller"></dl>
+    <div class="cbtn"><button class="btn sm" id="card-more" hidden>Détails</button><button class="btn sm" id="card-center">Y aller</button><button class="btn sm" id="card-back">Système solaire</button><button class="btn sm" id="card-close">Fermer</button></div>
+  </section>
 </header>
 <nav id="rail" aria-label="Échelles"><div class="track"></div><div id="ticks"></div><div id="thumb"></div><div class="hit" id="rail-hit"></div></nav>
-<nav id="nav" aria-label="Déplacements"><button class="btn ic nb" id="n-back" aria-label="Revenir à la vue précédente" title="Vue précédente" disabled>←</button><button class="btn ic nb" id="n-home" aria-label="Revenir au système solaire" title="Système solaire">⌂</button><button class="btn ic nb" id="n-out" aria-label="Reculer d’un cran" title="Reculer d’un cran">−</button><button class="btn ic nb" id="n-in" aria-label="Avancer d’un cran" title="Avancer d’un cran">+</button></nav>
-<div id="hint" hidden>Glisser : tourner. Pincer : zoomer. Toucher un astre : sa fiche.<br>« Menu » en bas : frise du temps, vitesse et réglages.</div>
+<nav id="nav" class="glass" aria-label="Déplacements"><button class="btn ic nb" id="n-back" aria-label="Revenir à la vue précédente" title="Vue précédente" disabled>←</button><button class="btn ic nb" id="n-home" aria-label="Revenir au système solaire" title="Système solaire">⌂</button><button class="btn ic nb" id="n-out" aria-label="Reculer d’un cran" title="Reculer d’un cran">−</button><button class="btn ic nb" id="n-in" aria-label="Avancer d’un cran" title="Avancer d’un cran">+</button></nav>
+<div id="hint" class="glass" hidden>Glisser : tourner. Pincer : zoomer. Toucher un astre : sa fiche.<br>« Menu » en bas : temps et réglages. Touche H : mode cinéma.</div>
 <div id="fps" hidden aria-live="off"></div>
 <div id="scale"><div id="scale-bar"></div><div id="scale-len"></div><div id="scale-light"></div></div>
 <button type="button" id="evt" hidden></button>
-<footer id="time">
+<footer id="time" class="glass">
+  <div class="g-play">
+    <button class="btn ic" id="b-play" aria-label="Mettre le temps en pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="i-play" d="M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z"/></svg></button>
+    <button class="btn ic" id="b-dir" aria-pressed="false" aria-label="Remonter le temps" title="Inverser le sens du temps"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7.5 2 1 8l6.5 6V9.6C10.6 9.6 13 10.5 15 13c-.6-4.2-3.1-7-7.5-7.4z"/></svg></button>
+  </div>
+  <div class="g-date"><div id="date" title="Cliquer pour ouvrir la chronologie"></div><div id="age"></div></div>
   <div class="g-tl">
     <button class="btn ic" id="t-prev" aria-label="Événement précédent" title="Événement précédent"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2h2v12h-2zM14 2.2v11.6L6 8z"/></svg></button>
     <div id="tape" tabindex="0" role="slider" aria-label="Frise du temps : glisser pour remonter ou avancer dans le temps"><canvas id="tape-cv"></canvas></div>
     <button class="btn ic" id="t-next" aria-label="Événement suivant" title="Événement suivant"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2h2v12h-2zM2 2.2v11.6L10 8z"/></svg></button>
   </div>
-  <div class="g-play">
-    <button class="btn ic" id="b-play" aria-label="Mettre le temps en pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="i-play" d="M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z"/></svg></button>
-    <button class="btn ic" id="b-dir" aria-pressed="false" aria-label="Remonter le temps"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7.5 2 1 8l6.5 6V9.6C10.6 9.6 13 10.5 15 13c-.6-4.2-3.1-7-7.5-7.4z"/></svg></button>
-  </div>
-  <div class="g-date"><div id="date"></div><div id="age"></div></div>
-  <div class="g-speed"><label for="speed">Vitesse</label><output id="speed-out" for="speed"></output><input type="range" id="speed" min="0" max="1000" step="1" value="400"></div>
-  <div class="g-btns">
-    <button class="btn" id="b-now">Aujourd’hui</button>
-    <button class="btn" id="b-chrono" aria-expanded="false" aria-controls="p-chrono">Chronologie</button>
-    <button class="btn" id="b-cosmo" aria-expanded="false" aria-controls="p-cosmo">Cosmologie</button>
-    <button class="btn" id="b-view" aria-expanded="false" aria-controls="p-view">Affichage</button>
-  </div>
+  <div class="g-speed"><label for="speed">Vitesse</label><input type="range" id="speed" min="0" max="1000" step="1" value="400"><output id="speed-out" for="speed"></output></div>
+  <div class="g-now"><button class="btn" id="b-now" title="Revenir à aujourd’hui">Auj.</button></div>
   <div class="g-more"><button class="btn" id="b-more" aria-expanded="false" aria-controls="time">Menu</button></div>
 </footer>
-<aside class="panel" id="p-chrono" hidden aria-label="Chronologie">
+<aside class="panel glass scroller" id="p-chrono" hidden aria-label="Chronologie">
   <div class="ph"><h2>Chronologie</h2><button class="btn ic x" data-close aria-label="Fermer">×</button></div>
-  <p class="lead">Touchez un événement pour y assister. Chaque fiche donne la source de la date et son degré de certitude.</p>
-  <div class="tgo"><label for="t-date">Aller à une date</label><div class="row"><input type="text" id="t-date" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="20/07/1969 · 1054 · −66 Ma · dans 5 Ga"><button class="btn" id="t-go" type="button">Y aller</button></div><p class="hint" id="t-msg"></p></div>
-  <ol class="events" id="events"></ol>
-  <h3>Catégories affichées</h3>
-  <div class="chips" id="ev-cats"></div>
-  <h3>Vitesse du temps, par seconde</h3>
-  <div class="chips" id="t-speeds"></div>
-  <h3>Et si Andromède allait plus ou moins vite de côté ?</h3>
-  <div class="sl"><label for="s-vt">Vitesse transverse d’Andromède</label><output id="o-vt"></output><input type="range" id="s-vt" min="0" max="160" step="1"></div>
-  <div class="presets" id="vt-meas"></div>
-  <p class="hint" id="vt-hint"></p>
-  <h3>Passé contraint du Groupe local (modèle)</h3>
+  <div class="tgo"><label for="t-date">Aller à une date</label><div class="row"><input type="text" id="t-date" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="20/07/1969 · −66 Ma · dans 5 Ga"><button class="btn" id="t-go" type="button">Y aller</button></div><p class="hint" id="t-msg"></p></div>
+  <ol class="events scroller" id="events"></ol>
   <div class="model-box" id="past-box">
     <p id="past-summary"></p>
     <p class="hint" id="past-note"></p>
   </div>
+  <details class="acc">
+    <summary>Filtres et vitesses du temps</summary>
+    <h3>Catégories affichées</h3>
+    <div class="chips" id="ev-cats"></div>
+    <h3>Vitesse du temps, par seconde</h3>
+    <div class="chips" id="t-speeds"></div>
+  </details>
+  <details class="acc">
+    <summary>Andromède &amp; Sawala 2025</summary>
+    <div class="sl"><label for="s-vt">Vitesse transverse d’Andromède</label><output id="o-vt"></output><input type="range" id="s-vt" min="0" max="160" step="1"></div>
+    <div class="presets" id="vt-meas"></div>
+    <p class="hint" id="vt-hint"></p>
+  </details>
 </aside>
-<aside class="panel" id="p-cosmo" hidden aria-label="Cosmologie">
+<aside class="panel glass scroller" id="p-cosmo" hidden aria-label="Cosmologie">
   <div class="ph"><h2>Cosmologie</h2><button class="btn ic x" data-close aria-label="Fermer">×</button></div>
-  <p class="lead">Changez ce que contient l’univers : son histoire et son destin sont recalculés par les équations de Friedmann (modèle CPL w₀–wₐ).</p>
   <div class="presets" id="presets"></div>
   <p class="hint" id="preset-src"></p>
-  <div class="sl"><label for="s-om">Matière, ordinaire et noire (Ωₘ)</label><output id="o-om"></output><input type="range" id="s-om" min="0" max="3" step="0.005"></div>
-  <div class="sl"><label for="s-ol">Énergie noire (Ω_Λ)</label><output id="o-ol"></output><input type="range" id="s-ol" min="0" max="2" step="0.005"></div>
-  <div class="sl"><label for="s-h0">Constante de Hubble (H₀)</label><output id="o-h0"></output><input type="range" id="s-h0" min="50" max="90" step="0.1"></div>
-  <div class="sl"><label for="s-w">Énergie noire aujourd’hui, w₀</label><output id="o-w"></output><input type="range" id="s-w" min="-2" max="-0.34" step="0.01"><p class="hint" id="w-hint"></p></div>
-  <div class="sl"><label for="s-wa">Évolution de l’énergie noire, wₐ (CPL)</label><output id="o-wa"></output><input type="range" id="s-wa" min="-2" max="1" step="0.01" value="0"><p class="hint" id="wa-hint"></p></div>
   <p class="warn-box" id="wa-warn" hidden role="status"></p>
-  <h3>Taille de l’univers au fil du temps</h3>
-  <canvas class="plot" id="chart" width="640" height="260" role="img" aria-label="Courbe du facteur d’échelle de l’univers en fonction du temps"></canvas>
-  <p class="hint">Glissez sur la courbe pour voyager dans le temps.</p>
-  <dl id="readout"></dl>
-  <h3>Contenu de l’univers à cet instant</h3>
-  <div class="compo" id="compo"></div><ul class="leg" id="compo-leg"></ul>
-  <label class="ck"><input type="checkbox" id="c-hz" checked><span>Afficher les horizons cosmiques</span></label>
-  <label class="ck"><input type="checkbox" id="c-com"><span>Suivre l’expansion : les galaxies restent en place, c’est l’échelle qui change</span></label>
-  <label class="ck"><input type="checkbox" id="c-lc"><span>Telle que la lumière nous arrive : chaque galaxie lointaine là où elle était quand sa lumière est partie. Les plus lointaines, dont la lumière a voyagé plus de 9,7 milliards d’années, reviennent plus près</span></label>
-  <label class="ck"><input type="checkbox" id="c-sim"><span>Toile simulée : remplace les galaxies observées par une toile générée, pour voir les structures se former</span></label>
-  <p class="hint" id="sim-msg" role="status"></p>
-  <h3>Matière noire dans la galaxie</h3>
-  <label class="ck"><input type="checkbox" id="c-dm" checked><span>Halo de matière noire</span></label>
-  <canvas class="plot" id="rot" width="640" height="210" role="img" aria-label="Vitesse de rotation de la Voie lactée selon la distance au centre, avec et sans matière noire"></canvas>
-  <p class="hint">Vitesse de rotation selon la distance au centre, en milliers d’années-lumière. Sans halo, les étoiles lointaines tourneraient bien moins vite que ce qu’on mesure.</p>
+  <details class="acc" open>
+    <summary>Paramètres CPL (Ωₘ, Ω_Λ, H₀, w₀, wₐ)</summary>
+    <div class="sl"><label for="s-om">Matière (Ωₘ)</label><output id="o-om"></output><input type="range" id="s-om" min="0" max="3" step="0.005"></div>
+    <div class="sl"><label for="s-ol">Énergie noire (Ω_Λ)</label><output id="o-ol"></output><input type="range" id="s-ol" min="0" max="2" step="0.005"></div>
+    <div class="sl"><label for="s-h0">Hubble (H₀)</label><output id="o-h0"></output><input type="range" id="s-h0" min="50" max="90" step="0.1"></div>
+    <div class="sl"><label for="s-w">Énergie noire w₀</label><output id="o-w"></output><input type="range" id="s-w" min="-2" max="-0.34" step="0.01"><p class="hint" id="w-hint"></p></div>
+    <div class="sl"><label for="s-wa">Évolution wₐ (CPL)</label><output id="o-wa"></output><input type="range" id="s-wa" min="-2" max="1" step="0.01" value="0"><p class="hint" id="wa-hint"></p></div>
+  </details>
+  <details class="acc">
+    <summary>Courbe d’expansion &amp; contenu</summary>
+    <canvas class="plot" id="chart" width="640" height="260" role="img" aria-label="Courbe du facteur d’échelle de l’univers en fonction du temps"></canvas>
+    <p class="hint">Glissez sur la courbe pour voyager dans le temps.</p>
+    <dl id="readout"></dl>
+    <h3>Contenu à cet instant</h3>
+    <div class="compo" id="compo"></div><ul class="leg" id="compo-leg"></ul>
+  </details>
+  <details class="acc" open>
+    <summary>Horizons, toile &amp; halo</summary>
+    <label class="ck"><input type="checkbox" id="c-hz" checked><span>Horizons cosmiques</span></label>
+    <label class="ck"><input type="checkbox" id="c-com"><span>Suivre l’expansion (repère comobile)</span></label>
+    <label class="ck"><input type="checkbox" id="c-lc"><span>Telle que la lumière nous arrive</span></label>
+    <label class="ck"><input type="checkbox" id="c-sim"><span>Toile cosmique simulée</span></label>
+    <p class="hint" id="sim-msg" role="status"></p>
+    <label class="ck"><input type="checkbox" id="c-dm" checked><span>Halo de matière noire</span></label>
+  </details>
+  <details class="acc">
+    <summary>Courbe de rotation galactique</summary>
+    <canvas class="plot" id="rot" width="640" height="210" role="img" aria-label="Vitesse de rotation de la Voie lactée selon la distance au centre, avec et sans matière noire"></canvas>
+    <p class="hint">Vitesse circulaire selon la distance au centre (milliers d’al).</p>
+  </details>
 </aside>
-<aside class="panel" id="p-view" hidden aria-label="Affichage">
+<aside class="panel glass scroller" id="p-view" hidden aria-label="Affichage">
   <div class="ph"><h2>Affichage</h2><button class="btn ic x" data-close aria-label="Fermer">×</button></div>
-  <label class="ck"><input type="checkbox" id="c-lab" checked><span>Noms</span></label>
+  <label class="ck"><input type="checkbox" id="c-lab" checked><span>Noms des astres</span></label>
   <label class="ck"><input type="checkbox" id="c-orb" checked><span>Orbites</span></label>
-  <label class="ck"><input type="checkbox" id="c-const" checked><span>Figures des constellations</span></label>
-  <label class="ck"><input type="checkbox" id="c-sky" checked><span>Voie lactée photographiée en fond de ciel</span></label>
+  <label class="ck"><input type="checkbox" id="c-const" checked><span>Constellations</span></label>
+  <label class="ck"><input type="checkbox" id="c-sky" checked><span>Voie lactée en fond de ciel</span></label>
   <label class="ck"><input type="checkbox" id="c-real"><span>Tailles réelles des astres</span></label>
-  <p class="hint">Par défaut, le Soleil, les planètes et les galaxies du Groupe local sont grossis pour rester visibles. Les distances, elles, sont toujours réelles.</p>
-  <label class="ck"><input type="checkbox" id="c-belts" checked><span>Ceintures repères : ceinture principale et Kuiper (repère amplifié)</span></label>
-  <p class="hint" id="belts-hint">Renforce la visibilité des astéroïdes, transneptuniens et comètes ; décochez pour un rendu atténué plus proche de leur faible éclat réel.</p>
+  <label class="ck"><input type="checkbox" id="c-belts" checked><span>Ceintures repères : principale &amp; Kuiper (repère amplifié)</span></label>
+  <p class="hint" id="belts-hint">Renforce astéroïdes, Kuiper et comètes ; décochez pour un rendu atténué.</p>
   <label class="ck"><input type="checkbox" id="c-lite"><span>Rendu allégé</span></label>
-  <p class="hint">À cocher si l’animation saccade.</p>
-  <label class="ck"><input type="checkbox" id="c-fps"><span>Compteur d’images par seconde</span></label>
-  <h3>Données détaillées</h3>
-  <p class="hint" id="tile-status"></p>
-  <p><button class="btn" id="b-tiles" hidden>Charger les données détaillées</button></p>
-  <h3>Commandes</h3>
-  <p class="hint">Glisser : tourner. Molette ou pincement : changer d’échelle. Toucher un objet ou son nom : ouvrir sa fiche ; deux fois de suite : y aller. Boutons en bas à droite : vue précédente, système solaire, reculer, avancer. Espace : pause.</p>
-  <p><button class="btn" id="b-about" aria-expanded="false" aria-controls="p-about">Ce qui est vrai ici</button></p>
+  <label class="ck"><input type="checkbox" id="c-fps"><span>Compteur images/s</span></label>
+  <details class="acc">
+    <summary>Données détaillées &amp; raccourcis</summary>
+    <p class="hint" id="tile-status"></p>
+    <p><button class="btn" id="b-tiles" hidden>Charger les données détaillées</button></p>
+    <p class="hint">Glisser : tourner · Molette/pincement : zoomer · Espace : pause · H : mode cinéma · Échap : fermer.</p>
+  </details>
+  <p style="margin-top:10px"><button class="btn" id="b-about" aria-expanded="false" aria-controls="p-about">Ce qui est vrai ici</button></p>
 </aside>
-<aside class="panel" id="p-find" hidden aria-label="Recherche">
+<aside class="panel glass scroller" id="p-find" hidden aria-label="Recherche">
   <div class="ph"><h2>Aller à</h2><button class="btn ic x" data-close aria-label="Fermer">×</button></div>
-  <input id="find-q" type="search" placeholder="Chercher un nom : Titan, Halley, M87…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Nom de l’objet">
-  <div id="find-res"></div>
-  <p class="hint">Planètes, lunes, sondes, astéroïdes, comètes, étoiles nommées, étoiles à planètes, pulsars, trous noirs, amas et galaxies proches, et les 13 000 objets des catalogues NGC et IC (Messier compris).</p>
+  <input id="find-q" type="search" placeholder="Soleil, Kuiper, Gaia BH15, M87…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Nom de l’objet">
+  <div id="find-res" class="scroller"></div>
+  <p class="hint">Planètes, lunes, sondes, astéroïdes, comètes, étoiles, pulsars, 26 trous noirs Gaia DR4, amas, galaxies et catalogues NGC/IC.</p>
 </aside>
-<aside class="panel about" id="p-about" hidden aria-label="À propos">
+<aside class="panel glass scroller about" id="p-about" hidden aria-label="À propos">
   <div class="ph"><h2>Ce qui est vrai ici</h2><button class="btn ic x" data-close aria-label="Fermer">×</button></div>
   <p class="lead">Tout ce qui a été mesuré est placé d’après les mesures. Le reste est calculé, ou généré quand personne ne peut l’observer.</p>
   <h3>Mesuré</h3>

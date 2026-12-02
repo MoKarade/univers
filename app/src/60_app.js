@@ -416,8 +416,8 @@
     canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.deltaY * (e.deltaMode === 1 ? 0.035 : e.ctrlKey ? 0.006 : 0.0013), e.clientX, e.clientY); /* R12 : même vitesse partout ; seules les étendues vides vont plus vite (zoomAt) */ }, { passive: false });
     function labelAt(x, y) { for (const b of placed) if (b[4] && x >= b[0] - 5 && x <= b[1] + 5 && y >= b[2] - 5 && y <= b[3] + 5) { const L = b[4]; if (L.micro) return null; if (L.body) return { body: L.body }; const p = L.get(), q = [0, 0, 0]; if (p && isFinite(p[0]) && Rr.project(p, F, q)) return { x: q[0], y: q[1] }; } return null; }
     S._tap = (x, y) => tap(x, y);
-    function tap(x, y) { const now = performance.now(), dbl = now - lastTap[0] < 380 && Math.hypot(x - lastTap[1], y - lastTap[2]) < 26; lastTap = [now, x, y]; let best = null, bd = 30; for (const b of BODIES) { const o = Rr.bodies[b.key]; if (!o.screen) continue; const d = Math.hypot(o.screen[0] - x, o.screen[1] - y) - Math.min(o.px, 200); if (d < bd) { bd = d; best = b.key; } } if (best) { select(null); if (best !== S.focus) focusBody(best); return; }
-      const hl = labelAt(x, y); if (hl && hl.body) { select(null); if (hl.body !== S.focus) focusBody(hl.body); return; }      // toucher un nom revient à toucher l'objet
+    function tap(x, y) { if (openKey) { openPanel(null); return; } const now = performance.now(), dbl = now - lastTap[0] < 380 && Math.hypot(x - lastTap[1], y - lastTap[2]) < 26; lastTap = [now, x, y]; let best = null, bd = 30; for (const b of BODIES) { const o = Rr.bodies[b.key]; if (!o.screen) continue; const d = Math.hypot(o.screen[0] - x, o.screen[1] - y) - Math.min(o.px, 200); if (d < bd) { bd = d; best = b.key; } } if (best) { select(null); if (best !== S.focus) focusBody(best); return; }
+      const hl = labelAt(x, y); if (hl && hl.body) { select(null); if (hl.body !== S.focus) focusBody(hl.body); return; }      /* toucher un nom revient à toucher l'objet */
       const o = hl ? pickAt(hl.x, hl.y) : pickAt(x, y); select(o); centerOn(o); if (o && dbl) goThere(o); }      /* toucher : l'objet devient le centre du zoom, sans changer l'échelle ; deux fois de suite : on y va */
     window.addEventListener('keydown', e => {
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -426,7 +426,8 @@
       else if (e.key === '-') { S.anim = null; S.logR = clampZoom(S.logR + 0.15); }
       else if (e.key === 'ArrowLeft') S.az += 0.08; else if (e.key === 'ArrowRight') S.az -= 0.08;
       else if (e.key === 'ArrowUp') S.el = clamp(S.el + 0.06, -1.52, 1.52); else if (e.key === 'ArrowDown') S.el = clamp(S.el - 0.06, -1.52, 1.52);
-      else if (e.key === 'Escape') openPanel(null);
+      else if (e.key === 'Escape') { if (document.body.classList.contains('cinema')) setCinema(false); else openPanel(null); }
+      else if (e.key === 'h' || e.key === 'H') setCinema(!document.body.classList.contains('cinema'));
       else if (e.key === '[') evStep(-1); else if (e.key === ']') evStep(1); else if (e.key === 'Backspace') { e.preventDefault(); goBack(); } else if (e.key === 'Home') goHome(); else if (e.key === 'PageUp') stepZoom(1); else if (e.key === 'PageDown') stepZoom(-1);
     });
   }
@@ -446,8 +447,18 @@
   $('date').addEventListener('click', () => openPanel('chrono'));      /* toucher la date ouvre la chronologie */
   const panels = { chrono: [$('p-chrono'), $('b-chrono')], cosmo: [$('p-cosmo'), $('b-cosmo')], view: [$('p-view'), $('b-view')], about: [$('p-about'), $('b-about')], find: [$('p-find'), $('b-find')] };
   let openKey = null;
-  function openPanel(k) { openKey = openKey === k ? null : k; if (openKey && PHONE.matches) setMore(false); for (const n in panels) { const on = n === openKey; panels[n][0].hidden = !on; panels[n][1].setAttribute('aria-expanded', on); } if (openKey === 'cosmo') { drawChart(); drawRot(); refreshCosmo(); } if (openKey === 'chrono') evScroll(); }
+  function openPanel(k) { openKey = openKey === k ? null : k; if (openKey && PHONE.matches) setMore(false); for (const n in panels) { const on = n === openKey; panels[n][0].hidden = !on; panels[n][1].setAttribute('aria-expanded', on); } if ($('b-about2')) $('b-about2').setAttribute('aria-expanded', String(openKey === 'about')); if (openKey === 'cosmo') { drawChart(); drawRot(); refreshCosmo(); } if (openKey === 'chrono') evScroll(); }
   for (const n in panels) { panels[n][1].addEventListener('click', () => openPanel(n)); panels[n][0].querySelector('[data-close]').addEventListener('click', () => openPanel(null)); }
+  /* Mode cinéma (touche H) : masque tout le HUD pour 100 % univers 3D */
+  function setCinema(on) { const v = !!on; if (v && openKey) openPanel(null); document.body.classList.toggle('cinema', v); if ($('b-cinema')) $('b-cinema').setAttribute('aria-pressed', String(v)); if ($('cinema-exit')) $('cinema-exit').hidden = !v; }
+  if ($('b-cinema')) $('b-cinema').addEventListener('click', () => setCinema(!document.body.classList.contains('cinema')));
+  if ($('cinema-exit')) $('cinema-exit').addEventListener('click', () => setCinema(false));
+  /* Thème clair/sombre (guide dark-mode-toggle) : suit le système par défaut, bascule vers l'opposé ou revient au système */
+  const sysDark = matchMedia('(prefers-color-scheme:dark)'), csMeta = document.querySelector('meta[name="color-scheme"]');
+  function applyTheme(val) { const v = val === 'light' || val === 'dark' ? val : null; if (csMeta) csMeta.content = v || 'light dark'; if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; if (openKey === 'cosmo') { drawChart(); drawRot(); } }
+  function toggleTheme() { let cur = null; try { cur = localStorage.getItem('color-scheme'); } catch (e) {} const sys = sysDark.matches ? 'dark' : 'light', rendered = cur === 'light' || cur === 'dark' ? cur : sys, target = rendered === 'dark' ? 'light' : 'dark'; const store = target === sys ? null : target; try { if (store) localStorage.setItem('color-scheme', store); else localStorage.removeItem('color-scheme'); } catch (e) {} applyTheme(target === sys ? null : target); }
+  if ($('b-theme')) $('b-theme').addEventListener('click', toggleTheme);
+  window.addEventListener('storage', e => { if (e.key === 'color-scheme') applyTheme(e.newValue); });
   const bind = (id, key, fn) => $(id).addEventListener('change', e => { S.opts[key] = e.target.checked; if (fn) fn(); });
   bind('c-lab', 'labels'); bind('c-orb', 'orbits'); bind('c-real', 'realSize'); bind('c-belts', 'beltGuides'); bind('c-hz', 'horizons'); bind('c-com', 'comoving'); bind('c-lc', 'lightcone');      /* S7 : appliqué à l'image suivante (lcOn), seulement autour d'aujourd'hui */ bind('c-dm', 'dm', () => drawRot());
   { let busy = false;
@@ -928,7 +939,15 @@
     else if (mic && mic.rows) { $('card-title').textContent = mic.name; $('card-sub').textContent = mic.sub; rows = typeof mic.rows === 'function' ? mic.rows() : mic.rows; }
     else { const s = F.sun; $('card-sub').textContent = body.info; rows = body.key === 'sun' ? [['État à cette date', s.phase], ['Rayon', sig(s.R, 3) + NBSP + 'fois l’actuel'], ['Éclat', sig(s.L, 3) + NBSP + 'fois l’actuel'], ['Température', nf(Math.round(s.T / 10) * 10, 0) + NBSP + 'K'], ['Masse', sig(s.M, 3) + NBSP + 'fois l’actuelle']].concat(baryRow(), Math.abs(S.ty) < 1e6 ? sunFacts() : [])
       : body.key === 'moon' ? [['Distance à la Terre', nf(Math.round(vlen(sol.moonGeo) * AU / 1e5) * 100, 0) + NBSP + 'km'], ['Orbite', 'de 363 300 à 405 500 km en moyenne'], ['Excentricité', '0,055'], ['Un tour de la Terre', '27,3 jours'], ['Vitesse sur l’orbite', '1,02 km/s en moyenne']].concat(factRows('moon'), [['Retour de la même phase', 'tous les 29,5 jours'], ['S’éloigne de la Terre de', '3,8 cm par an']]) : planetRows(body.key).concat(factRows(body.key), F.eng[body.key] ? [['État à cette date', 'engloutie par le Soleil']] : []); }
-    const keep = PHONE.matches ? 3 : 5, many = rows.length > keep + 1, shown = many && !S.more ? rows.slice(0, keep) : rows, dl = $('card-dl'), top = dl.scrollTop; $('card-more').hidden = !many; if (many) $('card-more').textContent = S.more ? 'Réduire' : 'Tout voir (' + (rows.length - keep) + ')';
+    const keep = 2, many = rows.length > keep + 1, shown = many && !S.more ? rows.slice(0, keep) : rows, dl = $('card-dl'), top = dl.scrollTop; $('card-more').hidden = !many; if (many) $('card-more').textContent = S.more ? 'Réduire' : 'Détails (+' + (rows.length - keep) + ')';
+    const badge = $('card-badge');
+    if (badge) {
+      let bt = 'Mesuré', bc = 'st-m';
+      if (sel && sel.isEvent) { if (sel.ev.c === 'S' || sel.ev.c === 'V') { bt = 'Modèle'; bc = 'st-s'; } else if (sel.ev.c !== 'C') { bt = 'Calculé'; bc = 'st-c'; } }
+      else if (mic && mic.rows) { if (/mol|atome|noyau|proton/.test(mic.id)) { bt = 'Modèle'; bc = 'st-s'; } else { bt = 'Calculé'; bc = 'st-c'; } }
+      else if (Math.abs(S.ty) >= 50) { bt = 'Calculé'; bc = 'st-c'; }
+      badge.textContent = bt; badge.className = 'badge ' + bc; badge.hidden = false;
+    }
     $('card').classList.toggle('more', many && !!S.more); $('card-title').hidden = !sel && !(mic && mic.rows); const src = sel && sel.src; dl.innerHTML = src && S.more ? ['m', 'c', 's'].map(k => { const g = rows.filter(r => r[2] === k); return g.length ? '<dt class="grp st-' + k + '">' + escHtml(ST_H[k]) + '</dt>' + g.map(r => '<dt>' + escHtml(r[0]) + '</dt><dd>' + cellHtml(r[1]) + '</dd>').join('') + '<dd class="src">Source : ' + escHtml(src[k]) + '</dd>' : ''; }).join('') : shown.map(r => '<dt>' + escHtml(r[0]) + '</dt><dd>' + cellHtml(r[1]) + '</dd>').join(''); dl.scrollTop = top;
     $('card-center').hidden = !sel; $('card-close').hidden = !sel; $('card-back').hidden = !!sel; $('card-center').textContent = sel && sel.isEvent ? 'Revoir' : 'Y aller';
     if (card.hidden) card.hidden = false;
@@ -1437,7 +1456,7 @@
     const R = Math.pow(10, S.logR) * F.aFac, C = S.cosmo;
     const pn = placeName(); if (pn !== lastPlace) { $('place').textContent = lastPlace = pn; }
     { const ml = microOn() && S.logR < 3.2 ? microLevel(S.logR).id : ''; if (ml !== lastMl) { lastMl = ml; if (!S.sel) renderCard(); } }
-    $('field').textContent = 'Champ large de ' + fmtDist(2 * R);
+    $('field').textContent = fmtDist(2 * R);
     { const want = !!S.opts.lightcone && Math.abs(S.ty) < 5e7; if (want !== lcOn) { lcOn = want; surveyDirty = true; } }      /* S7 : vue ancrée sur aujourd'hui (à 50 millions d'années près, a change de moins de 0,4 %) */
     $('prov').textContent = provText(S.logR) + (S.opts.lightcone && S.logR > 22.5 ? (!lcOn ? ' Vue « telle que la lumière nous arrive » : seulement autour d’aujourd’hui.' : S.opts.simWeb ? ' La toile simulée n’est pas déplacée par la vue « telle que la lumière nous arrive ».' : ' Galaxies des relevés placées où leur lumière est partie ; noms d’amas, fond diffus et horizons à leur place d’aujourd’hui.') : '') + (Rr.dustOn ? ' Étoiles assombries par la poussière mesurée entre elles et la vue.' : '') + (Rr.lens.on ? (Rr.lens.inside ? ' Trop près de ' + Rr.lens.name + ' : non calculé ici.' : ' Lumière déviée par ' + Rr.lens.name + ' : calculée (sans rotation, sans disque).') : '');
     const nt = noticeText(); if (nt !== lastNotice) { lastNotice = nt; $('notice').textContent = nt; $('notice').hidden = !nt; $('notice').classList.remove('open'); }
@@ -1449,7 +1468,7 @@
     $('scale-bar').style.width = (nice * pxPerM).toFixed(1) + 'px'; $('scale-len').textContent = fmtDistShort(nice, 1); $('scale-light').textContent = 'la lumière met ' + fmtLightTime(nice);
     const a = Math.abs(S.ty);
     $('date').textContent = a < 4000 ? (JD_NOW + S.ty * 365.25 >= 2299160.5 ? fmtDate(NOW_MS + S.ty * YEAR_S * 1000, S.speed < 2.5 * DAY_S || !S.playing) : fmtJd(JD_NOW + S.ty * 365.25, false)) : (S.ty > 0 ? 'Dans ' : 'Il y a ') + fmtYears(a);
-    { const er = eraName(); $('age').textContent = (C.tBang !== null ? 'Âge de l’univers : ' + fmtYears((S.ty / 1e9 - C.tBang) * 1e9) : 'Univers sans Big Bang dans ce modèle') + (er ? ' · ' + er : ''); }
+    { const er = eraName(), ag = (C.tBang !== null ? 'Âge de l’univers : ' + fmtYears((S.ty / 1e9 - C.tBang) * 1e9) : 'Univers sans Big Bang dans ce modèle') + (er ? ' · ' + er : ''); $('age').textContent = ag; $('date').title = ag + ' — Cliquer pour la chronologie'; }
     let near = -1, nd = 0.4; STOPS.forEach((st, i) => { const d = Math.abs(st.logR - S.logR); if (d < nd) { nd = d; near = i; } }); if (near !== railOn) { railOn = near; stopEls.forEach((el, i) => el.classList.toggle('on', i === near)); railLabels(); }
     if (openKey === 'cosmo') { drawChart(); refreshCosmo(); }
   }
@@ -1536,9 +1555,19 @@
     for (const c of G.lg.centers) add(c.g.n, 'galaxie du Groupe local', () => jump(selLG(c), 21.6)); NM.near.forEach((n, i) => add(n, 'galaxie proche', () => jump(selNear(i), 22.6)));
     if (NGC.list) addNgc(X);
     return (FIDX = X); }
-  const QUICK = [['Échelles', STOPS.map((st, k) => [st.name, 's' + k])], ['Système solaire', ['Soleil', 'Mercure', 'Vénus', 'Terre', 'Lune', 'Mars', 'Jupiter', 'Saturne', 'Uranus', 'Neptune', 'Pluton', 'Cérès', '1P/Halley', 'Voyager 1'].map(n => [n, n])],
-    ['Étoiles', ['Alpha du Centaure', 'Sirius', 'Véga', 'Bételgeuse', 'TRAPPIST-1'].map(n => [n, n])], ['Galaxie et au-delà', ['Sagittarius A*', 'Étoile S2', 'Cygnus X-1', 'Gaia BH15', 'Gaia BH21', 'Grand Nuage de Magellan', 'Andromède', 'M87'].map(n => [n, n])]];
-  QUICK.unshift(['Classements', [['Les 10 étoiles les plus proches', 'r:near'], ['Les 10 plus brillantes vues de la Terre', 'r:bright']]]);
+  const QUICK = [
+    ['Destinations phares', [['Soleil', 'Soleil'], ['Terre', 'Terre'], ['Ceinture de Kuiper', 'd:kuiper'], ['Pluton', 'Pluton'], ['Sagittarius A*', 'Sagittarius A*'], ['M87*', 'd:m87'], ['Gaia BH3', 'Gaia BH3'], ['Andromède', 'Andromède'], ['Passé contraint (−13,2 Ga)', 'd:past'], ['Laniakea', 'd:laniakea']]],
+    ['Échelles', STOPS.map((st, k) => [st.name, 's' + k])],
+    ['Classements', [['Les 10 étoiles les plus proches', 'r:near'], ['Les 10 plus brillantes vues de la Terre', 'r:bright']]],
+    ['Système solaire', ['Mercure', 'Vénus', 'Lune', 'Mars', 'Jupiter', 'Saturne', 'Uranus', 'Neptune', 'Cérès', '1P/Halley', 'Voyager 1'].map(n => [n, n])],
+    ['Étoiles & trous noirs', ['Alpha du Centaure', 'Sirius', 'Véga', 'Bételgeuse', 'TRAPPIST-1', 'Étoile S2', 'Cygnus X-1', 'Gaia BH15', 'Gaia BH21', 'Grand Nuage de Magellan'].map(n => [n, n])],
+  ];
+  function goQuickDest(k) {
+    if (k === 'kuiper') { S.opts.beltGuides = true; if ($('c-belts')) $('c-belts').checked = true; pushHist(); select(null); goTo(Math.log10(48 * AU), { focus: 'sun', el: 0.55, noHist: true }); openPanel(null); }
+    else if (k === 'm87') { const i = DATA.BHM.names.indexOf('M87'); if (i >= 0) jump(selBHM(i), 23.3); else goName('M87'); }
+    else if (k === 'past') { S.hit = null; setTime(-13.2e9); S.lastTy = S.ty; S.playing = false; syncPlay(); const m31 = G.lg.centers.find(c => c.own); if (m31) { select(selLG(m31)); } goStop(STOPS[5]); openPanel(null); }
+    else if (k === 'laniakea') { pushHist(); select(null); goStop(STOPS[6]); openPanel(null); }
+  }
   /* Classements, recalculés à la date affichée à partir des positions du catalogue principal (mesurées aujourd'hui, calculées aux autres dates). */
   function rankRun(kind) { const st = Rr.star, sp = Rr.starPos, top = [], N = 10;
     for (let i = 0; i < st.N; i++) { const d = Math.hypot(sp[i * 3], sp[i * 3 + 1], sp[i * 3 + 2]); if (!(d > 1e-4)) continue; const f = st.fate[i]; if (F.tMyr < st.life[i * 3] || ((f === 1 || f === 3) && F.tMyr > st.life[i * 3 + 2] + F.flash)) continue;
@@ -1553,7 +1582,7 @@
     for (let i = 0; i < X.length && a.length < 12; i++) { const p = X[i][0].indexOf(q); if (p === 0 || (p > 0 && X[i][0][p - 1] === ' ')) a.push(i); else if (p > 0 && b.length < 12) b.push(i); }
     a.sort((x, y) => X[x][0].length - X[y][0].length); const res = a.concat(b).slice(0, 12); box.innerHTML = res.length ? res.map(i => '<button type="button" data-i="' + i + '">' + escHtml(X[i][1]) + '<small>' + escHtml(X[i][2]) + '</small></button>').join('') : '<p class="hint">Rien trouvé à ce nom.</p>'; return res; }
   $('find-q').addEventListener('input', e => findRun(e.target.value));
-  $('find-res').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const g = b.dataset.g; if (b.dataset.r) jump(selStar(+b.dataset.r), 16.4); else if (g === 'back') findRun(''); else if (g && g.startsWith('r:')) rankRun(g.slice(2)); else if (g && /^s\d+$/.test(g)) { pushHist(); select(null); const st = STOPS[+g.slice(1)]; goTo(st.logR, { az: st.az, el: st.el, focus: st.focus || 'sun', speed: st.speed, noHist: true }); openPanel(null); } else if (g) goName(g); else FIDX[+b.dataset.i][3](); });
+  $('find-res').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const g = b.dataset.g; if (b.dataset.r) jump(selStar(+b.dataset.r), 16.4); else if (g === 'back') findRun(''); else if (g && g.startsWith('r:')) rankRun(g.slice(2)); else if (g && g.startsWith('d:')) goQuickDest(g.slice(2)); else if (g && /^s\d+$/.test(g)) { pushHist(); select(null); const st = STOPS[+g.slice(1)]; goTo(st.logR, { az: st.az, el: st.el, focus: st.focus || 'sun', speed: st.speed, noHist: true }); openPanel(null); } else if (g) goName(g); else FIDX[+b.dataset.i][3](); });
   $('b-find').addEventListener('click', () => { loadAstNames(); loadNgc().then(ok => { if (ok && !$('p-find').hidden) findRun($('find-q').value); }); findRun($('find-q').value); if (matchMedia('(pointer:fine)').matches) setTimeout(() => { if (!$('p-find').hidden) $('find-q').focus(); }, 60); });
   /* ---- données en flux : étoiles et galaxies supplémentaires, téléchargées par morceaux après le démarrage ----
      Le fichier arrive en continu ; chaque morceau est décodé puis affiché aussitôt, quelques millisecondes par image au plus.
@@ -1729,7 +1758,7 @@
     const sun = sunGalAt(Rr.K, 0, [0, 0, 0]);
     return { m31: { pos: DATA.M31.pos, vel: M31_MEAS[0][1], vel_name: M31_MEAS[0][0], spin: DATA.M31.spin, meas: M31_MEAS }, lmc: DATA.LMC, lmc_spin: (LG_SPIN.find(q => /Grand Nuage/.test(q.key)) || {}).L, m33_spin: (LG_SPIN.find(q => /Triangle/.test(q.key)) || {}).L,
       dwarfs: dw, sun: { pos: sun, vel: SUN_UVW }, M_GAL2ECL: M, note: 'Axes LG_SPIN dans le repère équatorial (voir 30_gen.js) ; le reste dans le repère galactocentrique d’andromedaOrbit.' }; }
-  window.__U = { evToast, FPS, ZFAST, zFast, lgRadial, LGR, gcRelKpc0, selLG, selSurv, fusionCI, zoomAt, zoffReset, centerOn, bodyPosM, selStar2, selNear, TL, onLost, OO, selStar, LGO, SYS_END, T_DIV, cenOf, moonPosOf: k => [kPos[k * 3], kPos[k * 3 + 1], kPos[k * 3 + 2]], evGo, evStep, parseWhen, eclipseScan, PTR, tapeW, get EVL() { return EVL; }, goName, goBack, goHome, stepZoom, goThere, NAVH, findRun, get FIDX() { return FIDX; }, get moonPos() { return kPos; }, get MOONL() { return KO; }, get G() { return G; }, GAIA_DR4_BH, BHS_NAMES, PRESET_LIST, S, F, STOPS, pickAt, select, goStop, goTo, setTime, setSpeed, rebuild, openPanel, focusBody, Rr, Q, tier, frame: () => frames };
+  window.__U = { evToast, FPS, ZFAST, zFast, lgRadial, LGR, gcRelKpc0, selLG, selSurv, fusionCI, zoomAt, zoffReset, centerOn, bodyPosM, selStar2, selNear, TL, onLost, OO, selStar, LGO, SYS_END, T_DIV, cenOf, moonPosOf: k => [kPos[k * 3], kPos[k * 3 + 1], kPos[k * 3 + 2]], evGo, evStep, parseWhen, eclipseScan, PTR, tapeW, get EVL() { return EVL; }, goName, goBack, goHome, stepZoom, goThere, NAVH, findRun, get FIDX() { return FIDX; }, get moonPos() { return kPos; }, get MOONL() { return KO; }, get G() { return G; }, GAIA_DR4_BH, BHS_NAMES, PRESET_LIST, setCinema, toggleTheme, S, F, STOPS, pickAt, select, goStop, goTo, setTime, setSpeed, rebuild, openPanel, focusBody, Rr, Q, tier, frame: () => frames };
   if (!reduced && !S.resumed) { S.logR = Math.log10(3.4 * AU); S.el = 0.42; }
   requestAnimationFrame(now => { last = now; step(now); requestAnimationFrame(() => { $('loader').classList.add('out'); setTimeout(() => $('loader').remove(), 1000); if (!reduced && !S.resumed) { S.anim = { t0: performance.now() / 1000 + 0.3, dur: 5.5, l0: S.logR, l1: STOPS[1].logR, a0: S.az, a1: S.az + 0.5, e0: S.el, e1: 0.6 }; } showRail(); }); });
 })();

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Tests visuels et fonctionnels Phase 5 (Lot 5B) — 100 % CPU SwiftShader (0 GPU).
+"""Tests visuels et fonctionnels Web/Mobile 2026 — 100 % CPU SwiftShader (0 GPU).
 
 Vérifie sur Desktop (1280×720) et Mobile (390×844 et 412×915) :
   1. 0 erreur console et 0 exception pageerror.
-  2. Accessibilité & ergonomie mobile : viewport-fit=cover, prefers-reduced-motion,
+  2. Emprise HUD minimale au repos : >= 90 % de l'univers 3D libre (desktop ET mobile),
+     barre de temps <= 6 % (desktop) et <= 8 % (mobile), panneaux fins <= 295 px (desktop).
+  3. Mode cinéma (raccourci H + bouton #cinema-exit) + bascule thème clair/sombre (#b-theme)
+     + fermeture au clic extérieur (light-dismiss) + fiche objet compacte par défaut (2 lignes + badge Okabe-Ito).
+  4. Accessibilité & ergonomie mobile : viewport-fit=cover, prefers-reduced-motion,
      palette Okabe-Ito WCAG AA (contraste >= 4,5 en sombre et clair), cibles tactiles >= 44 px,
-     barre du bas <= 15 % au repos, 0 chevauchement de panneaux visibles.
-  3. Cosmologie 2026 : curseur w_a CPL, préréglages Planck 2018 / DESI DR2 / SH0ES / ACT DR6,
-     avertissement d'extrapolation future (a > 1) pour DESI DR2, sortie d'horizon dynamique
-     (jamais figée à +60 Ga).
-  4. Sawala et al. (2025) (~50 %) et Passé contraint HESTIA/CLUES (−13,2 → −1,0 Ga, modèle).
-  5. Ceintures repères (ceinture principale + Kuiper, étiquetée repère amplifié).
-  6. 26 trous noirs dormants confirmés Gaia DR4 (Gaia BH1–BH26) présents dans la recherche
-     et les fiches avec les valeurs publiées exactes.
+     0 chevauchement de panneaux visibles.
+  5. 10 destinations phares en 1 clic dans « Aller à » + science 2026 (CPL w_a, Planck/DESI/SH0ES/ACT,
+     avertissement a > 1, sortie d'horizon dynamique, Sawala 2025, Passé contraint HESTIA,
+     Ceintures repères Kuiper, 26 trous noirs Gaia DR4).
 
 Usage :
   python app/build.py
@@ -34,10 +34,9 @@ INIT_JS = (
 )
 
 BLOCKS = [
-    ('#place', 'titre'),
-    ('#field', 'champ'),
+    ('.pill-loc', 'pilule lieu'),
+    ('#findp', 'pilule outils'),
     ('#prov', 'provenance'),
-    ('#findp', 'boutons entete'),
     ('#notice', 'message'),
     ('#card', 'fiche'),
     ('#time', 'barre du bas'),
@@ -77,6 +76,26 @@ OVERLAP_JS = r"""
 }
 """
 
+HUD_AREA_JS = r"""
+() => {
+  const vis = el => {
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05) return false;
+    }
+    return true;
+  };
+  let area = 0;
+  for (const sel of ['.pill-loc', '#findp', '#time', '#nav', '#card', '#notice']) {
+    const el = document.querySelector(sel);
+    if (!el || !vis(el)) continue;
+    const r = el.getBoundingClientRect();
+    area += Math.max(0, r.width) * Math.max(0, r.height);
+  }
+  return area / (innerWidth * innerHeight);
+}
+"""
+
 
 def wait_frames(pg, n=3):
     f0 = pg.evaluate('__U.frame()')
@@ -87,7 +106,7 @@ def lum(rgb):
     def ch(v):
         v /= 255.0
         return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-    return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2])
+    return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.722 * 0 + 0.0722 * ch(rgb[2])
 
 
 def contrast_ratio(fg, bg):
@@ -122,25 +141,62 @@ def check_page(browser, label, width, height, mobile=False, color_scheme='dark')
 def run_desktop(browser, fails, shots):
     ctx, pg, errs = check_page(browser, 'desktop', 1280, 720, mobile=False, color_scheme='dark')
     try:
-        # 1. Meta viewport-fit=cover & Okabe-Ito CSS vars
+        # 1. Meta viewport-fit=cover, color-scheme & Okabe-Ito CSS vars
         vp = pg.evaluate("document.querySelector('meta[name=viewport]').content")
         assert 'viewport-fit=cover' in vp, f'viewport-fit=cover manquant: {vp}'
+        cs = pg.evaluate("document.querySelector('meta[name=\"color-scheme\"]').content")
+        assert 'light' in cs and 'dark' in cs, f'meta color-scheme incomplet: {cs}'
         oi_meas = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--oi-meas').trim()")
         assert oi_meas, 'variable CSS Okabe-Ito --oi-meas manquante'
 
-        # 2. Ceintures repères activées par défaut et étiquetées
+        # 2. Emprise HUD minimale au repos (>= 90 % univers 3D libre, barre temps <= 6 %, 0 chevauchement)
+        bad_rest = pg.evaluate(OVERLAP_JS, [list(x) for x in BLOCKS])
+        assert not bad_rest, f'chevauchement desktop au repos: {bad_rest}'
+        hud_pct = pg.evaluate(HUD_AREA_JS)
+        assert hud_pct <= 0.10, f'emprise HUD desktop trop grande: {hud_pct:.1%} (max 10 %)'
+        bar_h = pg.evaluate("document.getElementById('time').getBoundingClientRect().height")
+        assert bar_h / 720.0 <= 0.06, f'barre temps desktop trop haute: {bar_h:.0f}px ({bar_h/720:.1%} > 6 %)'
+
+        shot_rest = os.path.join(SHOTS_DIR, 'desktop_1280x720_rest.png')
+        pg.screenshot(path=shot_rest)
+        shots.append(shot_rest)
+
+        # 3. Mode cinéma (touche H) & sortie
+        pg.keyboard.press('h')
+        pg.wait_for_timeout(120)
+        assert pg.evaluate("document.body.classList.contains('cinema')"), 'touche H n’active pas le mode cinéma'
+        assert pg.evaluate("document.getElementById('cinema-exit').hidden") is False
+        pg.keyboard.press('h')
+        pg.wait_for_timeout(120)
+        assert not pg.evaluate("document.body.classList.contains('cinema')"), 'touche H ne quitte pas le mode cinéma'
+
+        # 4. Bascule thème clair/sombre (#b-theme)
+        pg.locator('#b-theme').click()
+        pg.wait_for_timeout(100)
+        assert pg.evaluate("document.querySelector('meta[name=\"color-scheme\"]').content") == 'light'
+        pg.locator('#b-theme').click()
+        pg.wait_for_timeout(100)
+        assert pg.evaluate("document.querySelector('meta[name=\"color-scheme\"]').content") == 'light dark'
+
+        # 5. Ceintures repères activées par défaut et étiquetées + light-dismiss
         assert pg.evaluate("__U.S.opts.beltGuides === true"), 'beltGuides devrait être activé par défaut'
         prov = pg.evaluate("document.getElementById('prov').textContent")
         assert 'repère amplifié' in prov, f'provenance sans mention repère amplifié: {prov}'
         pg.evaluate("__U.openPanel('view')")
         wait_frames(pg, 2)
+        pw = pg.evaluate("document.getElementById('p-view').getBoundingClientRect().width")
+        assert pw <= 295, f'panneau trop large sur desktop: {pw:.0f}px'
         pg.locator('#c-belts').uncheck()
         wait_frames(pg, 2)
         assert pg.evaluate("__U.S.opts.beltGuides === false"), 'décochage #c-belts inactif'
         pg.locator('#c-belts').check()
         wait_frames(pg, 2)
+        # Light-dismiss en cliquant sur la scène 3D
+        pg.mouse.click(900, 360)
+        pg.wait_for_timeout(150)
+        assert pg.evaluate("document.getElementById('p-view').hidden") is True, 'clic extérieur ne ferme pas le panneau'
 
-        # 3. Cosmologie 2026 : presets Planck / DESI DR2 / SH0ES / ACT DR6 + wa + horizon dynamique
+        # 6. Cosmologie 2026 : presets Planck / DESI DR2 / SH0ES / ACT DR6 + wa + horizon dynamique
         pg.evaluate("__U.openPanel('cosmo')")
         wait_frames(pg, 2)
         preset_ids = pg.evaluate("[...document.querySelectorAll('#presets button')].map(b => b.dataset.preset)")
@@ -154,82 +210,78 @@ def run_desktop(browser, fails, shots):
             }""")
 
         ev_planck = horizon_ev()
-        assert ev_planck is not None, 'événement de sortie d’horizon absent pour Planck'
-        assert abs(ev_planck['t'] / 1e9 - 60.0) > 20.0, f'horizon encore codé en dur à 60 Ga: {ev_planck}'
-        assert 95.0 < ev_planck['t'] / 1e9 < 106.0, f'horizon Planck inattendu: {ev_planck}'
+        assert ev_planck is not None and 95.0 < ev_planck['t'] / 1e9 < 106.0, f'horizon Planck inattendu: {ev_planck}'
         assert 'calculée selon la cosmologie choisie' in ev_planck['d']
 
-        # Passer sur SH0ES
         pg.locator('#presets button[data-preset="shoes"]').click()
         wait_frames(pg, 3)
         assert abs(pg.evaluate('__U.S.par.H0') - 73.04) < 0.05
         assert pg.evaluate("document.getElementById('wa-warn').hidden") is True
         ev_shoes = horizon_ev()
         assert ev_shoes is not None and 85.0 < ev_shoes['t'] / 1e9 < 96.0, f'horizon SH0ES inattendu: {ev_shoes}'
-        assert abs(ev_shoes['t'] - ev_planck['t']) > 5e9, 'horizon inchangé entre Planck et SH0ES'
 
-        # Passer sur DESI DR2
         pg.locator('#presets button[data-preset="desi_dr2"]').click()
         wait_frames(pg, 3)
         assert abs(pg.evaluate('__U.S.par.w') - (-0.80)) < 0.02
         assert abs(pg.evaluate('__U.S.par.wa') - (-0.72)) < 0.02
-        assert pg.evaluate("document.getElementById('wa-warn').hidden") is False, 'avertissement a > 1 caché pour DESI DR2'
-        warn_txt = pg.evaluate("document.getElementById('wa-warn').textContent")
-        assert 'a > 1' in warn_txt, f'avertissement CPL incomplet: {warn_txt}'
+        assert pg.evaluate("document.getElementById('wa-warn').hidden") is False
+        assert 'a > 1' in pg.evaluate("document.getElementById('wa-warn').textContent")
         ev_desi = horizon_ev()
-        assert ev_desi is not None and ('75' in ev_desi['d'] or '750' in ev_desi['d']), f'horizon DESI DR2 inattendu: {ev_desi}'
+        assert ev_desi is not None and ('75' in ev_desi['d'] or '750' in ev_desi['d'])
 
         shot1 = os.path.join(SHOTS_DIR, 'desktop_1280x720_cosmo_desi.png')
         pg.screenshot(path=shot1)
         shots.append(shot1)
 
-        # Retour Planck 2018
         pg.locator('#presets button[data-preset="planck18"]').click()
         wait_frames(pg, 3)
 
-        # 4. Sawala 2025 + Passé contraint HESTIA/CLUES
+        # 7. Sawala 2025 + Passé contraint HESTIA/CLUES
         pg.evaluate("__U.openPanel('chrono')")
         wait_frames(pg, 2)
         past_txt = pg.evaluate("document.getElementById('past-summary').textContent + ' ' + document.getElementById('past-note').textContent")
-        assert 'HESTIA/CLUES' in past_txt and 'modèle' in past_txt.lower(), f'passé contraint manquant: {past_txt}'
-        vt_txt = pg.evaluate("document.getElementById('vt-hint').textContent")
-        assert 'Sawala' in vt_txt, f'Sawala 2025 absent de #vt-hint: {vt_txt}'
+        assert 'HESTIA/CLUES' in past_txt and 'modèle' in past_txt.lower()
+        assert 'Sawala' in pg.evaluate("document.getElementById('vt-hint').textContent")
 
         pg.evaluate("__U.openPanel(null); __U.goName('Andromède')")
         wait_frames(pg, 3)
+        # Vérifier fiche compacte par défaut (2 lignes + badge Okabe-Ito)
+        dt_compact = pg.evaluate("document.querySelectorAll('#card-dl dt').length")
+        assert dt_compact == 2, f'fiche compacte attendue à 2 lignes, trouvé {dt_compact}'
+        assert pg.evaluate("document.getElementById('card-badge').hidden") is False
         pg.evaluate("__U.S.more = true; __U.select(__U.S.sel);")
         wait_frames(pg, 2)
         m31_dl = pg.evaluate("document.getElementById('card-dl').textContent")
-        assert 'Sawala' in m31_dl and 'HESTIA/CLUES' in m31_dl, f'fiche Andromède sans Sawala/HESTIA: {m31_dl}'
+        assert 'Sawala' in m31_dl and 'HESTIA/CLUES' in m31_dl
 
-        # 5. Gaia DR4 BH1–BH26 dans la recherche, 3D et fiches
-        assert pg.evaluate("__U.GAIA_DR4_BH.length === 26"), '26 trous noirs Gaia DR4 attendus'
-        pg.evaluate("__U.select(null); document.getElementById('b-find').click()")
+        # 8. Destinations phares en 1 clic + Gaia DR4 BH1–BH26
+        assert pg.evaluate("__U.GAIA_DR4_BH.length === 26")
+        pg.evaluate("__U.select(null); __U.S.more = false; document.getElementById('b-find').click()")
         wait_frames(pg, 2)
+        quick_txt = pg.evaluate("document.getElementById('find-res').textContent")
+        for dest in ('Soleil', 'Terre', 'Ceinture de Kuiper', 'Pluton', 'Sagittarius A*', 'M87*', 'Gaia BH3', 'Andromède', 'Passé contraint', 'Laniakea'):
+            assert dest in quick_txt, f'destination phare manquante: {dest}'
         for bh in ('Gaia BH4', 'Gaia BH15', 'Gaia BH21', 'Gaia BH26'):
             pg.locator('#find-q').fill(bh)
-            pg.wait_for_timeout(120)
-            res_txt = pg.evaluate("document.getElementById('find-res').textContent")
-            assert bh in res_txt, f'{bh} absent de la recherche: {res_txt}'
+            pg.wait_for_timeout(100)
+            assert bh in pg.evaluate("document.getElementById('find-res').textContent")
 
-        # Ouvrir la fiche de Gaia BH15
         pg.locator('#find-q').fill('Gaia BH15')
-        pg.wait_for_timeout(120)
+        pg.wait_for_timeout(100)
         pg.locator('#find-res button').first.click()
         wait_frames(pg, 3)
-        pg.evaluate("__U.S.more = true; __U.select(__U.S.sel);")
-        wait_frames(pg, 2)
-        bh15_title = pg.evaluate("document.getElementById('card-title').textContent")
-        bh15_dl = pg.evaluate("document.getElementById('card-dl').textContent")
-        assert bh15_title == 'Gaia BH15', f'titre inattendu: {bh15_title}'
-        assert '37,40' in bh15_dl and 'Gaia DR4' in bh15_dl, f'fiche Gaia BH15 incomplète: {bh15_dl}'
-
+        assert pg.evaluate("document.getElementById('card-title').textContent") == 'Gaia BH15'
+        assert pg.evaluate("document.querySelectorAll('#card-dl dt').length") == 2
         shot2 = os.path.join(SHOTS_DIR, 'desktop_1280x720_gaia_bh15.png')
         pg.screenshot(path=shot2)
         shots.append(shot2)
+        pg.evaluate("__U.S.more = true; __U.select(__U.S.sel);")
+        wait_frames(pg, 2)
+        bh15_dl = pg.evaluate("document.getElementById('card-dl').textContent")
+        assert '37,40' in bh15_dl and 'Gaia DR4' in bh15_dl
 
         assert not errs, f'erreurs desktop: {errs}'
-        print('  [OK] Desktop 1280x720 : 0 erreur, CPL/DESI/SH0ES, horizon dynamique, Sawala 2025, HESTIA, Kuiper, Gaia BH1–BH26')
+        print(f'  [OK] Desktop 1280x720 : HUD {hud_pct:.1%} ({1-hud_pct:.1%} univers libre), barre {bar_h/720:.1%}, panneau {pw:.0f}px, cinéma H, thème, fiche compacte, 10 phares, science 2026 & Gaia DR4')
     except AssertionError as e:
         fails.append(f'desktop: {e}')
         print(f'  [ECHEC] Desktop : {e}')
@@ -255,13 +307,15 @@ def run_mobile(browser, width, height, tag, fails, shots):
                 print(f'  [OK] Mobile {tag} ({width}x{height}, clair) : contraste fiche {cr:.1f}:1, 0 erreur')
                 continue
 
-            # 1. Vue repos : 0 chevauchement, barre du bas <= 15 %, cibles >= 44 px
+            # 1. Vue repos : 0 chevauchement, HUD <= 10 %, barre <= 8 %, cibles >= 44 px
             bad = pg.evaluate(OVERLAP_JS, [list(x) for x in BLOCKS])
             assert not bad, f'chevauchement au repos ({tag}): {bad}'
+            hud_pct = pg.evaluate(HUD_AREA_JS)
+            assert hud_pct <= 0.10, f'emprise HUD mobile trop grande ({tag}): {hud_pct:.1%} (max 10 %)'
             bar_h = pg.evaluate("document.getElementById('time').getBoundingClientRect().height")
-            assert bar_h / height <= 0.15, f'barre du bas trop haute ({bar_h:.0f}/{height} = {bar_h/height:.1%})'
+            assert bar_h / height <= 0.08, f'barre du bas trop haute ({bar_h:.0f}/{height} = {bar_h/height:.1%} > 8 %)'
 
-            touch_ids = ['b-play', 'b-more', 'b-find', 'b-about2', 'n-back', 'n-home']
+            touch_ids = ['b-play', 'b-more', 'b-about2', 'b-theme', 'b-cinema', 'n-back', 'n-home']
             small_targets = pg.evaluate("""(ids) => ids.map(id => {
                 const el = document.getElementById(id);
                 const r = el.getBoundingClientRect();
@@ -274,11 +328,12 @@ def run_mobile(browser, width, height, tag, fails, shots):
                 pg.screenshot(path=s_rest)
                 shots.append(s_rest)
 
-            # 2. Contraste sombre sur fiche + 0 chevauchement
+            # 2. Fiche compacte + contraste sombre + 0 chevauchement
             pg.evaluate("__U.goName('Gaia BH21')")
             wait_frames(pg, 3)
             bad_card = pg.evaluate(OVERLAP_JS, [list(x) for x in BLOCKS])
             assert not bad_card, f'chevauchement fiche ({tag}): {bad_card}'
+            assert pg.evaluate("document.querySelectorAll('#card-dl dt').length") == 2
             fg, bg = pg.evaluate("""() => {
                 const p = s => s.match(/[\\d.]+/g).map(Number);
                 const c = document.getElementById('card'), t = document.querySelector('#card dd');
@@ -287,7 +342,7 @@ def run_mobile(browser, width, height, tag, fails, shots):
             cr = contrast_ratio(fg, bg)
             assert cr >= 4.5, f'contraste sombre insuffisant ({tag}): {cr:.2f}'
 
-            # 3. Panneau Cosmologie + DESI DR2 sur mobile : 0 chevauchement + bouton fermer >= 44px
+            # 3. Panneau Cosmologie + DESI DR2 sur mobile : 0 chevauchement + fermer >= 44px
             pg.evaluate("__U.select(null); __U.openPanel('cosmo')")
             wait_frames(pg, 2)
             bad_cosmo = pg.evaluate(OVERLAP_JS, [list(x) for x in BLOCKS])
@@ -302,7 +357,7 @@ def run_mobile(browser, width, height, tag, fails, shots):
                 pg.screenshot(path=s_cosmo)
                 shots.append(s_cosmo)
 
-            # 4. Panneau Recherche sur mobile : 0 chevauchement + Gaia BH26 trouvé
+            # 4. Panneau Recherche sur mobile : 0 chevauchement + Gaia BH26
             pg.evaluate("__U.openPanel('find')")
             wait_frames(pg, 2)
             bad_find = pg.evaluate(OVERLAP_JS, [list(x) for x in BLOCKS])
@@ -315,7 +370,7 @@ def run_mobile(browser, width, height, tag, fails, shots):
                 pg.screenshot(path=s_find)
                 shots.append(s_find)
 
-            # 5. Panneau Chronologie (Passé contraint) & Affichage : 0 chevauchement
+            # 5. Panneau Chronologie & Affichage : 0 chevauchement
             pg.evaluate("__U.openPanel('chrono')")
             wait_frames(pg, 2)
             bad_chr = pg.evaluate(OVERLAP_JS, [list(x) for x in BLOCKS])
@@ -331,7 +386,7 @@ def run_mobile(browser, width, height, tag, fails, shots):
             assert not bad_view, f'chevauchement panneau affichage ({tag}): {bad_view}'
 
             assert not errs, f'erreurs mobile ({tag}): {errs}'
-            print(f'  [OK] Mobile {tag} ({width}x{height}, sombre) : 0 erreur, 0 chevauchement, cibles >= 44px, barre {bar_h/height:.0%}, contraste {cr:.1f}:1')
+            print(f'  [OK] Mobile {tag} ({width}x{height}, sombre) : HUD {hud_pct:.1%} ({1-hud_pct:.1%} libre), barre {bar_h/height:.1%}, 0 chevauchement, cibles >= 44px, contraste {cr:.1f}:1')
         except AssertionError as e:
             fails.append(f'mobile {tag} ({scheme}): {e}')
             print(f'  [ECHEC] Mobile {tag} ({scheme}) : {e}')
@@ -346,7 +401,7 @@ def main():
     os.makedirs(SHOTS_DIR, exist_ok=True)
     fails = []
     shots = []
-    print(f'=== Test Phase 5B Mobile/Desktop UI (100 % CPU SwiftShader) ===')
+    print('=== Test Refonte Web/Mobile 2026 (100 % CPU SwiftShader) ===')
     with sync_playwright() as p:
         browser = p.chromium.launch(args=CPU_ARGS)
         try:

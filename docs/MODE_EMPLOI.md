@@ -31,7 +31,8 @@ Vous avez deux façons d'utiliser la version Web / téléphone :
 1. **Hors ligne sur votre PC (immédiat, sans internet)** :
    - Double-cliquez sur `c:\dev\univers\dist\index.html` pour l'ouvrir dans votre navigateur.
 2. **En ligne sur votre espace privé Firebase (PC et téléphone)** :
-   - Ouvrez votre adresse privée **`https://univers-sim-perso.web.app`** (projet Spark gratuit `univers-sim-perso`) et connectez-vous avec **votre compte Google** (personne d'autre n'y a accès ; première connexion : activer le fournisseur *Google* en 1 clic dans la console Firebase Authentication si ce n'est pas déjà fait).
+   - Ouvrez votre adresse privée **`https://univers.hubperso.com`** (ou l'adresse de secours `https://univers-sim-perso.web.app`, projet Spark gratuit `univers-sim-perso`) et connectez-vous avec **votre compte Google** (personne d'autre n'y a accès ; première connexion : activer le fournisseur *Google* en 1 clic dans la console Firebase Authentication et ajouter `univers.hubperso.com` dans *Domaines autorisés*).
+   - **Interface épurée et Mode cinéma** : la vue 3D occupe **> 90 % de l'écran** (pilules fines en verre dépoli), la touche **`H`** (ou le bouton coin haut-droit) masque toute l'interface pour profiter du ciel en plein écran, et le menu **Aller à…** propose 10 destinations phares en 1 clic.
    - **L'ajouter comme application sur votre téléphone** :
      - **Android (Chrome)** : menu `⋮` en haut à droite → **Ajouter à l'écran d'accueil** (ou *Installer l'application*).
      - **iPhone (Safari)** : bouton **Partager** (carré avec flèche vers le haut) → **Sur l'écran d'accueil**.

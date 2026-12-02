@@ -64,12 +64,14 @@ class TestFirebaseConfig(unittest.TestCase):
         self.assertGreaterEqual(len(cors), 1)
         rule = cors[0]
         origins = rule.get('origin', [])
+        self.assertIn('https://univers.hubperso.com', origins)
         self.assertTrue(any('__FIREBASE_PROJECT_ID__' in o for o in origins))
         self.assertIn('GET', rule.get('method', []))
         self.assertIn('Range', rule.get('responseHeader', []))
 
         # Substitution projet -> JSON toujours valide
         rendu = json.loads(read_text(CORS_JSON).replace('__FIREBASE_PROJECT_ID__', 'univers-exemple'))
+        self.assertIn('https://univers.hubperso.com', rendu[0]['origin'])
         self.assertIn('https://univers-exemple.web.app', rendu[0]['origin'])
 
     def test_manifest_pwa(self):
@@ -102,8 +104,12 @@ class TestFirebaseConfig(unittest.TestCase):
         self.assertIn('./firebase-config.js', html)
         self.assertIn('firebase-auth.js', html)
         self.assertIn('emailVerified', html)
+        self.assertIn('authorizedEmailSha256', html)
         self.assertIn('signInWithPopup', html)
         self.assertIn('signInWithRedirect', html)
+        self.assertIn('backdrop-filter', html)
+        self.assertIn('id="btn-logout"', html)
+        self.assertIn('aria-label="Déconnexion Google"', html)
         self.assertIn('prefers-reduced-motion', html)
 
     def test_build_py_retrocompatible_et_firebase_staging(self):
