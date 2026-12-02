@@ -64,6 +64,8 @@ if (Test-Path "$Donnees\vieillissement.tsv") { Copier-SiChange "$Donnees\vieilli
 # Cycle de vie des étoiles (pipeline/natif/vie_cycle.py : MIST v1.2 + naines blanches de Montréal)
 if (Test-Path "$Donnees\vie_cycle.bin") { Copier-SiChange "$Donnees\vie_cycle.bin" "$Cible\vie_cycle.bin" }
 Copier-SiChange "$PSScriptRoot\etoiles_cycle.tsv" "$Cible\etoiles_cycle.tsv"      # étoiles massives et températures publiées (dans le dépôt)
+$passeJson = Join-Path (Split-Path $PSScriptRoot -Parent) 'docs\histoire_paire_fin_v17.json'
+if (Test-Path $passeJson) { Copier-SiChange $passeJson "$Cible\histoire_paire_fin_v17.json" }      # passé cosmologique contraint HESTIA/CLUES (−13,2 → −1 Ga)
 if (Test-Path "$Donnees\centres_reference.bin") { Copier-SiChange "$Donnees\centres_reference.bin" "$Cible\centres_reference.bin" }
 # Étoiles visibles du modèle de la Voie lactée (pipeline/natif/etoiles_visibles.py), si elles ont été préparées.
 if (Test-Path "$Donnees\etoiles-visibles\voisines_etoiles.bin") { Copier-SiChange "$Donnees\etoiles-visibles\voisines_etoiles.bin" "$Cible\voisines_etoiles.bin" }

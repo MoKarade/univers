@@ -24,6 +24,7 @@
 #include "systeme_solaire.h"
 #include "trous_noirs_catalogue.h"
 #include "chaos.h"
+#include "passe_contraint.h"
 
 namespace univers {
 
@@ -809,6 +810,11 @@ struct Sim {
         }
         planetPos.resize(bodies.size(), {0, 0, 0});
         replayRef.resize(bodies.size(), -1);
+        // Passé cosmologique contraint HESTIA/CLUES (−13,2 → −1,0 Ga, histoire_paire_fin_v17.json), jamais bloquant si absent.
+        {
+            const size_t cut = galaxiesPath.find_last_of("/\\");
+            passeContraint.chargerAuto(cut == std::string::npos ? std::string() : galaxiesPath.substr(0, cut));
+        }
         refreshEphemeris();
         refreshGalaxies();
     }
@@ -946,6 +952,7 @@ struct Sim {
     std::vector<int> replayRef;          // par astre : -1 aucun ; 100 + g : centre de la galaxie g du calcul ; k >= 0 : traceur k ; -2 : centre de la Voie lactée
     std::vector<Vec3> galPos;            // position de chaque galaxie à la date courante
     std::vector<char> galValid;
+    PasseContraint passeContraint;       // modèle contraint HESTIA/CLUES (−13,2 → −1,0 Ga, un passé possible)
 
     bool deepTime() const { return std::fabs(years - kStartYears) > kLinearLimitYears; }
     double replayGa() const { return (years - kStartYears) / 1.0e9; }
@@ -956,7 +963,29 @@ struct Sim {
         if (film.pret()) finGa = std::max(finGa, film.finSureGa());
         return kStartYears + (finGa > 0.0 ? finGa * 1.0e9 : kLinearLimitYears);
     }
-    double minYears() const { return kStartYears - kOrbitLimitYears; }
+    double minYears() const {
+        return passeContraint.pret() ? (kStartYears + passeContraint.tMinGa() * 1.0e9) : (kStartYears - kOrbitLimitYears);
+    }
+    bool inConstrainedPast() const {
+        return passeContraint.pret() && replayGa() < passeContraint.tRaccordGa() - 1e-6;
+    }
+    // Vecteur galactocentrique (kpc) d'Andromède au raccord (−1,0 Ga), pour une continuité C0 exacte sans saut.
+    bool constrainedM31JoinVec(phys::Vec3& out) const {
+        if (!centres || !centres->ready) return false;
+        const double tJoin = passeContraint.tRaccordGa();
+        if (filmCovers(tJoin) && CentresReference::kAndromede < film.galaxies() &&
+            filmCentre(CentresReference::kAndromede, tJoin, out, true))
+            return true;
+        return centres->centre(CentresReference::kAndromede, tJoin, out);
+    }
+    double constrainedJoinRefSepKpc() const {
+        phys::Vec3 g;
+        if (!constrainedM31JoinVec(g)) return 0.0;
+        return std::sqrt(g.x * g.x + g.y * g.y + g.z * g.z);
+    }
+    PasseEtat constrainedPastState() const {
+        return passeContraint.evaluer(replayGa(), constrainedJoinRefSepKpc());
+    }
     // Part des étoiles mesurées encore montrée (1 jusqu'à 800 millions d'années, 0 à 1 milliard) ; le calcul de la fusion
     // prend la part restante.
     double starShare() const {
@@ -966,11 +995,14 @@ struct Sim {
     }
     // Déplacement de ce qui est fixe par rapport au centre de la Galaxie : le Soleil tourne, le monde reste centré sur lui.
     // Place du Soleil (galactocentrique, kpc) à la date montrée, par le calcul de l'appli (origine du monde affiché).
-    phys::Vec3 sunGalacto() const { ensureExact(); return exact.position(0, years); }
+    phys::Vec3 sunGalacto() const { ensureExact(); return exact.position(0, std::max(years, kStartYears - kOrbitLimitYears)); }
 
     Vec3 sunShift() const {
+        // Avant −1 Ga (passé contraint) : les étoiles mesurées sont éteintes ; on fige le repère sur le raccord
+        // à −1 Ga pour éviter d'intégrer les orbites stellaires sur 13 Ga et garantir une continuité exacte.
+        const double y = std::max(years, kStartYears - kOrbitLimitYears);
         ensureExact();
-        const phys::Vec3 s = exact.position(0, years), s0 = phys::galaxie::soleilPos();
+        const phys::Vec3 s = exact.position(0, y), s0 = phys::galaxie::soleilPos();
         return orbite::versEcliptique({-(s.x - s0.x) * orbite::kKpcLy, -(s.y - s0.y) * orbite::kKpcLy, -(s.z - s0.z) * orbite::kKpcLy});
     }
 
@@ -1120,10 +1152,23 @@ struct Sim {
             if (ci >= 0) {
                 phys::Vec3 g;
                 bool ok = false;
-                if (filmCovers(tGa) && ci < film.galaxies() && filmCentre(ci, tGa, g, true)) {
+                if (ci == CentresReference::kAndromede && passeContraint.pret() && tGa < passeContraint.tRaccordGa()) {
+                    // Passé cosmologique contraint (−13,2 → −1,0 Ga) : raccord continu de la séparation VL–M31 à −1,0 Ga.
+                    phys::Vec3 gJoin;
+                    if (constrainedM31JoinVec(gJoin)) {
+                        const double sepRef = std::sqrt(gJoin.x * gJoin.x + gJoin.y * gJoin.y + gJoin.z * gJoin.z);
+                        const PasseEtat pe = passeContraint.evaluer(tGa, sepRef);
+                        if (pe.valide && sepRef > 1e-6) {
+                            const double s = pe.sepRaccordKpc / sepRef;
+                            g = {gJoin.x * s, gJoin.y * s, gJoin.z * s};
+                            ok = true;
+                        }
+                    }
+                } else if (filmCovers(tGa) && ci < film.galaxies() && filmCentre(ci, tGa, g, true)) {
                     ok = true;
-                } else
+                } else {
                     ok = centres->centre(ci, tGa, g);
+                }
                 if (ok) {
                     const Vec3 w = fromGalactocentric(g);
                     galPos[i] = {w.x + shift.x, w.y + shift.y, w.z + shift.z};

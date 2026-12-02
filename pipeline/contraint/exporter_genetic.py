@@ -8,13 +8,12 @@ z_in = 99) [Certain, mesuré]. Repère : case [i, j, k] de genetIC = coin à 0, 
 Usage : python exporter_genetic.py GRAINE N_SORTIE [Z_IN=99]
   N_SORTIE : taille de la grille de base genetIC (≤ grille de la réalisation ; réduite par coupure en Fourier).
 """
+import os
 import sys
 
 import numpy as np
-from scipy.integrate import quad
 
-from cosmo_lineaire import PLANCK18
-import os
+from cosmo_lineaire import PLANCK18, facteur_croissance
 PREFIXE = os.environ.get('PREFIXE') or 'rc'          # rc = vitesses seules ; rcj = vitesses + densité 2MRS
 _ICI = os.path.dirname(os.path.abspath(__file__))
 RESULTATS = (
@@ -24,12 +23,12 @@ RESULTATS = (
 )
 
 
-def croissance(z: float, om: float = PLANCK18['omega_m']) -> float:
-    """Facteur de croissance linéaire D(z)/D(0) en ΛCDM plat (constante cosmologique), intégrale de Heath 1977."""
-    def d(a):
-        e = np.sqrt(om / a ** 3 + 1.0 - om)
-        return e * quad(lambda x: 1.0 / (x * np.sqrt(om / x ** 3 + 1.0 - om)) ** 3, 1e-8, a)[0]
-    return d(1.0 / (1.0 + z)) / d(1.0)
+def croissance(z: float, om: float = PLANCK18['omega_m'], h: float = PLANCK18['h'],
+               avec_rayonnement: bool = True) -> float:
+    """Facteur de croissance linéaire D(z)/D(0) en ΛCDM plat avec rayonnement Ω_r (EDO linéaire exacte).
+    Inclure Ω_r supprime le biais systématique (~2 % à z_in = 99) de l'intégrale de Heath pure matière + Λ."""
+    c = dict(PLANCK18, omega_m=om, h=h)
+    return facteur_croissance(z, c=c, avec_rayonnement=avec_rayonnement)
 
 
 def reduire(dk: np.ndarray, n: int, m: int) -> np.ndarray:

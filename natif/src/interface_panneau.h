@@ -172,6 +172,28 @@ inline void groupFacts(const UiState& ui, const ObjectTrack& tr) {
     }
 }
 
+// Repère rapide : saute dans le passé cosmologique contraint (−13,2 → −1,0 Ga) et cadre la paire Voie lactée–Andromède.
+inline void jumpToConstrainedPast(Sim& sim, double tGa) {
+    if (!sim.passeContraint.pret()) return;
+    sim.years = std::clamp(kStartYears + tGa * 1.0e9, sim.minYears(), sim.maxYears());
+    sim.paused = true;
+    sim.refreshGalaxies();
+    if (!sim.visible(sim.focus)) {
+        int targetIdx = -1;
+        for (size_t i = 0; i < sim.bodies.size(); ++i) {
+            if (sim.bodies[i].name == "Andromède (M31)" && sim.visible(static_cast<int>(i))) { targetIdx = static_cast<int>(i); break; }
+            if (sim.bodies[i].name == "Centre de la Voie lactée" && sim.visible(static_cast<int>(i))) targetIdx = static_cast<int>(i);
+        }
+        if (targetIdx >= 0) {
+            sim.focus = targetIdx;
+            sim.dist = std::clamp(std::max(sim.dist, 4.5e6), sim.minDist(targetIdx), Sim::kMaxDist);
+        }
+    } else if (sim.dist < 1.5e6) {
+        sim.dist = 4.5e6;
+    }
+    sim.touched = true;
+}
+
 // Les gestes de l'ancienne fiche : s'approcher, revenir, prochaine éclipse, revenir au Soleil.
 inline void bodyActions(Sim& sim, UiState& ui, int f) {
     const Body& b = sim.bodies[static_cast<size_t>(f)];
@@ -180,6 +202,12 @@ inline void bodyActions(Sim& sim, UiState& ui, int f) {
     if (sim.dist > 1.5 * sim.arriveDist(f, 1e300) && !sim.flying) {
         next();
         if (ImGui::Button(gIcons ? (std::string(ico::kZoomIn) + "  S'en approcher").c_str() : "S'en approcher")) goToBody(sim, ui, f);
+    }
+    if (sim.passeContraint.pret() && b.kind == Kind::Galaxy &&
+        (b.name == "Andromède (M31)" || b.name == "Centre de la Voie lactée")) {
+        next();
+        if (ImGui::Button("Passé contraint (−13,2 → −1 Ga)")) jumpToConstrainedPast(sim, -6.0);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kPasseStatut);
     }
     // Planètes connues de cette étoile (exoplanetes.h) : vol jusqu'à 4 fois la plus grande orbite.
     if (b.planetsReachLy > 0 && sim.dist > 20.0 * b.planetsReachLy && !sim.flying) {
@@ -389,7 +417,50 @@ inline void tabUniverse(Sim& sim, UiState& ui) {
             row("L'univers était", frNum(1.0 / a, 3) + " fois plus petit", "calculé", ui.s);
             row("Température du fond diffus", frNum(2.7255 / a, 3) + " K", "calculé", ui.s);
         }
-        note("Avant −1 milliard d'années, les étoiles mesurées ne peuvent pas être remontées : la vue 3D ne va pas si loin.");
+        if (sim.passeContraint.pret())
+            note("Avant −1 milliard d'années, les étoiles mesurées ne peuvent pas être remontées ; le modèle contraint HESTIA/CLUES (matière noire seule) couvre −13,2 à −1 Ga pour la paire VL–M31.");
+        else
+            note("Avant −1 milliard d'années, les étoiles mesurées ne peuvent pas être remontées : la vue 3D ne va pas si loin.");
+        ImGui::Separator();
+    }
+    auto drawConstrainedPastSection = [&]() {
+        if (!sim.passeContraint.pret()) return;
+        ImGui::SeparatorText("Passé contraint (−13,2 → −1 Ga)");
+        if (ImGui::Button("Passé contraint (−13,2 → −1 Ga)")) jumpToConstrainedPast(sim, -6.0);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kPasseStatut);
+        struct ReperePasse { const char* label; double tGa; };
+        const ReperePasse reperes[] = {{"−13,2 Ga", sim.passeContraint.tMinGa()}, {"−6 Ga", -6.0}, {"−3 Ga", -2.95}, {"−1 Ga", -1.0}};
+        for (int i = 0; i < 4; ++i) {
+            if (i > 0) ImGui::SameLine();
+            if (ImGui::SmallButton(reperes[i].label)) jumpToConstrainedPast(sim, reperes[i].tGa);
+        }
+        drawPasseContraintRows(sim, ui, true);
+        const auto& inst = sim.passeContraint.instants();
+        if (inst.size() >= 2) {
+            std::vector<double> pt;
+            std::vector<float> pSep, pM1, pM2;
+            pt.reserve(inst.size());
+            pSep.reserve(inst.size());
+            pM1.reserve(inst.size());
+            pM2.reserve(inst.size());
+            for (const PasseInstant& s : inst) {
+                pt.push_back(s.tGa);
+                pSep.push_back(static_cast<float>(s.sepKpc));
+                pM1.push_back(static_cast<float>(std::log10(std::max(s.m1Sun, 1.0))));
+                pM2.push_back(static_cast<float>(std::log10(std::max(s.m2Sun, 1.0))));
+            }
+            const double curT = std::clamp(sim.replayGa(), sim.passeContraint.tMinGa(), 0.0);
+            ImGui::TextUnformatted("Séparation VL–M31 (modèle v17, kpc)");
+            plotSeries(ui, "##passe-sep", pt, pSep, nullptr, curT, "Ga", 1.0, "kpc", px(ui, 115), -1.0);
+            ImGui::TextUnformatted("Croissance des halos (log10 M200 / M_sol)");
+            plotSeries(ui, "##passe-mass", pt, pM1, &pM2, curT, "Ga", 1.0, "", px(ui, 115), -1.0);
+            note("Trait blanc : raccord à −1 Ga. Courbe orange : halo 1 ; bleu pointillé : halo 2 (matière noire seule).");
+        }
+    };
+    const bool showPastFirst = sim.inConstrainedPast() && sim.passeContraint.pret();
+    if (showPastFirst) {
+        drawConstrainedPastSection();
+        ImGui::Spacing();
         ImGui::Separator();
     }
     row("Âge de l'univers", frNum(h.ageGa, 4) + " milliards d'années", changed ? "calculé, tes réglages" : "calculé, Planck 2018", ui.s);
@@ -440,6 +511,12 @@ inline void tabUniverse(Sim& sim, UiState& ui) {
     if (h.crunch) row("Destin", "retombe sur lui-même dans " + frNum(h.endGa, 3) + " milliards d'années", "calculé", ui.s);
     else if (h.rip) row("Destin", "se déchire dans " + frNum(h.endGa, 3) + " milliards d'années", "calculé", ui.s);
     else row("Destin", "s'agrandit sans fin (au moins 60 milliards d'années)", "calculé", ui.s);
+
+    // Passé cosmologique contraint du Groupe local (−13,2 → −1,0 Ga, HESTIA/CLUES v17) : affiché en bas hors passé contraint.
+    if (!showPastFirst && sim.passeContraint.pret()) {
+        ImGui::Spacing();
+        drawConstrainedPastSection();
+    }
 }
 
 // ---------------------------------------------------------------- onglet Réglages
@@ -520,6 +597,18 @@ inline void tabSettings(Sim& sim, UiState& ui) {
                  "Choisis Andromède pour voir son chemin « et si… ».");
         } else {
             note("Centres de référence absents : rencontre non rejouée.");
+        }
+    }
+    if (sim.passeContraint.pret()) {
+        ImGui::SeparatorText("Passé contraint (−13,2 → −1 Ga)");
+        if (ImGui::Button("Passé contraint (−13,2 → −1 Ga)##regl")) {
+            jumpToConstrainedPast(sim, -6.0);
+            gBac.tab = 1;
+        }
+        if (sim.inConstrainedPast()) {
+            drawPasseContraintRows(sim, ui, true);
+        } else {
+            note("%s %s", kPasseStatutCourt, kPasseEcartZ0);
         }
     }
     ImGui::SeparatorText("Système solaire : ceintures et comètes");
@@ -604,6 +693,12 @@ inline void panelTestHook(Sim& sim) {
         const std::string key = part.substr(0, colon), val = colon == std::string::npos ? "" : part.substr(colon + 1);
         if (key == "astre") gBac.tab = 0;
         else if (key == "univers") { gBac.tab = 1; if (!val.empty()) gBac.epoch = std::clamp(std::atoi(val.c_str()), 0, kEpochCount - 1); }
+        else if (key == "passe") {
+            gBac.tab = 1;
+            gBac.epoch = -1;
+            const double tGa = val.empty() ? -6.0 : std::atof(val.c_str());
+            jumpToConstrainedPast(sim, tGa);
+        }
         else if (key == "reglages") gBac.tab = 2;
         else if (key == "ferme") gBac.open = false;
         else if (key == "halo") gBac.sandbox.haloFactor = static_cast<float>(std::atof(val.c_str()));

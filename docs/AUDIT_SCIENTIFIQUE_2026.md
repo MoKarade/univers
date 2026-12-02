@@ -97,7 +97,7 @@
 - **Catalogues (A + B) `[Certain]`** :
   - **`295` trous noirs supermassifs** (`donnees/pc/trous_noirs.tsv`, dont `278` préférés, Sgr A* et M87*).
   - **Trous noirs stellaires** : enrichissement Phase 3 dans `trous_noirs_catalogue.h` avec les binaires X dynamiquement confirmées de **BlackCAT** (Corral-Santana et al. 2016 : V404 Cyg, GRS 1915+105, A0620-00, LMC X-1/X-3, M33 X-7…) + **les 26 trous noirs dormants confirmés Gaia DR4 (`Gaia BH1–BH26`)** dans `donnees/pc/gaia_dr4_bh.tsv` (chargés dynamiquement).
-- **Passage de Schwarzschild à Kerr — Phase 3 (B) `[Certain pour le modèle, À vérifier sur RTX 5080 en Lot 6]`** :
+- **Passage de Schwarzschild à Kerr — Phase 3 (B) `[Certain, validé GPU RTX 5080 le 02/12/2026]`** :
   - `deviation.h` implémente le contour d'ombre critique de **Kerr** (**Bardeen 1973**) en fonction du spin $a_* \in [0, 0{,}998]$ et de l'inclinaison $i$ (réduction exacte à $b_c = 3\sqrt{3}\,GM/c^2$ pour $a_* = 0$), avec paramètres contraints par l'**EHT** (M87* $i \approx 17^\circ$, EHT 2019/2021 ; Sgr A* $i < 50^\circ$, EHT 2022/2024) et $a_* = 0$ exact ailleurs.
   - Unification de $GM_\odot/c^2 = 1476{,}6250\text{ m}$ (**IAU 2015 B3**) entre `trous_noirs.h` et `deviation.h` (suppression de l'écart de `0,023 %`).
   - Anneau de photons et croissant Doppler relativiste ($g^3/g^4$, étiqueté *modèle relativiste*) pour $D < 100\,r_s$ dans `lentille.frag`.
@@ -135,6 +135,17 @@
 
 ---
 
+## Phase 4 (2 décembre 2026) — Sécurisation Film 20 M, Kit Colab 20M/50M, Passé contraint & Arbitrage GIZMO
+
+- **Audit du crash du 28/11/2026 sur `C:\tmp\natif\vingt-fin` et durcissement anti-TDR (`[Certain]`)** :
+  - **Constat factuel** : la reprise 20 M (`19 600 000` particules de masse + `8 500 041` étoiles visibles = `28 100 041` particules, `--gaz=1`, commit `dae4d3ca`) s'est interrompue brutalement le `28/11` à `19 h 48` (code `1` dans `journal.txt`), suivie 3 min plus tard d'une erreur pilote `nvlddmkm` dans `garde_carte.log` (identique aux incidents du `26/11 21:05` et `27/11 11:47`). L'ancien `carte.py` fixait `MEMOIRE_AUTRES_MO = 7000` Mo (trop permissif sur une RTX 5080 16 Go déjà occupée à 12–14 Go par le calcul 20 M) et n'interrogeait que `--query-compute-apps` (aveugle aux jeux DX12/Vulkan sans contexte compute).
+  - **Santé de la sauvegarde** : `C:\tmp\natif\vingt-fin\film\reprise.npz` (`2 304 205 872` octets ≈ `2,30 Go`) est **100 % sain** à **`t = +6,074 Ga`** (`0` NaN/Inf sur `pos`, `vel`, `m`, `eps`, `h_gaz` ; `film.json` v3 jusqu'à `+6,080 Ga`).
+  - **Remèdes livrés** : durcissement de `pipeline/fusion/carte.py` (`MEMOIRE_AUTRES_MO = 1500` Mo, `UTILISATION_AUTRES_PCT = 25 %`, détection processus Windows + GPU, libération explicite `cp.get_default_memory_pool().free_all_blocks()` et `get_default_pinned_memory_pool().free_all_blocks()`, CLI `--pause`/`--reprendre`), gestionnaire dédié `pipeline/fusion/reprendre_vingt_fin.ps1` (`-Verifier`, `-Lancer` détaché sans fenêtre avec `UNIVERS_SAUVEGARDE_MA=14`, `--pas-rencontre-ma=0.0625`, `UNIVERS_CEDER=1`, `UNIVERS_CHANGER_CODE=1`, `-Pause`/`-Reprendre`, `-Basculer` après contrôle `+10,00 Ga` et `essai_film.exe`).
+- **Kit Google Colab 20 M / 50 M (`[Certain]`)** : `pipeline/fusion/lancer_colab.sh` nettoyé (reprise légère automatique avant toute vérification de `UNIVERS_DONNEES`/`GALAXIES`/`ETAT`, support `--gaz=1` et `--gaz=2`, sauvegarde `14 Ma`) et notebook Jupyter `pipeline/fusion/univers_colab_20m_50m.ipynb` clé en main (zéro coût hors exécution).
+- **Autres lots Phase 4 en cours d'intégration (`[À vérifier]` avant revue finale)** : raccord du passé cosmologique contraint (`-13,2 Ga → -1,0 Ga`, `v17` HESTIA/CLUES) dans l'appli PC (`passe_contraint.h`), arbitrage hydrodynamique `GazThermique` vs `GIZMO` sous WSL2, énergie noire dans `stabilite_tir.py` et terme $\Omega_r$ + biais de Malmquist dans `pipeline/contraint/`.
+
+---
+
 ## Annexe — Contrôles et preuves associés à cet audit
 
 | Vérification | Résultat constaté (02/12/2026) | Statut |
@@ -142,5 +153,6 @@
 | Inventaire des fichiers `donnees/pc/` (`asteroides.bin`, `lunes.tsv`, `galaxies.bin`, `gaia*.bin`, `ondes_gravitationnelles.tsv`, `ciel_*.bin`, `completude_groupe_local.h`) | Comptages exacts vérifiés par lecture directe des en-têtes binaires et TSV | `[Certain]` |
 | Sonde réelle Gaia DR4 (`pipeline/natif/gaia_dr4_cdn.py --sonde --timeout 15`) | ESA CDN77 `HTTP 200` (`2 813` fichiers `GaiaSource`, `1 788` `GaiaSourceWithRv`, `1` `BhTwoBodyOrbit`) ; ESA TAP `429` ; VizieR `404`/timeout ; GAVO timeout | `[Certain]` |
 | Téléchargement réel des trous noirs Gaia DR4 (`--trous-noirs --timeout 20`) | `26` trous noirs confirmés (`Gaia BH1–BH26`), MD5 `38401062fc88d2c86e4fcab2903b56be` vérifié, écrits dans `donnees/raw/gaia_dr4_bh.json` et `donnees/pc/gaia_dr4_bh.tsv` | `[Certain]` |
-| Tests unitaires `python -B pipeline/natif/test_gaia_dr4.py` | `8/8` tests verts (`0,21 s`, 0 avertissement) : garde-fou 150 Go, pause `pause_carte.txt`, atomicité `avancement/gaia_dr4.txt`, ZP parallaxe, VOParquet/ECSV, reprise, bascule miroir timeout/503, intégrité, règle de vérité `--trous-noirs` | `[Certain]` |
-| Validation Vulkan (`--validation`, `--validation-gpu`) et cadence `60 ips` post-Phase 3 sur RTX 5080 | En attente d'intégration et d'exécution exclusive par `@verifier` (Lot 6) | `[À vérifier]` |
+| Tests unitaires `python -B pipeline/natif/test_gaia_dr4.py` | `8/8` tests verts (`0,19 s`, 0 avertissement) : garde-fou 150 Go, pause `pause_carte.txt`, atomicité `avancement/gaia_dr4.txt`, ZP parallaxe, VOParquet/ECSV, reprise, bascule miroir timeout/503, intégrité, règle de vérité `--trous-noirs` | `[Certain]` |
+| Validation Vulkan (`--validation`, `--validation-gpu`) et cadence `60 ips` Phase 3 sur RTX 5080 (`ee0e751`, `origin/appli-pc`) | `10/10` + post-install `0` erreur (`0` code 3) ; `64/64` vues `≤ 14,0 ms` méd./p95 ; Kuiper `9,2 ms` (`10,4 ms` p95) ; Sgr A* Kerr `6,3 ms` (`8,6 ms` p95) ; M87* Kerr `6,0 ms` (`7,7 ms` p95) ; `20/20` `controle.sh` (`28` cassures `≤ 28`) ; `256/256` liens physiques NTFS intacts | `[Certain]` |
+| Audit & sécurité reprise 20 M / Colab (`python -B pipeline/fusion/test_reprise_colab.py`) | Intégrité `reprise.npz` (`+6,074 Ga`, `28 100 041` part., `0` non-fini), durcissement `carte.py`, syntaxe PowerShell/Bash/Jupyter validés sans GPU | `[Certain]` |

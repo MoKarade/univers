@@ -139,13 +139,52 @@ inline bool etoileSansVitesseRadiale(const Sim& sim, const Body& b, const std::v
     return std::fabs(vr) < 0.05;
 }
 
+// Formate une masse de halo en masses solaires (M☉), en notation lisible.
+inline std::string formatHaloMassFr(double mSun) {
+    if (mSun >= 1.0e12) return frNum(mSun / 1.0e12, 3) + " × 10¹² masses solaires";
+    if (mSun >= 1.0e9) return frNum(mSun / 1.0e9, 3) + " milliards de masses solaires";
+    return frNum(mSun, 3) + " masses solaires";
+}
+
+// Bloc d'état du passé cosmologique contraint (−13,2 → −1,0 Ga) partagé entre fiche et panneau.
+inline void drawPasseContraintRows(const Sim& sim, const UiState& ui, bool forcePreview) {
+    if (!sim.passeContraint.pret()) return;
+    const bool active = sim.inConstrainedPast();
+    const double tShow = active ? sim.replayGa() : sim.passeContraint.tRaccordGa();
+    const PasseEtat pe = sim.passeContraint.evaluer(tShow, sim.constrainedJoinRefSepKpc());
+    if (!pe.valide) return;
+    if (active || forcePreview) {
+        row("Statut", kPasseStatutCourt, "modèle — HESTIA/CLUES, matière noire seule", ui.s);
+        row(active ? "Date montrée" : "Date de raccord",
+            frNum(pe.tGa, 3) + " Ga (facteur d'échelle a = " + frNum(pe.a, 3) + ")",
+            "modèle — un passé possible", ui.s);
+        row("Halo 1 (Voie lactée / M31)", formatHaloMassFr(pe.m1Sun), "modèle — GADGET-4 zoom fin v17 (M200)", ui.s);
+        row("Halo 2 (Voie lactée / M31)", formatHaloMassFr(pe.m2Sun), "modèle — GADGET-4 zoom fin v17 (M200)", ui.s);
+        std::string sepTxt = frNum(pe.sepKpc, 4) + " kpc (v17)";
+        if (std::fabs(pe.decalageRaccordKpc) > 0.5)
+            sepTxt += " ; raccordée à −1 Ga : " + frNum(pe.sepRaccordKpc, 4) + " kpc";
+        row("Séparation VL–M31", sepTxt, "modèle — matière noire seule", ui.s);
+        row("Vitesse radiale VL–M31", (pe.vRadKms >= 0 ? "+" : "") + frNum(pe.vRadKms, 3) + " km/s",
+            "modèle — HESTIA/CLUES v17", ui.s);
+    }
+    noteFiche(kPasseEcartZ0);
+}
+
 // Notes scientifiques 2025–2026 intégrées aux fiches :
 //   - Sawala et al. (2025, Nature Astronomy) sur la probabilité de fusion M31–Voie lactée ;
+//   - passé cosmologique contraint HESTIA/CLUES (−13,2 → −1,0 Ga, histoire_paire_fin_v17.json) ;
 //   - vitesse radiale manquante explicitement signalée pour les étoiles sans v_r mesurée ;
 //   - rencontres stellaires proches (Bailer-Jones 2022, ApJL 935, L9 ; Dupuy et al. 2019).
 inline void groupeScienceRecente(const Sim& sim, const UiState& ui, int f, const std::vector<fiches::Ligne>& lignes) {
     const Body& b = sim.bodies[static_cast<size_t>(f)];
     if (b.kind == Kind::Galaxy && (b.name == "Andromède (M31)" || b.name == "Centre de la Voie lactée")) {
+        if (sim.passeContraint.pret()) {
+            if (ficheTout() || sim.inConstrainedPast()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+            const ImGuiTreeNodeFlags pFlags = sim.inConstrainedPast() ? ImGuiTreeNodeFlags_DefaultOpen : 0;
+            if (ImGui::CollapsingHeader("Passé contraint (−13,2 → −1 Ga)##fiche-passe", pFlags)) {
+                drawPasseContraintRows(sim, ui, true);
+            }
+        }
         if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
         if (ImGui::CollapsingHeader("Avenir du Groupe local (Sawala et al. 2025)##fiche-sawala", ImGuiTreeNodeFlags_DefaultOpen)) {
             row("Probabilité de fusion sur 10 Ga", "~50 % (environ une chance sur deux)",

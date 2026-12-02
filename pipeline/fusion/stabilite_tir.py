@@ -13,10 +13,11 @@ Même schéma que calcul.py (saute-mouton, pas fixe). La carte est rendue à Mar
 programme l'occupe.
 
 Usage : python stabilite_tir.py <depart.npz> <durée en Ga> <sortie.json> [--pas-ma=0.25] [--theta=0.7] [--releve-ma=50]
-           [--guide=masse,a,omega,monte,tenue,descente[,b,c,angle0]] [--etat-final=<galaxie mûrie.npz>]
+           [--guide=masse,a,omega,monte,tenue,descente[,b,c,angle0]] [--etat-final=<galaxie mûrie.npz>] [--sans-lambda]
   --guide : barre « guide » qui tourne (masse en M☉, demi-longueur en kpc, vitesse en km/s/kpc, durées en Ga) : elle entraîne
             le centre du disque en barre, puis s'efface ; ce qui reste est une barre faite des étoiles elles-mêmes.
   --releve-ma=10 pour lire la vitesse de rotation d'une barre (son angle doit tourner de moins d'un quart de tour entre deux relevés).
+  --sans-lambda : désactive le terme d'énergie noire a_Λ = K_Λ (x − x_cm) (rétrocompatibilité des anciens contrôles).
 """
 import json
 import math
@@ -26,14 +27,43 @@ import sys
 import time
 
 import numpy as np
-import cupy as cp
-
-import gravite_gpu
 
 G = 4.30091e-6
 T_UNIT = 0.9778      # Ga par unité de temps kpc/(km/s)
-K_LAMBDA = 0.00311179      # (km/s)²/kpc² : H0² Ω_Λ, la même valeur que rencontre.py (constantes.K_lambda) et que l'appli (OP_KL)
 ANNEAUX = [(0.5, 2), (2, 4), (4, 6), (6, 9), (9, 13)]      # kpc
+_K_LAMBDA_DEFAUT = 0.00311179
+
+
+def charger_k_lambda(chemin_json: str | None = None) -> float:
+    """Lit la constante d'énergie noire K_Λ = H0² Ω_Λ ((km/s)²/kpc²) dans pipeline/constantes/univers.json."""
+    if chemin_json is None:
+        ici = os.path.dirname(os.path.abspath(__file__))
+        chemin_json = os.path.join(os.path.dirname(ici), 'constantes', 'univers.json')
+    if os.path.exists(chemin_json):
+        with open(chemin_json, encoding='utf-8') as f:
+            return float(json.load(f)['cosmologie']['K_lambda'])
+    return _K_LAMBDA_DEFAUT
+
+
+K_LAMBDA = charger_k_lambda()      # (km/s)²/kpc² : lu depuis pipeline/constantes/univers.json (0,00311179, Planck 2018)
+
+
+def acceleration_energie_noire(pos, m, k_lambda: float = K_LAMBDA, xp=np):
+    """Accélération d'énergie noire a_Λ = K_Λ (x − x_cm) dans le Groupe local (Partridge et al. 2013 ; univers.json).
+    Compatible numpy (CPU / tests unitaires) et cupy (GPU) via le module `xp`."""
+    if k_lambda == 0.0:
+        return xp.zeros_like(pos)
+    cm = xp.sum(pos * m[:, None], axis=0) / xp.sum(m)
+    return k_lambda * (pos - cm)
+
+
+def energie_potentielle_energie_noire(pos, m, k_lambda: float = K_LAMBDA, xp=np) -> float:
+    """Énergie potentielle associée à a_Λ = −∇Φ_Λ = +K_Λ (x − x_cm) : U_Λ = −½ K_Λ Σ m_i |x_i − x_cm|²."""
+    if k_lambda == 0.0:
+        return 0.0
+    cm = xp.sum(pos * m[:, None], axis=0) / xp.sum(m)
+    r2 = xp.sum((pos - cm) ** 2, axis=1)
+    return -0.5 * float(k_lambda) * float(xp.sum(m * r2))
 
 
 def releve(pos, vel, m, kind, t, e_rel, cm):
@@ -86,12 +116,13 @@ def guide_barre(cp, pos, t, g):
     return cp.stack([ax * co - ay * si, ax * si + ay * co, az], axis=1), f
 
 
-def attendre(t_check):
+def attendre(t_check, cp_mod=None):
     """Rend la carte à Marc : s'il joue ou ouvre son appli (carte.py), on attend."""
     if time.time() - t_check < 30: return t_check
     import carte
     while True:
-        raison = carte.prise(cp.get_default_memory_pool().total_bytes() / 2 ** 20)
+        vram_mo = cp_mod.get_default_memory_pool().total_bytes() / 2 ** 20 if cp_mod is not None else 0.0
+        raison = carte.prise(vram_mo)
         if not raison: break
         print(f'  {raison} : pause de 60 s', flush=True)
         time.sleep(60)
@@ -99,8 +130,14 @@ def attendre(t_check):
 
 
 def main():
+    import cupy as cp
+    import gravite_gpu
+
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     opts = dict(a[2:].split('=', 1) for a in sys.argv[1:] if a.startswith('--') and '=' in a)
+    flags = {a for a in sys.argv[1:] if a.startswith('--') and '=' not in a}
+    avec_lambda = '--sans-lambda' not in flags
+    k_lambda = K_LAMBDA if avec_lambda else 0.0
     depart, duree, sortie = args[0], float(args[1]), args[2]
     dt_ma, theta = float(opts.get('pas-ma', 0.25)), float(opts.get('theta', 0.7))
     with np.load(depart) as z:
@@ -145,7 +182,8 @@ def main():
 
     def forces(t):
         acc, phi = gravite_gpu.gravity(pos, mg, eps, theta=theta, quad=True)
-        acc += K_LAMBDA * (pos - cm_gpu())      # énergie noire : jamais négligée (règle de Marc), même si elle ne pèse ici que quelques millionièmes
+        if k_lambda != 0.0:
+            acc = acc + acceleration_energie_noire(pos, m, k_lambda=k_lambda, xp=cp)
         if guide:
             ag, f = guide_barre(cp, pos - cm_gpu(), t, guide)
             if ag is not None: acc = acc + ag
@@ -157,11 +195,13 @@ def main():
     acc, phi = forces(0.0)
 
     def energie(phi):
-        return 0.5 * float(cp.sum(m * cp.sum(vel ** 2, axis=1))) + 0.5 * float(cp.sum(m * phi))
+        e_mec = 0.5 * float(cp.sum(m * cp.sum(vel ** 2, axis=1))) + 0.5 * float(cp.sum(m * phi))
+        return e_mec + energie_potentielle_energie_noire(pos, m, k_lambda=k_lambda, xp=cp)
 
     e0 = energie(phi)
     cm0 = cp.asnumpy(cp.sum(pos * m[:, None], axis=0) / cp.sum(m))
-    res = dict(depart=os.path.basename(depart), modele=meta, particules=int(len(p['m'])), pas_ma=dt_ma, theta=theta, releves=[])
+    res = dict(depart=os.path.basename(depart), modele=meta, particules=int(len(p['m'])), pas_ma=dt_ma, theta=theta,
+               avec_lambda=avec_lambda, k_lambda=k_lambda, releves=[])
 
     def note(t):
         cm = cp.asnumpy(cp.sum(pos * m[:, None], axis=0) / cp.sum(m)) - cm0
@@ -199,7 +239,7 @@ def main():
         if inst and (s + 1) % inst == 0 and s + 1 < steps:      # --instantanes=0.5 : état gardé tous les 0,5 Ga, pour le bulletin à plusieurs dates
             if gaz: kind[:] = cp.asnumpy(kind_g)
             np.savez(f"{os.path.splitext(sortie)[0]}_t{(s + 1) * dt_ma * 1e-3:.2f}.npz", pos=cp.asnumpy(pos), vel=cp.asnumpy(vel), m=p['m'], eps=p['eps'], kind=kind)
-        t_check = attendre(t_check)
+        t_check = attendre(t_check, cp)
     # Verdict : calme si la force de la barre reste sous 0,1 partout ; la vitesse de la barre se lit entre deux relevés.
     pire = max(x['a2'] for r in res['releves'] for x in r['anneaux'] if x)
     res['a2_max'] = pire

@@ -5,10 +5,12 @@ Méthode (Zaroubi et al. 1999 ; Hoffman & Ribak 1991 pour la suite) [Certain pou
   C    = <u u> du modèle ΛCDM linéaire (Gorski 1988) + bruit N (erreur de distance + agitation non linéaire),
   v(x) = <v(x) u> C^-1 ... appliqué à (C + N)^-1 u.
 
-Limites de cette première version, à lever ensuite [Certain qu'elles existent] :
-  - pas de correction du biais de Malmquist / de la loi log-normale des distances (Hoffman et al. 2021) ;
+Limites / options documentées [Certain] :
+  - correction de biais de Malmquist sélectionnable via `MALMQUIST` : `'aucun'` (défaut), `'lognormal'`
+    (espérance en espace log-normal E[ln d | DM] = ln d̂ + 3 Δ², cohérent avec Watkins & Feldman 2015 / Hoffman et al.
+    2021) ou `'homogene'` (espérance linéaire E[d | DM] = d̂ exp(3,5 Δ²), Lynden-Bell et al. 1988) ;
   - groupes coupés à cz < CZ_MAX ;
-  - P(k) d'Eisenstein & Hu sans oscillations (~5 %).
+  - P(k) via CAMB si installé, sinon Eisenstein & Hu sans oscillations (~5 %, signalé).
 
 Sortie : donnees/contraint/cf4_wiener_v1.npz (ou $UNIVERS_CONTRAINT_RESULTATS) (grille 64³ de Courtois, cube de 1000 Mpc/h) + bilan de corrélation.
 Usage : python cf4_wiener.py [CZ_MAX]
@@ -27,7 +29,7 @@ C_KMS = 299792.458
 H0_CF4 = float(os.environ.get("H0_CF4", "74.6"))  # zéro des modules de distance de CF4 (Tully et al. 2023) [Probable]
 ESTIMATEUR = os.environ.get('ESTIMATEUR', 'ds')   # ds = Davis & Scrimgeour 2014 ; wf = Watkins & Feldman 2015
 POSITION = os.environ.get('POSITION', 'd')        # d = distance mesurée ; cz = distance de vitesse
-MALMQUIST = os.environ.get('MALMQUIST', 'aucun')  # aucun | homogene
+MALMQUIST = os.environ.get('MALMQUIST', 'aucun')  # aucun | lognormal | homogene
 SIGMA_NL = 150.0         # agitation non linéaire résiduelle d'un groupe, km/s [Supposition, valeur courante]
 LISSAGE = float(os.environ.get("LISSAGE", "5.0"))            # Mpc/h, coupe les échelles non linéaires du modèle [Supposition]
 COTE, NGRILLE = 1000.0, 64
@@ -38,6 +40,30 @@ RESULTATS = (
     or (os.path.join(_ICI, 'resultats') if os.path.isdir(os.path.join(_ICI, 'resultats'))
         else os.path.join(os.path.dirname(os.path.dirname(_ICI)), 'donnees', 'contraint'))
 )
+
+
+def corriger_malmquist(d_l: np.ndarray, edm: np.ndarray, mode: str = 'aucun',
+                       exposant_densite: float = 0.0) -> np.ndarray:
+    """Applique la correction de biais de Malmquist aux distances de luminosité d_l (Mpc) d'erreur e_DM (mag).
+
+    Avec Δ = (ln 10 / 5) e_DM l'écart-type de ln d et une densité radiale moyenne n(d) ∝ d^α (α = exposant_densite,
+    0 pour un univers homogène en volume d² dd = d³ d ln d) :
+      - mode='aucun'     : aucune correction (distance brute 10^((DM-25)/5)) ;
+      - mode='lognormal' : d_corr = d_l * exp((3 + α) Δ²), espérance non biaisée en espace log-normal
+                           E[ln d | d_obs] = ln d_obs + (3 + α) Δ² (médiane a posteriori ; Strauss & Willick 1995 ;
+                           Hoffman et al. 2021) ;
+      - mode='homogene'  : d_corr = d_l * exp((3,5 + α) Δ²), espérance linéaire E[d | d_obs] (Lynden-Bell et al. 1988).
+    """
+    d_l = np.asarray(d_l, dtype=np.float64)
+    edm = np.asarray(edm, dtype=np.float64)
+    if mode == 'aucun':
+        return d_l.copy()
+    delta = (np.log(10.0) / 5.0) * edm
+    if mode == 'lognormal':
+        return d_l * np.exp((3.0 + exposant_densite) * delta ** 2)
+    if mode == 'homogene':
+        return d_l * np.exp((3.5 + exposant_densite) * delta ** 2)
+    raise ValueError(f"mode MALMQUIST inconnu : {mode!r} (attendu : 'aucun', 'lognormal' ou 'homogene')")
 
 
 def lire_groupes(cz_max: float) -> dict:
@@ -62,11 +88,7 @@ def lire_groupes(cz_max: float) -> dict:
     dm, edm, cz, sgl, sgb = dm[garde], edm[garde], cz[garde], sgl[garde], sgb[garde]
 
     d_l = 10.0 ** ((dm - 25.0) / 5.0)                                  # Mpc, distance de luminosité
-    if MALMQUIST == 'homogene':
-        # biais de Malmquist homogène (Lynden-Bell et al. 1988) : erreur log-normale de largeur
-        # Δ = ln10/5 · e_DM, densité uniforme → E[d | DM] = d̂ · exp(3,5 Δ²) [Certain pour la formule]
-        delta = np.log(10.0) / 5.0 * edm
-        d_l = d_l * np.exp(3.5 * delta ** 2)
+    d_l = corriger_malmquist(d_l, edm, mode=MALMQUIST)
     q0 = 0.5 * PLANCK18['omega_m'] - (1.0 - PLANCK18['omega_m'])
     # d_L ≈ (c z / H0)(1 + (1 − q0) z / 2) : on résout pour z_cos (z < 0,05)
     a = (1.0 - q0) / 2.0

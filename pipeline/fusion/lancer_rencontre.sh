@@ -7,8 +7,9 @@
 # Le calcul se met en pause tout seul quand un autre programme occupe la carte graphique (l'appli de Marc, un jeu).
 set -u
 ICI="$(cd "$(dirname "$0")" && pwd)"
-PY=/c/tmp/venv-cupy/Scripts/python.exe
+PY="${UNIVERS_PYTHON:-/c/tmp/venv-cupy/Scripts/python.exe}"
 PYU="$PY"      # même python que les calculs : celui de AppData\Local est invisible depuis le terminal de l'appli Claude (dossier virtualisé, constaté le 19/11)
+PAUSE_FICHIER="${UNIVERS_PAUSE_FICHIER:-C:/tmp/natif/pause_carte.txt}"
 G=C:/tmp/analyse-architecture/galaxies
 GAL="${UNIVERS_GALAXIES:-$G/plein}"      # dossier des cinq galaxies de départ
 ETAT="${UNIVERS_ETAT:-$G/etat_combine.json}"      # places et vitesses de départ des cinq galaxies (sortie des tirs de réglage)
@@ -21,9 +22,14 @@ PC_DIR="${UNIVERS_PC_DIR:-$(cygpath -m "$ICI/../.." 2>/dev/null || (cd "$ICI/../
 export PYTHONIOENCODING=utf-8 UNIVERS_AVANCEMENT="${UNIVERS_AVANCEMENT:-$PC_DIR/avancement}"
 mkdir -p "$S"
 cd "$ICI" || exit 1
+if [ -f "$PAUSE_FICHIER" ]; then
+  echo "=== pause active ($PAUSE_FICHIER) avant lancement ($(date '+%d/%m %H:%M')) : retrait propre ===" >> "$S/journal.txt"
+  exit 3
+fi
 VERROU="$S/lanceur.pid"
 if [ -f "$VERROU" ] && kill -0 "$(cat "$VERROU")" 2>/dev/null; then echo "déjà en cours (processus $(cat "$VERROU"))"; exit 0; fi
 echo $$ > "$VERROU"
+trap 'rm -f "$VERROU"' EXIT
 
 # Reprise légère d'un film au format 3 déjà commencé (même règle que lancer_colab.sh) : il suffit du code, de la marée et du
 # dossier film/ (reprise.npz, film.json, journal.json, evenements.bin, centraux/moyens/lents.bin). Sert à finir sur le PC un
@@ -87,6 +93,7 @@ if [ "${UNIVERS_FILM:-2}" = "3" ]; then
   FILM="--film=3 --centraux=${UNIVERS_CENTRAUX:-740000,870000,2100000}"
   [ -n "${UNIVERS_GAIA:-}" ] && FILM="$FILM --gaia=$UNIVERS_GAIA"
   [ -n "${UNIVERS_NAINES:-}" ] && FILM="$FILM --naines=$UNIVERS_NAINES"
+  [ -n "${UNIVERS_SAUVEGARDE_MA:-}" ] && FILM="$FILM --sauvegarde-ma=$UNIVERS_SAUVEGARDE_MA"
 fi
 "$PY" -u rencontre.py futur "$S" "${UNIVERS_FIN_GA:-10.0}" $GAZ --traceurs="$TR" --releve-ma=10 --champ=2 $FILM >> "$S/journal.txt" 2>&1
 echo "=== fin ($(date '+%d/%m %H:%M')), code $?" >> "$S/journal.txt"
