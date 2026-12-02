@@ -187,15 +187,19 @@ print(f'OK reprise.npz t=+{t_rep:.3f} Ga n={n_part:,d} film.json v3 ({len(dates)
     return $ok
 }
 
+function Format-Invariant([double]$Value) {
+    return $Value.ToString('G', [System.Globalization.CultureInfo]::InvariantCulture)
+}
+
 function Invoke-VeilleurInterne {
     $env:UNIVERS_PYTHON = ($PythonExe -replace '\\', '/')
     $env:UNIVERS_FILM = '3'
     $env:UNIVERS_GAZ = '1'
     $env:UNIVERS_EFFICACITE = '0.0115'
     $env:UNIVERS_MAREE = ($MareeCsv -replace '\\', '/')
-    $env:UNIVERS_FIN_GA = [string]$FinGa
+    $env:UNIVERS_FIN_GA = Format-Invariant $FinGa
     $env:UNIVERS_SAUVEGARDE_MA = [string]$SauvegardeMa
-    $env:UNIVERS_PAS_RENCONTRE_MA = [string]$PasRencontreMa
+    $env:UNIVERS_PAS_RENCONTRE_MA = Format-Invariant $PasRencontreMa
     $env:UNIVERS_AVANCEMENT = ($AvancementDir -replace '\\', '/')
     $env:UNIVERS_PAUSE_FICHIER = ($PauseFichier -replace '\\', '/')
     $env:UNIVERS_CEDER = '1'
@@ -204,7 +208,7 @@ function Invoke-VeilleurInterne {
     }
 
     Set-Content -LiteralPath $PidVeilleur -Value $PID -Encoding ascii
-    Write-Journal "Veilleur Phase 4 demarre (PID=$PID, sortie=$Sortie, fin=+$FinGa Ga, sauvegarde=${SauvegardeMa} Ma, pas_rencontre=${PasRencontreMa} Ma)"
+    Write-Journal "Veilleur Phase 4 demarre (PID=$PID, sortie=$Sortie, fin=+$(Format-Invariant $FinGa) Ga, sauvegarde=${SauvegardeMa} Ma, pas_rencontre=$(Format-Invariant $PasRencontreMa) Ma)"
 
     try {
         while ($true) {
@@ -270,9 +274,9 @@ function Invoke-Lancer {
         '-PythonExe', "`"$PythonExe`"",
         '-BashExe', "`"$BashExe`"",
         '-PauseFichier', "`"$PauseFichier`"",
-        '-FinGa', $FinGa,
+        '-FinGa', (Format-Invariant $FinGa),
         '-SauvegardeMa', $SauvegardeMa,
-        '-PasRencontreMa', $PasRencontreMa
+        '-PasRencontreMa', (Format-Invariant $PasRencontreMa)
     )
     if (-not $ChangerCode) {
         $argList += @('-ChangerCode', '0')
