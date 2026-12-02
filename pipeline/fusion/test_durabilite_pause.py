@@ -189,6 +189,41 @@ class TestDurabiliteEtPauseAuto(unittest.TestCase):
             self.assertIn('espace disque critique', r_d)
             self.assertEqual(d3.freed, 1)
 
+    def test_rencontre_attendre_cede_immediatement_sur_pause_fichier(self):
+        import time
+
+        with tempfile.TemporaryDirectory() as td:
+            pf = os.path.join(td, 'pause_carte.txt')
+            fake_cp, p_def, p_pin = make_fake_cupy()
+            sim = object.__new__(rencontre.Calcul)
+            sim.cp = fake_cp
+            sim.t_check = time.time()  # < 30 s : l'ancien garde-fou aurait ignoré pause_carte.txt
+
+            # 1. Sans pause_carte.txt et t_check récent : retour immédiat (~10 µs) sans toucher aux pools
+            t0 = time.perf_counter()
+            sim.attendre(pause_fichier=pf)
+            self.assertLess(time.perf_counter() - t0, 0.5)
+            self.assertEqual(p_def.freed, 0)
+
+            # 2. Avec pause_carte.txt + UNIVERS_CEDER=1 : libère CuPy et sort code 3 en < 1 s même si t_check < 30 s
+            carte.poser_pause('UniversPC.exe actif', chemin=pf, auto=True)
+            prev_ceder = os.environ.get('UNIVERS_CEDER')
+            os.environ['UNIVERS_CEDER'] = '1'
+            try:
+                t1 = time.perf_counter()
+                with self.assertRaises(SystemExit) as cm:
+                    sim.attendre(pause_fichier=pf)
+                dt = time.perf_counter() - t1
+                self.assertEqual(cm.exception.code, 3)
+                self.assertLess(dt, 1.0)
+                self.assertGreaterEqual(p_def.freed, 1)
+                self.assertGreaterEqual(p_pin.freed, 1)
+            finally:
+                if prev_ceder is None:
+                    os.environ.pop('UNIVERS_CEDER', None)
+                else:
+                    os.environ['UNIVERS_CEDER'] = prev_ceder
+
     def test_sauvegarde_tournante_reprise_prev_et_repli_corruption(self):
         with tempfile.TemporaryDirectory() as td:
             # 1er checkpoint t = 1.0 -> reprise.npz créé, pas encore de prev

@@ -3,7 +3,7 @@
 Gardien léger de pause automatique jeu/GPU et raccourci Bureau 1 clic pour Univers.
 
 .DESCRIPTION
-Surveille en continu (toutes les 5 s, quasi 0 % CPU, aucune fenêtre) l'activité de Marc :
+Surveille en continu (toutes les 2 s, quasi 0 % CPU, aucune fenêtre) l'activité de Marc :
   1. Plein écran DirectX/Vulkan/Jeu Windows via shell32.dll!SHQueryUserNotificationState (QUNS_BUSY=2, QUNS_RUNNING_D3D_FULL_SCREEN=3).
   2. Jeux, launchers, montage vidéo/3D, UniversPC.exe ou processus GPU lourd (> 1 500 Mo VRAM ou > 25 % SM).
   3. Sécurité matériel : température RTX 5080 > 83 °C ou espace disque C: < 80 Go.
@@ -37,7 +37,7 @@ param(
     [switch]$Simuler,
     [switch]$BoucleInterne,
     [switch]$ChargerFonctionsSeulement,
-    [int]$IntervalleSecondes = 5,
+    [int]$IntervalleSecondes = 2,
     [int]$CalmeSecondes = 120,
     [double]$TempMaxC = 83.0,
     [double]$DisqueMinGo = 80.0,

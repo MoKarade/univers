@@ -200,16 +200,38 @@ class Calcul:
             out_p.append(cp.asnumpy(c)); out_v.append(cp.asnumpy(v))
         return np.array(out_p), np.array(out_v)
 
-    def attendre(self):
+    def attendre(self, pause_fichier=None):
         """Rend la carte à Marc : s'il joue ou ouvre son appli (carte.py), on attend, ou on se retire tout à fait."""
-        if time.time() - self.t_check < 30: return
         import carte
+        pf = pause_fichier or carte.PAUSE
+        pause_presente = os.path.exists(pf)
+        if not pause_presente and time.time() - self.t_check < 30:
+            return
+        if pause_presente and os.environ.get('UNIVERS_CEDER') == '1':
+            for getter in ('get_default_memory_pool', 'get_default_pinned_memory_pool'):
+                fn = getattr(self.cp, getter, None)
+                if fn is not None:
+                    try:
+                        fn().free_all_blocks()
+                    except Exception:
+                        pass
+            etat = carte.lire_etat_pause(pf)
+            raison = f"pause {'automatique' if etat['mode'] == 'auto' else 'demandée'} ({etat['raison'] or os.path.basename(pf)})"
+            print(f'  {raison} : le calcul se retire immédiatement, reprise à la dernière sauvegarde', flush=True)
+            sys.exit(3)
         while True:
-            raison = carte.prise(self.cp.get_default_memory_pool().total_bytes() / 2 ** 20)
+            raison = carte.prise(self.cp.get_default_memory_pool().total_bytes() / 2 ** 20, pause_fichier=pf, cp_module=self.cp)
             if not raison: break
             if os.environ.get('UNIVERS_CEDER') == '1':
                 # Marc joue ou ouvre son appli : on rend TOUTE la carte (mémoire comprise) en s'arrêtant. Le veilleur
                 # (veilleur_calcul.ps1) relance le calcul depuis la dernière sauvegarde quand la carte est de nouveau libre.
+                for getter in ('get_default_memory_pool', 'get_default_pinned_memory_pool'):
+                    fn = getattr(self.cp, getter, None)
+                    if fn is not None:
+                        try:
+                            fn().free_all_blocks()
+                        except Exception:
+                            pass
                 print(f'  {raison} : le calcul se retire, reprise à la dernière sauvegarde', flush=True)
                 sys.exit(3)
             print(f'  {raison} : pause de 60 s', flush=True)
@@ -409,6 +431,7 @@ def avancer(S, t0, t1, sortie, dt_ma=0.25, releve_ma=20.0, instantane_ga=0.5, jo
         k = etat_r['k']
         for i in range(k):      # k sous-pas égaux ; le dernier tombe exactement sur la date du pas
             S.pas(dt / k, t0 + (s + (i + 1) / k) * dt_ma * 1e-3)
+            if i + 1 < k: S.attendre()
         t = t0 + (s + 1) * dt_ma * 1e-3
         if replacement and not replacement.get('fait') and t >= replacement['t'] - 1e-9: replacer(S, replacement)
         if (s + 1) % every == 0: releve(t)
