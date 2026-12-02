@@ -16,6 +16,7 @@ _ICI = os.path.dirname(os.path.abspath(__file__))
 if _ICI not in sys.path:
     sys.path.insert(0, _ICI)
 
+import gaia_dr4_archiver_drive as arch_mod  # noqa: E402
 import gaia_dr4_enrichir_rv as rv_mod  # noqa: E402
 import gaia_dr4_flux_complet as flux_mod  # noqa: E402
 
@@ -155,6 +156,43 @@ class TestGaiaDr4Paliers(unittest.TestCase):
             self.assertEqual(int(res['c_count_bprp'].sum()), 2)
             self.assertTrue(os.path.exists(os.path.join(flux_a, 'GaiaSource_000.npz')))
             self.assertTrue(os.path.exists(os.path.join(flux_b, 'GaiaSource_000.npz')))
+
+    def test_resolution_drive_et_archivage_tar(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pc_sim = os.path.join(tmp, 'pc')
+            drive_root = os.path.join(tmp, 'drive_univers')
+            tuiles = os.path.join(drive_root, 'tuiles')
+            os.makedirs(pc_sim)
+            os.makedirs(tuiles)
+            with open(os.path.join(pc_sim, 'tuiles_dossier.txt'), 'w', encoding='utf-8') as f:
+                f.write(tuiles + '\n')
+
+            res_drive = flux_mod.resoudre_dossier_drive_dr4(pc_sim)
+            self.assertEqual(res_drive, os.path.join(drive_root, 'archives', 'gaia_dr4'))
+
+            # Tester l'empaquetage en .tar + SHA256 + suppression des sources locales
+            src_dir = os.path.join(tmp, 'src_palier')
+            os.makedirs(os.path.join(src_dir, 'sub'))
+            for i in range(3):
+                with open(os.path.join(src_dir, 'sub', f'f{i}.parquet'), 'wb') as f:
+                    f.write(b'PAR1' + bytes([i]) * 1024)
+
+            paquets_dir = os.path.join(res_drive, 'paquets')
+            tampon = os.path.join(tmp, 'tampon_arch')
+            out = arch_mod.archiver_dossier_en_paquets(
+                src_dir,
+                'test_lot',
+                paquets_dir,
+                tampon,
+                taille_paquet_octets=1500,
+                verifier_drivefs=False,
+            )
+            self.assertEqual(out['fichiers_supprimes'], 3)
+            self.assertGreaterEqual(out['paquets'], 2)
+            self.assertFalse(os.path.exists(os.path.join(src_dir, 'sub', 'f0.parquet')))
+            self.assertTrue(os.path.exists(os.path.join(paquets_dir, 'SHA256SUMS.txt')))
+            sha_map = arch_mod._lire_manifeste_sha256(os.path.join(paquets_dir, 'SHA256SUMS.txt'))
+            self.assertEqual(len(sha_map), out['paquets'])
 
 
 if __name__ == '__main__':

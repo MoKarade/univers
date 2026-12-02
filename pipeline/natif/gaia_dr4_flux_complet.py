@@ -1,13 +1,14 @@
-"""Streaming complet Gaia DR4 (`Gaia/gdr4/GaiaSource/`, 2 813 VOParquet / ~586 Go SI).
+r"""Streaming complet Gaia DR4 (`Gaia/gdr4/GaiaSource/`, 2 813 VOParquet / ~586 Go SI).
 
-Télécharge chaque partition Parquet au fil de l'eau avec reprise sur arrêt, vérifie son MD5,
-extrait immédiatement :
+Télécharge chaque partition Parquet dans un petit tampon local (`tampon/`), vérifie son MD5,
+extrait immédiatement vers le stockage de destination (Google Drive `G:\...\archives\gaia_dr4`
+détecté via `donnees/pc/tuiles_dossier.txt`, sinon dossier local) :
   - Jeu A : parallaxe > 0 et parallax / parallax_error > 10  -> `flux_a/<shard>.npz`
   - Jeu B : parallaxe > 0 et 5 < parallax / parallax_error <= 10 -> `flux_b/<shard>.npz`
   - Jeu C : toutes les sources avec magnitude G accumulées en HEALPix NESTED ordre 7
             (`hp7 = source_id >> 45`, 196 608 cellules) -> `flux_c_healpix7.npz`
-puis supprime le `.parquet` brut de `tampon/` afin de maintenir l'empreinte disque basse
-tout en gardant au moins 150 Go libres sur C:.
+puis supprime immédiatement le `.parquet` brut de `tampon/` afin de maintenir l'empreinte
+sur `C:` minimale (`< 2 Go`) et de préserver au moins 150 Go libres sur `C:`.
 
 Usage :
   python pipeline/natif/gaia_dr4_flux_complet.py [--simultanes 4] [--max-lots 0]
@@ -17,9 +18,13 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import datetime as dt
+import glob
 import json
 import os
+import shutil
+import sqlite3
 import sys
+import tempfile
 import threading
 import time
 
@@ -47,12 +52,88 @@ HEALPIX_ORDRE = 7
 N_HEALPIX_C = 12 * (4 ** HEALPIX_ORDRE)  # 196 608 cellules NESTED ordre 7
 
 DEFAUT_BASE_DIR = r'C:\tmp\natif\gaia_dr4'
-DEFAUT_AVANCEMENT = os.path.normpath(os.path.join(_ICI, '..', '..', 'donnees', 'pc', 'avancement', 'gaia_dr4.txt'))
+DEFAUT_PC_DIR = os.path.normpath(os.path.join(_ICI, '..', '..', 'donnees', 'pc'))
+DEFAUT_AVANCEMENT = os.path.join(DEFAUT_PC_DIR, 'avancement', 'gaia_dr4.txt')
 
 COLONNES_SHARD = [
     'source_id', 'ra', 'dec', 'parallax', 'parallax_error',
     'pmra', 'pmdec', 'phot_g_mean_mag', 'bp_rp', 'ruwe',
 ]
+
+
+def resoudre_dossier_drive_dr4(pc_dir: str = DEFAUT_PC_DIR) -> str | None:
+    """Résout `<parent de tuiles_dossier.txt>/archives/gaia_dr4` sans chemin personnel figé dans le code."""
+    tuiles_txt = os.path.join(pc_dir, 'tuiles_dossier.txt')
+    if not os.path.exists(tuiles_txt):
+        return None
+    with open(tuiles_txt, 'r', encoding='utf-8', errors='replace') as f:
+        ligne = ''
+        for raw in f:
+            s = raw.strip()
+            if s:
+                ligne = s
+                break
+    if not ligne:
+        return None
+    parent = os.path.dirname(ligne.rstrip('/\\'))
+    if not parent or not os.path.isdir(parent):
+        return None
+    return os.path.join(parent, 'archives', 'gaia_dr4')
+
+
+def compter_operations_drivefs() -> int:
+    """Lit en lecture seule le nombre d'opérations en attente dans Drive pour ordinateur (DriveFS)."""
+    motif = os.path.expandvars(r'%LOCALAPPDATA%\Google\DriveFS\*\metadata_sqlite_db')
+    dbs = sorted(glob.glob(motif))
+    if not dbs:
+        return 0
+    for db in dbs:
+        try:
+            conn = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=2.0)
+            try:
+                row = conn.execute('SELECT count(*) FROM operations').fetchone()
+                return int(row[0]) if row else 0
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+    return 0
+
+
+def attendre_file_drivefs(
+    tampon_dir: str,
+    *,
+    seuil_ops: int = 150,
+    min_libre_go: float = SEUIL_ESPACE_DISQUE_GO,
+    sortie_dir: str | None = None,
+    min_drive_libre_go: float = 50.0,
+) -> float:
+    """Freine si la file DriveFS dépasse `seuil_ops` ou si l'espace libre passe sous le seuil."""
+    while True:
+        libre_c = verifier_espace_disque(tampon_dir, min_libre_go)
+        if sortie_dir and os.path.exists(sortie_dir):
+            verifier_espace_disque(sortie_dir, min_drive_libre_go)
+        ops = compter_operations_drivefs() if seuil_ops > 0 else 0
+        if ops <= seuil_ops:
+            return libre_c
+        print(f'  [DriveFS] {ops} opérations en file (seuil {seuil_ops}), C: libre={libre_c:.1f} Go — pause 10 s', flush=True)
+        time.sleep(10)
+
+
+def copier_vers_drive_atomique(src_local: str, dst_cible: str) -> int:
+    """Copie un fichier local vers `dst_cible` avec `.part`, contrôle de taille et renommage atomique."""
+    os.makedirs(os.path.dirname(os.path.abspath(dst_cible)), exist_ok=True)
+    taille = os.path.getsize(src_local)
+    part = dst_cible + '.part'
+    shutil.copyfile(src_local, part)
+    for _ in range(60):
+        if os.path.exists(part) and os.path.getsize(part) == taille:
+            break
+        time.sleep(1)
+    if not os.path.exists(part) or os.path.getsize(part) != taille:
+        raise IOError(f'Taille divergente après copie Drive pour {dst_cible}')
+    os.replace(part, dst_cible)
+    return taille
 
 
 def _ecrire_json_atomique(chemin: str, donnees: dict) -> None:
@@ -73,6 +154,8 @@ def traiter_shard_parquet(
     flux_a_dir: str,
     flux_b_dir: str,
     stem: str,
+    *,
+    staging_dir: str | None = None,
 ) -> dict[str, np.ndarray | int]:
     """Lit un `.parquet` GaiaSource, écrit `flux_a`/`flux_b` et renvoie les accumulateurs HEALPix ordre 7."""
     dispo = set(pq.read_schema(chemin_parquet).names)
@@ -104,32 +187,54 @@ def traiter_shard_parquet(
     masque_a = plx_pos & (poe > 10.0)
     masque_b = plx_pos & (poe > 5.0) & (poe <= 10.0)
 
-    def _sauver_jeu(dossier: str, masque: np.ndarray) -> int:
+    def _sauver_jeu(dossier: str, masque: np.ndarray, tag: str) -> int:
         if not masque.any():
             return 0
         os.makedirs(dossier, exist_ok=True)
         cible = os.path.join(dossier, f'{stem}.npz')
-        tmp = os.path.join(dossier, f'{stem}.tmp.npz')
-        np.savez_compressed(
-            tmp,
-            source_id=sid[masque],
-            ra=ra[masque],
-            dec=dec[masque],
-            parallax=plx[masque],
-            parallax_error=plx_err[masque],
-            pmra=pmra[masque],
-            pmdec=pmdec[masque],
-            phot_g_mean_mag=g[masque],
-            bp_rp=bprp[masque],
-            ruwe=ruwe[masque],
-        )
-        os.replace(tmp, cible)
+        if staging_dir:
+            os.makedirs(staging_dir, exist_ok=True)
+            fd, tmp_local = tempfile.mkstemp(prefix=f'{stem}_{tag}_', suffix='.npz', dir=staging_dir)
+            os.close(fd)
+            try:
+                np.savez_compressed(
+                    tmp_local,
+                    source_id=sid[masque],
+                    ra=ra[masque],
+                    dec=dec[masque],
+                    parallax=plx[masque],
+                    parallax_error=plx_err[masque],
+                    pmra=pmra[masque],
+                    pmdec=pmdec[masque],
+                    phot_g_mean_mag=g[masque],
+                    bp_rp=bprp[masque],
+                    ruwe=ruwe[masque],
+                )
+                copier_vers_drive_atomique(tmp_local, cible)
+            finally:
+                if os.path.exists(tmp_local):
+                    os.unlink(tmp_local)
+        else:
+            tmp = os.path.join(dossier, f'{stem}.tmp.npz')
+            np.savez_compressed(
+                tmp,
+                source_id=sid[masque],
+                ra=ra[masque],
+                dec=dec[masque],
+                parallax=plx[masque],
+                parallax_error=plx_err[masque],
+                pmra=pmra[masque],
+                pmdec=pmdec[masque],
+                phot_g_mean_mag=g[masque],
+                bp_rp=bprp[masque],
+                ruwe=ruwe[masque],
+            )
+            os.replace(tmp, cible)
         return int(masque.sum())
 
-    n_a = _sauver_jeu(flux_a_dir, masque_a)
-    n_b = _sauver_jeu(flux_b_dir, masque_b)
+    n_a = _sauver_jeu(flux_a_dir, masque_a, 'a')
+    n_b = _sauver_jeu(flux_b_dir, masque_b, 'b')
 
-    # Jeu C : accumulation HEALPix ordre 7 de toutes les sources avec G mesurée
     c_count = np.zeros(N_HEALPIX_C, dtype=np.uint64)
     c_flux_g = np.zeros(N_HEALPIX_C, dtype=np.float64)
     c_count_bprp = np.zeros(N_HEALPIX_C, dtype=np.uint64)
@@ -184,20 +289,34 @@ def sauvegarder_healpix_c(
 def executer_streaming(
     *,
     base_dir: str = DEFAUT_BASE_DIR,
+    tampon_dir: str | None = None,
+    sortie_dir: str | None = None,
     avancement_fichier: str = DEFAUT_AVANCEMENT,
     pause_fichier: str = PAUSE_FICHIER,
     simultanes: int = 4,
     max_lots: int = 0,
     min_libre_go: float = SEUIL_ESPACE_DISQUE_GO,
+    seuil_drivefs_ops: int = 150,
 ) -> dict:
-    tampon_dir = os.path.join(base_dir, 'tampon')
-    flux_a_dir = os.path.join(base_dir, 'flux_a')
-    flux_b_dir = os.path.join(base_dir, 'flux_b')
-    prog_path = os.path.join(base_dir, 'progression.json')
-    healpix_path = os.path.join(base_dir, 'flux_c_healpix7.npz')
+    tampon_dir = tampon_dir or os.path.join(base_dir, 'tampon')
+    if sortie_dir is None:
+        if os.path.abspath(base_dir) == os.path.abspath(DEFAUT_BASE_DIR):
+            sortie_dir = resoudre_dossier_drive_dr4(DEFAUT_PC_DIR) or base_dir
+        else:
+            sortie_dir = base_dir
+
+    flux_a_dir = os.path.join(sortie_dir, 'flux_a')
+    flux_b_dir = os.path.join(sortie_dir, 'flux_b')
+    prog_path = os.path.join(sortie_dir, 'progression.json')
+    healpix_path = os.path.join(sortie_dir, 'flux_c_healpix7.npz')
     os.makedirs(tampon_dir, exist_ok=True)
     os.makedirs(flux_a_dir, exist_ok=True)
     os.makedirs(flux_b_dir, exist_ok=True)
+
+    utilise_drive = os.path.splitdrive(tampon_dir)[0].upper() != os.path.splitdrive(sortie_dir)[0].upper() or (
+        'drive' in sortie_dir.lower()
+    )
+    staging = tampon_dir if utilise_drive else None
 
     cfg = ConfigDR4(min_libre_go=min_libre_go, pause_fichier=pause_fichier, avancement_fichier=avancement_fichier)
     fetcher = KeepAliveFetcher(HOTE_CDN)
@@ -210,6 +329,7 @@ def executer_streaming(
 
     progression: dict = {
         'jeu': 'GaiaSource (Gaia DR4 complet)',
+        'sortie_dir': sortie_dir,
         'total_lots': total_shards,
         'lots_termines': [],
         'sources_lues': 0,
@@ -224,6 +344,7 @@ def executer_streaming(
         with open(prog_path, 'r', encoding='utf-8') as f:
             progression.update(json.load(f))
             progression['total_lots'] = total_shards
+            progression['sortie_dir'] = sortie_dir
 
     faits_set = set(progression.get('lots_termines', []))
     c_count = np.zeros(N_HEALPIX_C, dtype=np.uint64)
@@ -245,13 +366,13 @@ def executer_streaming(
     progression['debut_epoch'] = debut_ts
     ecrire_avancement(
         avancement_fichier,
-        nom='Gaia DR4 complet (flux 586 Go)',
+        nom='Gaia DR4 complet (flux -> Drive)',
         fait=len(faits_set),
         total=total_shards,
         unite='lots',
         debut=debut_ts,
         etat='en cours' if restants else 'fini',
-        detail=f'A={progression["sources_a"]:,} B={progression["sources_b"]:,}',
+        detail=f'dest={sortie_dir} A={progression["sources_a"]:,} B={progression["sources_b"]:,}',
     )
 
     verrou = threading.Lock()
@@ -261,7 +382,15 @@ def executer_streaming(
         rel, attendu_md5 = item
         if pause_fichier:
             attendre_fin_pause(cfg)
-        verifier_espace_disque(tampon_dir, min_libre_go)
+        if utilise_drive:
+            attendre_file_drivefs(
+                tampon_dir,
+                seuil_ops=seuil_drivefs_ops,
+                min_libre_go=min_libre_go,
+                sortie_dir=sortie_dir,
+            )
+        else:
+            verifier_espace_disque(tampon_dir, min_libre_go)
         nom_fichier = os.path.basename(rel)
         stem = os.path.splitext(nom_fichier)[0]
         chemin_pq = os.path.join(tampon_dir, nom_fichier)
@@ -270,7 +399,7 @@ def executer_streaming(
         taille = nb if nb >= 0 else os.path.getsize(chemin_pq)
 
         try:
-            res = traiter_shard_parquet(chemin_pq, flux_a_dir, flux_b_dir, stem)
+            res = traiter_shard_parquet(chemin_pq, flux_a_dir, flux_b_dir, stem, staging_dir=staging)
         finally:
             if os.path.exists(chemin_pq):
                 os.unlink(chemin_pq)
@@ -296,7 +425,7 @@ def executer_streaming(
             _ecrire_json_atomique(prog_path, progression)
             ecrire_avancement(
                 avancement_fichier,
-                nom='Gaia DR4 complet (flux 586 Go)',
+                nom='Gaia DR4 complet (flux -> Drive)',
                 fait=len(faits_set),
                 total=total_shards,
                 unite='lots',
@@ -316,7 +445,7 @@ def executer_streaming(
                     print(
                         f'  [GaiaSource] {len(faits_set)}/{total_shards} lots ({rel}) | '
                         f'lues={progression["sources_lues"]:,} A={progression["sources_a"]:,} '
-                        f'B={progression["sources_b"]:,} | C: libre={libre:.1f} Go',
+                        f'B={progression["sources_b"]:,} | C: libre={libre:.1f} Go -> {sortie_dir}',
                         flush=True,
                     )
 
@@ -325,7 +454,7 @@ def executer_streaming(
     _ecrire_json_atomique(prog_path, progression)
     ecrire_avancement(
         avancement_fichier,
-        nom='Gaia DR4 complet (flux 586 Go)',
+        nom='Gaia DR4 complet (flux -> Drive)',
         fait=len(faits_set),
         total=total_shards,
         unite='lots',
@@ -337,19 +466,25 @@ def executer_streaming(
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description='Streaming résumable GaiaSource DR4 (586 Go SI)')
+    p = argparse.ArgumentParser(description='Streaming résumable GaiaSource DR4 -> Google Drive')
     p.add_argument('--simultanes', type=int, default=4, help='Téléchargements parallèles (défaut : 4)')
     p.add_argument('--max-lots', type=int, default=0, help='Borner le nombre de lots pour essai (0 = tous)')
     p.add_argument('--base-dir', default=DEFAUT_BASE_DIR)
+    p.add_argument('--tampon-dir', default=None)
+    p.add_argument('--sortie-dir', default=None, help='Destination finale (défaut : résolue depuis tuiles_dossier.txt)')
     p.add_argument('--avancement-fichier', default=DEFAUT_AVANCEMENT)
     p.add_argument('--pause-fichier', default=PAUSE_FICHIER)
+    p.add_argument('--seuil-drivefs-ops', type=int, default=150)
     args = p.parse_args()
     executer_streaming(
         base_dir=args.base_dir,
+        tampon_dir=args.tampon_dir,
+        sortie_dir=args.sortie_dir,
         avancement_fichier=args.avancement_fichier,
         pause_fichier=args.pause_fichier,
         simultanes=args.simultanes,
         max_lots=args.max_lots,
+        seuil_drivefs_ops=args.seuil_drivefs_ops,
     )
 
 
