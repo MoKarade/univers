@@ -59,4 +59,47 @@ inline double rayonKm(double absMagV, double bv) {
     return r > 0 && r < 5000.0 ? r * kRsoleilKm : 0.0;
 }
 
+// Correction bolométrique BC_G(Teff) pour la bande G de Gaia DR3 : polynôme d'Andrae et al. (2018, A&A 616, A8,
+// Table 4 ; cohérent avec Creevey et al. 2023, A&A 674, A26), raccordé proprement au-delà de 8 000 K par Flower/Torres.
+inline double correctionBolometriqueGaiaG(double teff) {
+    const double t = std::clamp(teff, 2600.0, 50000.0);
+    if (t <= 8000.0) {
+        const double d = t - kTsoleil;
+        if (t >= 4000.0) {
+            return 0.06000 + d * (6.731e-5 + d * (-6.647e-8 + d * (2.859e-11 - d * 7.197e-15)));
+        }
+        return 1.749 + d * (1.977e-3 + d * (3.737e-7 + d * (-8.966e-11 - d * 4.183e-14)));
+    }
+    // Au-delà de 8 000 K (étoiles A/B/O) : G ≈ V à quelques centièmes près (V - G ≈ 0), BC_G ≈ BC_V + 0,06.
+    return correctionBolometrique(t) + 0.06;
+}
+
+// Rayon physique (km, statut : calculé) pour une étoile Gaia à partir de M_G et Teff (Stefan-Boltzmann + BC_G).
+// Repli documenté si Teff <= 0 (5 000 K) ou si M_G manque : ne retourne jamais 0 pour qu'aucune étoile ne reste transparente.
+inline double rayonKmGaia(double absMagG, double teffK) {
+    if (!std::isfinite(absMagG)) return kRsoleilKm;
+    const double t = (std::isfinite(teffK) && teffK >= 2000.0 && teffK <= 80000.0) ? teffK : 5000.0;
+    if (t <= 3600.0 && absMagG >= 7.8) {
+        // Naines M : V - G ≈ 1,0 mag ; interpolation sur la séquence de Mamajek (2022) pour éviter la sous-estimation TiO.
+        return std::clamp(rayonNaineM(absMagG + 1.0), 0.08, 0.7) * kRsoleilKm;
+    }
+    const double mbol = absMagG + correctionBolometriqueGaiaG(t);
+    const double l = std::pow(10.0, -0.4 * (mbol - kMbolSoleil));
+    const double r = std::sqrt(l) * (kTsoleil / t) * (kTsoleil / t);
+    return std::clamp(r, 0.008, 2500.0) * kRsoleilKm;
+}
+
+// Rayon physique garanti (> 0, statut : calculé) pour toute étoile (catalogue V/B-V) dont rayonKm() vaudrait 0.
+inline double rayonKmFallback(double absMagV, double bv) {
+    const double exact = rayonKm(absMagV, bv);
+    if (exact > 0.0) return exact;
+    if (!std::isfinite(absMagV)) return kRsoleilKm;
+    const double bvClamped = std::isfinite(bv) ? std::clamp(bv, -0.35, 2.5) : 0.653;
+    const double t = temperatureBv(bvClamped);
+    const double mbol = absMagV + correctionBolometrique(t);
+    const double l = std::pow(10.0, -0.4 * (mbol - kMbolSoleil));
+    const double r = std::sqrt(l) * (kTsoleil / t) * (kTsoleil / t);
+    return std::clamp(r, 0.008, 2500.0) * kRsoleilKm;
+}
+
 }  // namespace rayon_etoile

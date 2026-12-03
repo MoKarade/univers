@@ -173,7 +173,13 @@ inline std::vector<Couche> couches(const Vie& v, const std::vector<Paquet>& pq, 
     // épaisseur : 15 % du rayon [Supposition]. La matière balayée change de place, pas de masse.
     const double tRapide = debutVentRapide(v);
     if (tRapide > 0 && a > tRapide) {
-        const double rs = kVitesseCoquilleKms / kCkms * (a - tRapide);
+        // Freinage réaliste de la coquille de nébuleuse planétaire par le MIS (rayonChasseNeige) et dissolution
+        // progressive sous 10 -> 5 km/s (~20-50 ka, Kwok 2000 / Jacob et al. 2013) au lieu d'une expansion infinie.
+        const double mRef = std::max(perdu, 0.05);
+        const double dtCoq = a - tRapide;
+        const double rs = rayonChasseNeige(mRef, kVitesseCoquilleKms / kCkms, dtCoq, 1.0);
+        const double balayeCoq = 4.0 / 3.0 * kPi * rs * rs * rs * kRhoIsm;
+        const double gardeCoq = partDistincte(kVitesseCoquilleKms * mRef / (mRef + balayeCoq));
         Couche coq{0.85 * rs, rs, 0, 0, 0, 0, 0};
         double kapMasse = 0;
         for (Couche& c : out) {
@@ -191,7 +197,14 @@ inline std::vector<Couche> couches(const Vie& v, const std::vector<Paquet>& pq, 
         }
         if (coq.masse > 0) {
             coq.kappa = kapMasse / coq.masse;
-            out.push_back(coq);
+            const double dissous = coq.masseEtoile * (1.0 - gardeCoq);
+            b.vents -= dissous;
+            b.milieu += dissous;
+            if (gardeCoq > 0) {
+                coq.masse *= gardeCoq;
+                coq.masseEtoile *= gardeCoq;
+                out.push_back(coq);
+            }
         }
     }
     // Supernova : l'enveloppe part du rayon de l'étoile ; expansion libre puis Sedov-Taylor.
@@ -252,8 +265,9 @@ struct Profil {
     double ionise = 0;                   // masse ionisée (M☉)
 };
 
-// Teintes (lumière linéaire) : Hα à 656 nm, [O III] à 501 nm [Supposition : teintes approchées].
-constexpr float kHalpha[3] = {1.0f, 0.06f, 0.10f}, kOiii[3] = {0.08f, 1.0f, 0.75f};
+// Teintes (lumière linéaire) normalisées en luminance CIE Y = 0,2126 R + 0,7152 G + 0,0722 B = 1,0 :
+// Hα à 656 nm et [O III] à 501 nm ont ainsi la même luminance photopique par unité d'énergie rayonnée.
+constexpr float kHalpha[3] = {3.806f, 0.228f, 0.380f}, kOiii[3] = {0.102f, 1.272f, 0.954f};
 
 inline Profil profil(const std::vector<Couche>& cs, const Etat& centre, const float couleurEtoile[3]) {
     Profil p;
@@ -311,10 +325,8 @@ inline Profil profil(const std::vector<Couche>& cs, const Etat& centre, const fl
         if (choc[k] > 0)
             for (int c = 0; c < 3; ++c) e[c] += choc[k] * kHalpha[c];
         tau += kap[k] * (p.r[k + 1] - p.r[k]);
-        for (int c = 0; c < 3; ++c) {
-            p.rgb[k][c] = static_cast<float>(e[c]);
-            p.lumiere += e[c] * vk / 3.0;
-        }
+        for (int c = 0; c < 3; ++c) p.rgb[k][c] = static_cast<float>(e[c]);
+        p.lumiere += (0.2126 * e[0] + 0.7152 * e[1] + 0.0722 * e[2]) * vk;
         p.ext[k] = static_cast<float>(kap[k]);
     }
     return p;

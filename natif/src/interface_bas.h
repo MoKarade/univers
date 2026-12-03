@@ -66,7 +66,7 @@ inline void whatYouSee(const Sim& sim) {
     if (sim.replay && sim.starShare() < 1 && sim.years > kStartYears)
         ImGui::TextDisabled(sim.starShare() > 0 ? "Les points qui apparaissent sont les étoiles-tests du calcul complet de la rencontre avec Andromède (un scénario, pas une mesure)."
                                                 : "Les points sont les étoiles-tests du calcul complet de la rencontre avec Andromède (un scénario, pas une mesure).");
-    if (sim.bestLook && sim.photoExposure && (sim.photoGain > 1.05 || sim.exposureEv != 0))
+    if (sim.photoExposure && (sim.photoGain > 1.05 || sim.exposureEv != 0))
         ImGui::TextDisabled("Exposition photo : pose ×%s (automatique%s), étirement asinh ; l'éclat réel n'est pas changé (bouton Exposition, en haut à gauche).",
                             frInt(sim.photoGain * std::pow(2.0, sim.exposureEv)).c_str(), sim.exposureEv != 0 ? (", " + frNum(sim.exposureEv, 0) + " IL").c_str() : "");
     else if (!sim.photoExposure && sim.exposureEv != 0)
@@ -127,12 +127,15 @@ inline void whatYouSee(const Sim& sim) {
     }
 }
 
-inline void drawStatus(const Sim& sim, UiState& ui, float w, ImGuiWindowFlags fixed) {
+inline void drawStatus(Sim& sim, UiState& ui, float w, ImGuiWindowFlags fixed) {
     // L'astre suivi et la distance sont dans la pilule supérieure : ici on n'affiche un bandeau discret que s'il y a
-    // un avis utile (astre perdu, éclipse, explications détaillées demandées) afin de laisser >= 90 % de l'écran libre.
+    // un avis utile (astre perdu, éclipse, étoile hôte d'exoplanètes, explications détaillées) afin de laisser >= 90 % de l'écran libre.
     const bool hasLost = !sim.lostName.empty() && !sim.flying && sim.focus == sim.lostFallback;
     const int ecl = eclipseNow(sim.years);
-    if (!ui.details && !hasLost && ecl < 0) {
+    const bool hasFocus = sim.focus >= 0 && static_cast<size_t>(sim.focus) < sim.bodies.size();
+    const bool hasExoStar = hasFocus && sim.bodies[static_cast<size_t>(sim.focus)].kind == Kind::Star &&
+                            !sim.bodies[static_cast<size_t>(sim.focus)].planetLines.empty();
+    if (!ui.details && !hasLost && ecl < 0 && !hasExoStar) {
         ui.statusW = 0.0f;
         return;
     }
@@ -142,6 +145,17 @@ inline void drawStatus(const Sim& sim, UiState& ui, float w, ImGuiWindowFlags fi
     cardShadow();
     const Body& fb = sim.bodies[static_cast<size_t>(sim.focus)];
     ImGui::PushTextWrapPos(0.0f);
+    if (hasExoStar) {
+        const size_t nPl = fb.planetLines.size();
+        const std::string lbl = (fb.planetsReachLy > 0.0 && sim.dist > 12.0 * fb.planetsReachLy)
+            ? ("Voir ses planètes (" + std::to_string(nPl) + ")")
+            : ("Système planétaire (" + std::to_string(nPl) + (nPl > 1 ? " planètes)" : " planète)"));
+        if (ImGui::SmallButton(lbl.c_str())) {
+            if (fb.planetsReachLy > 0.0) sim.flyTo(sim.focus, 4.0 * fb.planetsReachLy);
+            else { ui.reqPanelTab = 0; }
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Approcher les exoplanètes connues autour de %s (NASA Exoplanet Archive)", fb.name.c_str());
+    }
     if (hasLost)
         ImGui::TextDisabled("« %s » n'a pas de position connue à cette date : la vue est revenue sur « %s ».", sim.lostName.c_str(), fb.name.c_str());
     if (ecl >= 0) ImGui::TextDisabled("%s, de Soleil : %s.", kEclipses[ecl].label, kEclipseStatus);

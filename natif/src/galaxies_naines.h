@@ -86,9 +86,10 @@ struct DwarfGalaxies {
         if (!moved) return;
         ring_ = (ring_ + 1) % kRing;
         count = 0;
-        // Pôle nord de l'équateur céleste dans le repère de l'appli (écliptique J2000, obliquité 23,4393°, UAI 2006).
+        // Pôle nord de l'équateur céleste dans le repère de l'appli (écliptique J2000 droitier, obliquité 23,4393°, UAI 2006) :
+        // +y = solstice d'été (δ = +ε), donc PNC = (0, +sin ε, +cos ε), cohérent avec galaxie_formes.vert.
         const double eps = 23.4392911 * kPi / 180.0;
-        const Vec3 pole{0.0, -std::sin(eps), std::cos(eps)};
+        const Vec3 pole{0.0, +std::sin(eps), std::cos(eps)};
         // Cadence (20/11/2026 : 15 ms par image quand le temps défile) : le tirage des points ne dépend que de la naine, pas de sa
         // place ; il est fait une fois (local_) et seul le repère (grand axe, petit axe, visée) est appliqué ensuite, galaxie par
         // galaxie sur tous les cœurs. Mêmes points, mêmes nombres qu'avant.
@@ -131,8 +132,7 @@ struct DwarfGalaxies {
         for (size_t k = 0; k < dwarfs.size(); ++k) {
             const Dwarf& w = dwarfs[k];
             const double q = std::clamp(1.0 - w.ellipticity, 0.05, 1.0);
-            // Plummer : rayon de demi-lumière projeté = a (rayon d'échelle) ; on garde le rayon moyen géométrique
-            // (a_maj · a_min = rh²), comme les mesures de rayon elliptique (rh sur le grand axe : a_maj = rh).
+            // Plummer : dans la LVDB (Pace 2024), rh est le demi-grand axe projeté de demi-lumière (a_maj = rh, a_min = rh * (1 - e)).
             const double aMaj = w.rhLy, aMin = w.rhLy * q;
             const uint32_t npts = pointsFor(w.absMagV);
             std::mt19937 rng(static_cast<uint32_t>(k) * 2654435761u + 7u);

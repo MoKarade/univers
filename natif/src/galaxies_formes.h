@@ -23,7 +23,19 @@ public:
     // l'image (0 à 1) et brillance de surface moyenne (flux par pixel, exposition 1) pondérée, en logarithme.
     double photoWeight = 0, photoSurface = 0;
     float ageing[4] = {1, 1, 1, 1};      // vieillissement : lumière disque (comp. 1), bulbe et elliptiques (comp. 2), puis températures
-      // brillance de surface moyenne la plus forte des galaxies résolues (flux par pixel, exposition 1)
+    // Suivi O(1) de la galaxie de forme la plus proche de la caméra (mis à jour dans prepare(), pour lentille SMBH dynamique).
+    int nearestIdx = -1;
+    double nearestDistLy = 1e300;
+    Vec3 nearestPos{0, 0, 0};
+
+    struct Rec { float ux, uy, uz, z, d, diam, ba, pa, T, r, gr; uint32_t f; };
+    static_assert(sizeof(Rec) == 48, "fiche de galaxies_formes.bin : 48 octets");
+    const Rec* nearestRec() const {
+        return nearestIdx >= 0 && static_cast<size_t>(nearestIdx) < recs_.size() ? &recs_[static_cast<size_t>(nearestIdx)] : nullptr;
+    }
+    double nearestD0Ly() const {
+        return nearestIdx >= 0 && static_cast<size_t>(nearestIdx) < world_.size() ? world_[static_cast<size_t>(nearestIdx)].d0 : 0.0;
+    }
 
     // Lecture des fiches seulement (sans carte graphique) : sert aussi aux contrôles (essai_selection).
     bool loadRecords(const std::string& path) {
@@ -79,6 +91,9 @@ public:
         const double tx = cam.tanHalf * cam.aspect * 1.05, ty = cam.tanHalf * 1.05;
         shown = 0;
         particles = 0;
+        nearestIdx = -1;
+        nearestDistLy = 1e300;
+        nearestPos = {0, 0, 0};
         double wMax = 0, wSum = 0, logSum = 0;
         const unsigned nt = parallele::morceaux(count);
         tranches_.resize(nt);
@@ -88,29 +103,40 @@ public:
             T.wMax = 0;
             T.wSum = 0;
             T.logSum = 0;
+            T.nearIdx = -1;
+            T.nearDist = 1e300;
+            T.nearPos = {0, 0, 0};
             for (uint32_t i = static_cast<uint32_t>(ia); i < ib; ++i) {
                 if (updateWorld) {
                     const Rec& r = recs_[i];
-                    const double d = r.d > 0 ? (r.d > 1.0e7 ? r.d * k : r.d)
-                                             : (first ? cat.distanceLy(r.z) : cat.distanceAt(zPlaces_[i]));
-                    world_[i] = {r.ux * d, r.uy * d, r.uz * d, d};
+                    // Distance comobile d0 à t = 0 (invariante) et distance à la date montrée d = d0 × a(t) hors Groupe local lié (4,5 Mal).
+                    const double d0 = r.d > 0 ? static_cast<double>(r.d)
+                                              : (first ? cat.distanceLy0(r.z) : cat.distanceAt0(zPlaces_[i]));
+                    const double d = d0 > 4.5e6 ? d0 * k : d0;
+                    world_[i] = {r.ux * d, r.uy * d, r.uz * d, d, d0};
                 }
                 const W& w = world_[i];
                 const double rx = w.x - cam.pos.x, ry = w.y - cam.pos.y, rz = w.z - cam.pos.z;
                 pos[i * 4] = static_cast<float>(rx);
                 pos[i * 4 + 1] = static_cast<float>(ry);
                 pos[i * 4 + 2] = static_cast<float>(rz);
-                pos[i * 4 + 3] = static_cast<float>(w.d);
+                pos[i * 4 + 3] = static_cast<float>(w.d0);      // d0 (t = 0) : R26 = 0,5 diam dA et L_r restent invariants avec a(t)
                 np[i] = 0;
-                // Loin d'aujourd'hui (au-delà de ±3 Ma), une galaxie à moins de 10 Mal n'a pas de place calculée ici (son nom est
-                // caché, simulation.h refreshGalaxies) : sa forme n'est pas laissée à sa place d'aujourd'hui (inventaire du 20/11 :
-                // forme dessinée mais impossible à cliquer).
-                if ((!hidden_.empty() && hidden_[i]) || (deepTime && recs_[i].d > 0 && recs_[i].d <= 1.0e7)) {      // ni point ni forme (flux nul : P.w = 0)
+                // Groupe local lié : coupure à 4,5 Mal (Karachentsev et al. 2009 : surface de vitesse nulle ~3,2–3,5 Mal).
+                // Les groupes externes (M81, Cen A, Sculpteur) suivent l'expansion en temps profond sans disparaître.
+                if ((!hidden_.empty() && hidden_[i]) || (deepTime && recs_[i].d > 0 && recs_[i].d <= 4.5e6)) {
                     pos[i * 4 + 3] = 0.0f;
                     continue;
                 }
                 const double dc = std::sqrt(rx * rx + ry * ry + rz * rz);
-                const double size = recs_[i].diam * 2.9088821e-4 * w.d;      // diamètre (al)
+                if (dc < T.nearDist) {
+                    T.nearDist = dc;
+                    T.nearIdx = static_cast<int>(i);
+                    T.nearPos = {w.x, w.y, w.z};
+                }
+                // Diamètre physique exact par distance angulaire d_A = d0 / (1 + z), invariant avec a(t).
+                const double dA = w.d0 / (1.0 + std::max(0.0, static_cast<double>(recs_[i].z)));
+                const double size = recs_[i].diam * 2.9088821e-4 * dA;      // diamètre physique (al)
                 const double px = size / std::max(dc, 1.0) * pxPerRad;
                 if (px < 2.0) continue;
                 // dans le champ (avec la marge de la taille de la galaxie)
@@ -119,12 +145,8 @@ public:
                 const double x = rx * cam.right.x + ry * cam.right.y + rz * cam.right.z, y = rx * cam.up.x + ry * cam.up.y + rz * cam.up.z;
                 const double fz = std::max(f, 1.0);
                 if (std::fabs(x) > fz * tx + size || std::fabs(y) > fz * ty + size) continue;
-                // Mesure « photo » : galaxie résolue et dans l'image. Avant (Marc, 20/11/2026 : « parfois trop clair, parfois trop
-                // sombre ») : toute galaxie de plus de 40 pixels, même hors de l'image, faisait basculer la pose d'un coup (×3
-                // d'éclat d'un degré de défilement au suivant, mesuré). Maintenant son poids monte en continu de 40 à 160 pixels
-                // et suit la part de son disque dans l'image : la pose glisse au lieu de sauter.
                 if (px > 40.0 && f > 0) {
-                    const double fl = std::pow(10.0, -0.4 * recs_[i].r) * (w.d / std::max(dc, 1.0)) * (w.d / std::max(dc, 1.0));
+                    const double fl = std::pow(10.0, -0.4 * recs_[i].r) * (w.d0 / std::max(dc, 1.0)) * (w.d0 / std::max(dc, 1.0));
                     const double surf = fl / (0.785398 * px * px * std::max(static_cast<double>(recs_[i].ba), 0.2));
                     const double r = 0.5 * size / fz;      // rayon du disque, en tangente
                     const double inX = std::clamp((cam.tanHalf * cam.aspect - std::fabs(x / fz) + r) / (2.0 * r), 0.0, 1.0);
@@ -136,21 +158,35 @@ public:
                         T.logSum += wt * std::log(surf);
                     }
                 }
-                const uint32_t n = static_cast<uint32_t>(std::clamp(px * px * 0.3, 64.0, 30000.0));
-                T.cand.push_back({i, n});
+                // Budget dynamique haute fidélité : jusqu'à 1 000 000 particules pour la galaxie zoomée (px > 350), lisse en dessous.
+                const double rawN = px > 350.0 ? std::clamp(px * px * 1.15, 75000.0, 1000000.0)
+                                               : std::clamp(px * px * 0.55, 64.0, 75000.0);
+                T.cand.push_back({i, static_cast<uint32_t>(rawN), static_cast<float>(px)});
             }
         });
+        std::vector<Cand> allCand;
+        size_t totalCand = 0;
         for (const ShapeTranche& T : tranches_) {
             wMax = std::max(wMax, T.wMax);
             wSum += T.wSum;
             logSum += T.logSum;
-            for (const auto& [i, n] : T.cand) {
-                if (shown >= kMaxShown) break;
-                if (particles + n > kMaxParticles) continue;
-                np[i] = n;
-                particles += n;
-                ind[shown++] = {n, 1, 0, i};      // une instance : la galaxie i (gl_InstanceIndex)
+            totalCand += T.cand.size();
+            if (T.nearDist < nearestDistLy) {
+                nearestDistLy = T.nearDist;
+                nearestIdx = T.nearIdx;
+                nearestPos = T.nearPos;
             }
+        }
+        allCand.reserve(totalCand);
+        for (const ShapeTranche& T : tranches_) allCand.insert(allCand.end(), T.cand.begin(), T.cand.end());
+        // Prioriser les plus grandes galaxies à l'écran pour garantir jusqu'à 1 000 000 particules sur la galaxie zoomée.
+        std::sort(allCand.begin(), allCand.end(), [](const Cand& a, const Cand& b) { return a.px > b.px; });
+        for (const Cand& c : allCand) {
+            if (shown >= kMaxShown) break;
+            if (particles + c.n > kMaxParticles) continue;
+            np[c.i] = c.n;
+            particles += c.n;
+            ind[shown++] = {c.n, 1, 0, c.i};      // une instance : la galaxie c.i (gl_InstanceIndex)
         }
         photoWeight = wMax;
         photoSurface = wSum > 0 ? std::exp(logSum / wSum) : 0.0;
@@ -285,7 +321,7 @@ public:
         return snapped;
     }
 
-    void draw(VkCommandBuffer cmd, const Camera& cam, uint32_t width, uint32_t height, float exposure) {
+    void draw(VkCommandBuffer cmd, const Camera& cam, uint32_t width, uint32_t height, float exposure, double years = 0.0) {
         if (!ready) return;
         Push p{};
         const auto m = cam.viewProj();
@@ -294,6 +330,7 @@ public:
         p.par[1] = static_cast<float>(height);
         p.par[2] = static_cast<float>(pxPerRad_);
         for (int k = 0; k < 4; ++k) p.par2[k] = ageing[k];
+        p.par3[0] = static_cast<float>(years * 1.0e-9);      // timeGa : rotation différentielle et supernovas extragalactiques
         const VkViewport vp{0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1};
         const VkRect2D sc{{0, 0}, {width, height}};
         vkCmdSetViewport(cmd, 0, 1, &vp);
@@ -330,11 +367,10 @@ public:
 private:
     static constexpr int kRing = 3;
     static constexpr uint32_t kMaxShown = 20000;
-    static constexpr uint64_t kMaxParticles = 6000000;      // particules par image, toutes galaxies (~100 Mo de sommets générés, rien de stocké)
-    struct Rec { float ux, uy, uz, z, d, diam, ba, pa, T, r, gr; uint32_t f; };
-    static_assert(sizeof(Rec) == 48, "fiche de galaxies_formes.bin : 48 octets");
-    struct W { double x, y, z, d; };
-    struct Push { float viewProj[16]; float par[4]; float par2[4]; };
+    static constexpr uint64_t kMaxParticles = 12000000;      // particules par image, toutes galaxies (jusqu'à 1M sur la galaxie zoomée)
+    struct W { double x, y, z, d, d0; };
+    struct Cand { uint32_t i, n; float px; };
+    struct Push { float viewProj[16]; float par[4]; float par2[4]; float par3[4]; };
 
     void createPipeline(const Gpu& g, VkFormat fmt) {
         VkDescriptorSetLayoutBinding binds[3];
@@ -431,8 +467,11 @@ private:
     std::vector<Rec> recs_;
     std::vector<W> world_;
     struct ShapeTranche {
-        std::vector<std::pair<uint32_t, uint32_t>> cand;
+        std::vector<Cand> cand;
         double wMax = 0, wSum = 0, logSum = 0;
+        int nearIdx = -1;
+        double nearDist = 1e300;
+        Vec3 nearPos{0, 0, 0};
     };
     std::vector<ShapeTranche> tranches_;
     std::vector<GalaxyRenderer::ZPlace> zPlaces_;      // place dans la table des distances (calculée une fois)

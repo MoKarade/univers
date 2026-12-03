@@ -33,12 +33,13 @@ uint gvHash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca
 float gvUnif(uint x) { return (float(gvHash(x)) + 0.5) / 4294967296.0; }
 /* case 6 ou 7 de la table (gaia.h, setAgeing) : 16 facteurs, un par composante */
 float gvCase(GalVoisine G, uint k) { vec4 v = k < 4u ? G.c0 : (k < 8u ? G.ct : (k < 12u ? G.axe : G.rr)); return v[k & 3u]; }
-vec3 gvCorpsNoir(float T) {      /* couleur relative d'un corps noir (approximation de Tanner Helland) */
+vec3 gvCorpsNoir(float T) {      /* couleur linéaire relative d'un corps noir (Tanner Helland linéarisée sRGB -> linéaire CIE) */
     float t = clamp(T, 1000.0, 40000.0) / 100.0;
     float r = t <= 66.0 ? 1.0 : clamp(1.2929 * pow(t - 60.0, -0.1332), 0.0, 1.0);
     float g = t <= 66.0 ? clamp(0.3901 * log(t) - 0.6318, 0.01, 1.0) : clamp(1.1298 * pow(t - 60.0, -0.0755), 0.01, 1.0);
     float b = t >= 66.0 ? 1.0 : (t <= 19.0 ? 0.01 : clamp(0.5432 * log(t - 10.0) - 1.1962, 0.01, 1.0));
-    return vec3(r, g, b);
+    vec3 lin = pow(max(vec3(r, g, b), vec3(1e-4)), vec3(2.2));
+    return lin / max(max(lin.r, lin.g), lin.b);
 }
 
 #ifndef GV_EXACT
@@ -122,33 +123,73 @@ bool gvTraceur(uint idx, uvec4 r, uint flags, out vec3 p, out float garde, out f
             }
         } else move = ogDeplacement(pos, v, pc.par.z, pc.par.w);      /* épicycles, le temps que le calcul exact rattrape */
     }
-    p = voisine ? ((voisineBase - pc.camHi.xyz) + pos) - pc.camLo.xyz : ((pos - pc.camHi.xyz) + move) - pc.camLo.xyz;
-    /* éclat rééquilibré vu de loin (gaia_fiable.glsl) : HYPOTHÈSE, décalage en millièmes de magnitude */
-    if ((flags & 4u) != 0u && (pc.cellBase & GF_MODE_RENDU) != 0u) mDec = gfPoidsLoin(pc.camHi.xyz + pc.camLo.xyz, pos) * 0.001 * float(int(q.y) >> 16);
-    /* vieillissement de la lumière (étoiles du MODÈLE) : facteurs par composante à la date montrée, 1 aujourd'hui
-       (MIST v1.2, Kroupa, histoires de formation supposées, naines blanches non comptées ; gaia.h, setAgeing) */
+    uint comp = 0u;
     float fT = 1.0;
     if ((flags & 16u) != 0u) {
-        uint comp = (uint(int(q.y) >> 16) >> 4) & 15u;
+        comp = (uint(int(q.y) >> 16) >> 4) & 15u;
         fAge = gvCase(voisines[6], comp);
         fT = gvCase(voisines[7], comp);
     }
-    teinte = colorOf[(r.w >> 16) & 255u].rgb;
+    /* Structure floculente et éperons inter-bras [modèle] sur les traceurs lointains de la Voie lactée (> 1,5 kpc du Soleil,
+       disque mince et bras jeunes hors barre centrale) : casse la régularité trop géométrique des bras spiraux sans toucher
+       aux positions Gaia/masers mesurées autour du Soleil. */
+    vec3 dgFloc = vec3(0.0);
+    vec3 flocOff = vec3(0.0);
+    if ((flags & 16u) != 0u && !voisine && (comp == 5u || comp == 1u)) {
+        float dSunKpc = length(pos) / OG_KPC_LY;
+        float wSun = smoothstep(1.5, 3.0, dSunKpc);
+        if (wSun > 0.0) {
+            vec3 g0 = transpose(OG_M) * pos / OG_KPC_LY + OG_SOLEIL_POS;
+            float rg = length(g0.xy);
+            float amp = (comp == 5u ? 1.0 : 0.50) * wSun * smoothstep(2.2, 4.0, rg);
+            if (amp > 0.0) {
+                float ang = atan(g0.y, g0.x);
+                float wave = sin(ang * 5.0 + rg * 1.4) * 0.55 + sin(ang * 11.0 - rg * 2.3) * 0.45;
+                float uSpur = gvUnif(idx * 13u + 5u);
+                float spur = (uSpur < 0.28) ? (gvUnif(idx * 17u + 9u) * 0.45 + 0.12) : 0.0;
+                float jitterR = (gvUnif(idx * 19u + 3u) - 0.5) * 0.35;
+                float jitterT = (gvUnif(idx * 23u + 7u) - 0.5) * 0.45;
+                float dR = (0.28 * wave + spur + jitterR) * amp;
+                float dT = (jitterT + 0.35 * spur) * amp;
+                vec2 er = g0.xy / max(rg, 1e-4), et = vec2(-er.y, er.x);
+                dgFloc = vec3(er * dR + et * dT, 0.0);
+                flocOff = OG_M * (dgFloc * OG_KPC_LY);
+            }
+        }
+    }
+    p = voisine ? ((voisineBase - pc.camHi.xyz) + pos) - pc.camLo.xyz : ((pos + flocOff - pc.camHi.xyz) + move) - pc.camLo.xyz;
+    /* éclat rééquilibré vu de loin (gaia_fiable.glsl) : HYPOTHÈSE, décalage en millièmes de magnitude */
+    if ((flags & 4u) != 0u && (pc.cellBase & GF_MODE_RENDU) != 0u) mDec = gfPoidsLoin(pc.camHi.xyz + pc.camLo.xyz, pos) * 0.001 * float(int(q.y) >> 16);
+    uint cStep = (r.w >> 16) & 255u;
+    teinte = colorOf[cStep].rgb;
+    if ((flags & 16u) != 0u && comp == 5u && cStep >= 111u) {
+        /* Traceurs HII codés à 2400 K (convention bras_mesures.py / etoiles_visibles.py) : rose Hα 656 nm linéaire CIE */
+        teinte = vec3(1.0, 0.16, 0.36);
+    }
     if (fT > 0.0 && abs(fT - 1.0) > 1e-4) teinte *= gvCorpsNoir(5800.0 * fT) / gvCorpsNoir(5800.0);      /* teinte décalée comme la température */
     /* étoile du MODÈLE (drapeau 16) : poussière entre la caméra et l'étoile, dans la carte 3D (repère galactocentrique,
-       ±16 kpc, ±2 kpc ; hors de la carte : rien). Rougissement : A_R = 0,75 A_V, A_B = 1,32 A_V (loi de Cardelli et al.
-       1989, R_V = 3,1, aux longueurs d'onde moyennes des trois couleurs de l'écran) [approché]. Lecture au niveau 0 de la
-       carte, comme texture() le faisait dans le dessin des sommets. */
+       ±16 kpc, ±2 kpc ; hors de la carte : rien). Découpage exact du segment sur la boîte [-16,16]²×[-2,2] kpc et 32 pas
+       dans la zone traversée pour éviter tout crénelage d'intégration vu de loin (100 000 al). Rougissement : A_R = 0,75 A_V,
+       A_B = 1,32 A_V (loi de Cardelli et al. 1989, R_V = 3,1) [approché]. */
     if ((flags & 16u) != 0u && !voisine && (pc.cellBase & GF_POUSSIERE) != 0u) {      /* galaxies voisines : hors de la carte de poussière */
         vec3 ga = transpose(OG_M) * (pc.camHi.xyz + pc.camLo.xyz) / OG_KPC_LY + OG_SOLEIL_POS;
-        vec3 gb = transpose(OG_M) * (pos + move) / OG_KPC_LY + OG_SOLEIL_POS;
-        const vec3 lo = vec3(-16.0, -16.0, -2.0), span = vec3(32.0, 32.0, 4.0);
-        float av = 0.0, segPc = length(gb - ga) * 1000.0 / 16.0;
-        for (int i = 0; i < 16; ++i) {
-            vec3 uvw = (mix(ga, gb, (float(i) + 0.5) / 16.0) - lo) / span;
-            av += textureLod(dust, uvw, 0.0).g * segPc;      /* bord transparent : hors de la carte, pas de poussière */
+        vec3 gb = transpose(OG_M) * (pos + move) / OG_KPC_LY + OG_SOLEIL_POS + dgFloc;
+        const vec3 lo = vec3(-16.0, -16.0, -2.0), hi = vec3(16.0, 16.0, 2.0), span = vec3(32.0, 32.0, 4.0);
+        vec3 d = gb - ga;
+        vec3 invD = 1.0 / mix(d, vec3(1e-12), lessThan(abs(d), vec3(1e-12)));
+        vec3 tA = (lo - ga) * invD, tB = (hi - ga) * invD;
+        vec3 tMn = min(tA, tB), tMx = max(tA, tB);
+        float t0 = max(max(max(tMn.x, tMn.y), tMn.z), 0.0);
+        float t1 = min(min(min(tMx.x, tMx.y), tMx.z), 1.0);
+        if (t1 > t0) {
+            float av = 0.0, segPc = length(d) * (t1 - t0) * 1000.0 / 32.0;
+            for (int i = 0; i < 32; ++i) {
+                float u = mix(t0, t1, (float(i) + 0.5) / 32.0);
+                vec3 uvw = (ga + d * u - lo) / span;
+                av += textureLod(dust, uvw, 0.0).g * segPc;
+            }
+            poussiere = pow(vec3(10.0), -0.4 * av * vec3(0.75, 1.0, 1.32));
         }
-        poussiere = pow(vec3(10.0), -0.4 * av * vec3(0.75, 1.0, 1.32));
     }
     return true;
 }

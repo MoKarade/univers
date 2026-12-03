@@ -128,7 +128,7 @@ select.btn{background:rgba(11,16,28,.95)}
     ['Gaia BH3', 'Gaia BH3'], ['Andromède', 'Andromède'],
     ['Passé contraint (−13,2 Ga)', null, 'past'], ['Laniakea', 'Laniakea'],
   ];
-  const QUAL = { auto: [1920, 1080, 90], high: [1920, 1080, 96], eco: [1280, 720, 74] };
+  const QUAL = { auto: [1920, 1080, 92], high: [2560, 1440, 96], eco: [1280, 720, 78] };
   const cv = $('view'), ctx = cv.getContext('2d', { alpha: false, desynchronized: true }) || cv.getContext('2d');
   const boot = $('boot'), bMsg = $('bootMsg'), rBtn = $('retryBtn'), sheet = $('sheet'), mBtn = $('menuBtn');
   const ld = $('ld'), pl = $('pl'), pf = $('pf'), si = $('si'), qs = $('qs');
@@ -153,9 +153,9 @@ select.btn{background:rgba(11,16,28,.95)}
       const dpr = Math.min(devicePixelRatio || 1, qM === 'eco' ? 1.0 : 2.0);
       const rw = Math.round(innerWidth * dpr), rh = Math.round(innerHeight * dpr);
       const sc = Math.min(1, mW / Math.max(1, rw), mH / Math.max(1, rh));
-      const w = Math.max(320, Math.min(1920, Math.round((rw * sc) / 2) * 2));
-      const h = Math.max(240, Math.min(1080, Math.round((rh * sc) / 2) * 2));
-      send({ t: 'resize', w, h, q });
+      const w = Math.max(320, Math.min(2560, Math.round((rw * sc) / 2) * 2));
+      const h = Math.max(240, Math.min(1440, Math.round((rh * sc) / 2) * 2));
+      send({ t: 'resize', w, h, q, dpr: Math.round(dpr * 100) / 100 });
     };
     if (now) run(); else rzT = setTimeout(run, 180);
   };

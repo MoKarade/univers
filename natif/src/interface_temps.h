@@ -1,5 +1,6 @@
 // Appli PC « Univers » : barre du temps et fiche de l'astre suivi (partie de l'interface, voir interface.h).
 #pragma once
+#include "deviation.h"
 #include "interface_base.h"
 #include "interface_recherche.h"
 
@@ -388,7 +389,11 @@ inline void cardRows(const Sim& sim, const UiState& ui, const Camera& cam, int f
         row(sim.deepTime() ? "Distance au Soleil à cette date" : "Distance au Soleil", frDistance(dSun), sim.deepTime() ? "calculé" : fb.structure ? "publié, catalogue cité" : "mesuré", s);
         if (sim.expandsOnly(f) && sim.galaxyScale > 0 && std::fabs(sim.galaxyScale - 1.0) > 1e-9)      // M77 et toutes les galaxies lointaines
             row("Mouvement", "suit l'expansion de l'univers : distances × " + frNum(sim.galaxyScale, 5) + " par rapport à aujourd'hui", "calculé (Friedmann, cosmologie choisie)", s);
-        if (!fb.blackHoleText.empty()) row("Trou noir central", fb.blackHoleText, "mesuré", s);
+        if (!fb.blackHoleText.empty()) {
+            const int bhOrig = sim.bhOriginOf ? sim.bhOriginOf(f) : (fb.blackHole >= 0 ? 1 : 0);
+            const char* bhStatut = (bhOrig == 3) ? "modèle" : (bhOrig == 2) ? "publié" : "mesuré";
+            row("Trou noir central", fb.blackHoleText, bhStatut, s);
+        }
         if (!fb.shapeNote.empty()) ImGui::TextWrapped("%s", fb.shapeNote.c_str());
         else if (!fb.structure) ImGui::TextDisabled("Sa forme et sa photo ne sont pas encore dessinées ici.");
     } else if (fb.kind == Kind::Hole) {
@@ -402,8 +407,15 @@ inline void cardRows(const Sim& sim, const UiState& ui, const Camera& cam, int f
         if (fb.method && fb.method[0]) row("Méthode", fb.method, "publié", s);
         const double camKm = distBetween(p, cam.pos) * kLyInKm;
         if (camKm < 1e5 * rsKm) row("Distance à la caméra", frNum(camKm / rsKm) + " fois le rayon de l'horizon", "calculé", s);
-        ImGui::TextDisabled("Lumière des étoiles derrière lui : déviée (relativité générale, trou noir sans rotation) ; ombre noire là où elle est capturée.");
-        ImGui::TextDisabled("Pas dessiné : son étoile compagne, son disque de gaz chaud (là où il existe) et l'effet de sa rotation.");
+        const KerrParams kp = knownKerrParams(fb.name.c_str());
+        if (kp.constrained) {
+            ImGui::TextDisabled("Lumière des étoiles derrière lui : déviée (relativité générale, métrique de Kerr) ; ombre asymétrique et disque relativiste Doppler.");
+            ImGui::TextDisabled("%s.", kp.source);
+            ImGui::TextDisabled("Pas dessiné : son étoile compagne.");
+        } else {
+            ImGui::TextDisabled("Lumière des étoiles derrière lui : déviée (relativité générale, trou noir sans rotation) ; ombre noire là où elle est capturée.");
+            ImGui::TextDisabled("Pas dessiné : son étoile compagne, son disque de gaz chaud (là où il existe) et l'effet de sa rotation.");
+        }
         if (fb.source && fb.source[0]) ImGui::TextDisabled("%s", (std::string("Source : ") + fb.source + ".").c_str());
     } else {
         radiusRow(fb, s);

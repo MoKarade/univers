@@ -19,10 +19,18 @@
 
 namespace univers {
 
+struct CloudSite {
+    Vec3 pos;
+    float radiusLy = 0.0f;
+};
+
 class NebulaRenderer {
 public:
     bool ready = false;
     uint32_t planetary = 0, clouds = 0;
+
+    const std::vector<CloudSite>& cloudSites() const { return cloudSites_; }
+    const std::vector<CloudSite>& molecularClouds() const { return cloudSites_; }
 
     bool create(const Gpu& g, const std::string& path, VkFormat fmt) {
         std::ifstream f(path, std::ios::binary);
@@ -33,7 +41,19 @@ public:
         if (!f || std::memcmp(magic, "UNIVNEB1", 8) != 0 || h[0] == 0 || h[0] > 1000000) return false;
         std::vector<uint32_t> raw(static_cast<size_t>(h[0]) * 8);
         if (!f.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(raw.size() * 4))) return false;
-        for (uint32_t i = 0; i < h[0]; ++i) (raw[i * 8 + 4] == 1 ? planetary : clouds) += 1;
+        planetary = 0;
+        clouds = 0;
+        cloudSites_.clear();
+        for (uint32_t i = 0; i < h[0]; ++i) {
+            if (raw[i * 8 + 4] == 1) {
+                ++planetary;
+            } else {
+                ++clouds;
+                float pr[4] = {};
+                std::memcpy(pr, &raw[i * 8], sizeof(pr));
+                cloudSites_.push_back({{pr[0], pr[1], pr[2]}, pr[3]});
+            }
+        }
         count_ = h[0];
         Buffer staging = createBuffer(g, raw.size() * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         void* p = nullptr;
@@ -71,11 +91,11 @@ public:
         pc.par[1] = static_cast<float>(height);
         pc.par[2] = static_cast<float>(height / (2.0 * cam.tanHalf));
         const VkDeviceSize off = 0;
-        // les nuages moléculaires (genre 2) ne sont plus dessinés en taches : leur étendue venait des seules lignes de visée,
-        // bien plus petite que les nuages ; la poussière est maintenant la carte 3D mesurée (voie_lactee.h, dustOnly)
-        for (const int genre : {1}) {
+        // Réactivation des 94 nuages moléculaires mesurés (Zucker et al. 2020, genre 2) en nébuleuses
+        // d'émission/réflexion filamenteuses additives (nebuleuse.frag) : n'assombrit jamais les étoiles devant !
+        for (const int genre : {2, 1}) {
             pc.par[3] = static_cast<float>(genre);
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, genre == 2 ? mulPipe_ : addPipe_);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, addPipe_);
             vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
             vkCmdBindVertexBuffers(cmd, 0, 1, &vb_.buf, &off);
             vkCmdDraw(cmd, count_, 1, 0, 0);
@@ -100,6 +120,7 @@ private:
     VkShaderModule vs_{}, fs_{};
     VkPipelineLayout layout_{};
     VkPipeline addPipe_{}, mulPipe_{};
+    std::vector<CloudSite> cloudSites_;
 
     void pipeline(const Gpu& g, VkFormat fmt, bool multiply, VkPipeline& pipe) {
         if (!layout_) {

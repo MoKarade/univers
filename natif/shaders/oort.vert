@@ -11,8 +11,8 @@ void main() {
        milliard d'années */
     float tour = mod(inB.z * 1.0e6, 6.2831853);      /* avance sur un million d'années, ramenée à un tour */
     float M = mod(inB.y + mod(tour * pc.par.z, 6.2831853) + inB.z * pc.cam.w, 6.2831853);
-    float E = e < 0.8 ? M : 3.14159265;
-    for (int k = 0; k < 10; ++k) E -= (E - e * sin(E) - M) / (1.0 - e * cos(E));
+    float E = e < 0.8 ? M : (M < 0.5 ? M + e * sin(M) : 3.14159265);
+    for (int k = 0; k < 10; ++k) E -= (E - e * sin(E) - M) / max(1.0 - e * cos(E), 1e-4);
     float xo = a * (cos(E) - e), yo = a * sqrt(1.0 - e * e) * sin(E);      /* dans le plan de l'orbite, UA */
     float cw = cos(w), sw = sin(w), cn = cos(node), sn = sin(node), ci = cos(inc), si = sin(inc);
     vec3 r = vec3((cn * cw - sn * sw * ci) * xo + (-cn * sw - sn * cw * ci) * yo,

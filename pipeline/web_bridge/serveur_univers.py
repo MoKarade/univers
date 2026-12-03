@@ -48,7 +48,7 @@ LOG = logging.getLogger('univers.web_bridge')
 WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 PAUSE_RAISON = 'web-live'
 MAX_WS_PAYLOAD = 65_536
-MAX_ENGINE_FRAME = 16 * 1024 * 1024  # 16 Mio max par trame JPEG/JSON
+MAX_ENGINE_FRAME = 24 * 1024 * 1024  # 24 Mio max par trame JPEG/PNG 1440p/JSON
 _NO_WIN = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 ALLOWED_CLIENT_COMMANDS: frozenset[str] = frozenset({
@@ -270,10 +270,12 @@ def sanitize_client_command(raw_text: str) -> bytes | None:
     elif t == 'resize':
         out = {
             't': t,
-            'w': _clamp_int(msg.get('w'), 320, 1920, 1280),
-            'h': _clamp_int(msg.get('h'), 240, 1080, 720),
-            'q': _clamp_int(msg.get('q'), 30, 98, 90),
+            'w': _clamp_int(msg.get('w'), 320, 2560, 1280),
+            'h': _clamp_int(msg.get('h'), 240, 1440, 720),
+            'q': _clamp_int(msg.get('q'), 30, 98, 92),
         }
+        if 'dpr' in msg:
+            out['dpr'] = round(max(1.0, min(2.5, _finite_float(msg.get('dpr'), 1.0))), 2)
     else:
         return None
 
@@ -752,7 +754,7 @@ class UniversBridge:
                 self.engine_state = 'idle'
                 return False
 
-            _configure_low_latency_socket(writer, rcvbuf_bytes=2 * 1024 * 1024)
+            _configure_low_latency_socket(writer, rcvbuf_bytes=4 * 1024 * 1024)
             self.engine_reader = reader
             self.engine_writer = writer
             self.engine_state = 'running'

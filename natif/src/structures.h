@@ -200,6 +200,15 @@ public:
             if (m.kind < 1 || m.kind > 8 || m.idx.empty()) continue;
             Part p;
             p.kind = m.kind;
+            if ((m.kind == 7 || m.kind == 8) && m.verts.size() >= 6) {
+                const size_t nv = std::min<size_t>(m.verts.size() / 6, 32);
+                double sumR = 0.0;
+                for (size_t vi = 0; vi < nv; ++vi) {
+                    const double vx = m.verts[vi * 6 + 0], vy = m.verts[vi * 6 + 1], vz = m.verts[vi * 6 + 2];
+                    sumR += std::sqrt(vx * vx + vy * vy + vz * vz);
+                }
+                p.baseRadiusLy = sumR / static_cast<double>(nv);
+            }
             p.vb = upload(g, m.verts.data(), m.verts.size() * 4, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             p.ib = upload(g, m.idx.data(), m.idx.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
             p.count = static_cast<uint32_t>(m.idx.size());
@@ -220,9 +229,11 @@ public:
 
     // oort, large : parts montrées (0 à 1) ; years : date (années depuis J2000) ; clock : temps réel (s) pour le sens du flot ;
     // viewDistLy : distance de la caméra à l'astre suivi (les structures bien plus loin que cette échelle s'estompent).
-    // spheres : montrer aussi les formes approchées en sphères (genres 3 à 6)
+    // spheres : montrer aussi les formes approchées en sphères (genres 3 à 6).
+    // rCmbLy, rHorizonLy : rayons dynamiques (al) des coquilles CMB (genre 8) et horizon des particules (genre 7) selon la
+    // cosmologie choisie (SH0ES / DESI / Planck) et a(t) ; 0 conserve le rayon d'origine du maillage.
     void draw(VkCommandBuffer cmd, const Camera& cam, uint32_t width, uint32_t height, double oort, double large, double years, double clock,
-              double viewDistLy, bool spheres = false) {
+              double viewDistLy, bool spheres = false, double rCmbLy = 0.0, double rHorizonLy = 0.0) {
         const VkViewport vp{0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1};
         const VkRect2D sc{{0, 0}, {width, height}};
         vkCmdSetViewport(cmd, 0, 1, &vp);
@@ -256,11 +267,26 @@ public:
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, meshPipe_);
         for (const Part& p : parts_) {
             if (!spheres && p.kind >= 3 && p.kind <= 6) continue;
-            pc.par[3] = static_cast<float>(p.kind);
+            Push pcPart = pc;
+            pcPart.par[3] = static_cast<float>(p.kind);
+            // Redimensionnement dynamique exact des coquilles CMB (genre 8) et horizon (genre 7) sans modifier les shaders :
+            // viewProj * (s * inPos - cam) = (viewProj_cols012 * s) * (inPos - cam / s).
+            const double targetR = (p.kind == 8) ? rCmbLy : (p.kind == 7 ? rHorizonLy : 0.0);
+            if (targetR > 0.0 && p.baseRadiusLy > 0.0) {
+                const double s = std::clamp(targetR / p.baseRadiusLy, 1e-4, 1e4);
+                if (std::fabs(s - 1.0) > 1e-5) {
+                    const float sf = static_cast<float>(s);
+                    const float invSf = static_cast<float>(1.0 / s);
+                    for (int k = 0; k < 12; ++k) pcPart.viewProj[k] *= sf;
+                    pcPart.cam[0] *= invSf;
+                    pcPart.cam[1] *= invSf;
+                    pcPart.cam[2] *= invSf;
+                }
+            }
             if (p.kind == 8 && cmbReady) {      // fond diffus : la carte de Planck (structures_cmb.frag)
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, cmbPipe_);
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, cmbLayout_, 0, 1, &cmbSet_, 0, nullptr);
-                vkCmdPushConstants(cmd, cmbLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+                vkCmdPushConstants(cmd, cmbLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pcPart), &pcPart);
                 const VkDeviceSize off = 0;
                 vkCmdBindVertexBuffers(cmd, 0, 1, &p.vb.buf, &off);
                 vkCmdBindIndexBuffer(cmd, p.ib.buf, 0, VK_INDEX_TYPE_UINT32);
@@ -268,7 +294,7 @@ public:
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, meshPipe_);
                 continue;
             }
-            vkCmdPushConstants(cmd, meshLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+            vkCmdPushConstants(cmd, meshLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pcPart), &pcPart);
             const VkDeviceSize off = 0;
             vkCmdBindVertexBuffers(cmd, 0, 1, &p.vb.buf, &off);
             vkCmdBindIndexBuffer(cmd, p.ib.buf, 0, VK_INDEX_TYPE_UINT32);
@@ -307,7 +333,7 @@ public:
 
 private:
     struct Push { float viewProj[16]; float cam[4]; float par[4]; };
-    struct Part { uint32_t kind = 0, count = 0; Buffer vb, ib; };
+    struct Part { uint32_t kind = 0, count = 0; double baseRadiusLy = 0.0; Buffer vb, ib; };
     std::vector<Part> parts_;
     Buffer lineBuf_, oortBuf_;
     uint32_t lineVerts_ = 0;

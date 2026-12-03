@@ -39,14 +39,14 @@ constexpr uint8_t kTypeState = 2;
 constexpr uint8_t kTypePng = 3;
 
 constexpr int kMinW = 360;
-constexpr int kMaxW = 1920;
+constexpr int kMaxW = 2560;
 constexpr int kMinH = 360;
-constexpr int kMaxH = 1080;
+constexpr int kMaxH = 1440;
 constexpr int kMinQ = 20;
 constexpr int kMaxQ = 98;
 constexpr int kDefaultW = 1600;
 constexpr int kDefaultH = 900;
-constexpr int kDefaultQ = 90;
+constexpr int kDefaultQ = 92;
 
 enum class CmdType {
     None,
@@ -75,6 +75,7 @@ struct WebCmd {
     int w = 0;
     int h = 0;
     int q = 0;
+    double dpr = 1.0;
     bool down = false;
     bool ctrl = false;
     std::string text;
@@ -349,13 +350,16 @@ inline bool parseCommand(const std::string& line, WebCmd& out) {
     }
     if (t == "resize") {
         int w = 0, h = 0, q = 0;
+        double dpr = 1.0;
         const bool hasW = readJsonInt(line, "w", w);
         const bool hasH = readJsonInt(line, "h", h);
         const bool hasQ = readJsonInt(line, "q", q);
-        if (!hasW && !hasH && !hasQ) return false;
+        const bool hasDpr = readJsonDouble(line, "dpr", dpr);
+        if (!hasW && !hasH && !hasQ && !hasDpr) return false;
         if (hasW) out.w = std::clamp(w, kMinW, kMaxW);
         if (hasH) out.h = std::clamp(h, kMinH, kMaxH);
         if (hasQ) out.q = std::clamp(q, kMinQ, kMaxQ);
+        if (hasDpr) out.dpr = std::clamp(dpr, 1.0, 2.5);
         out.type = CmdType::Resize;
         return true;
     }
@@ -740,7 +744,7 @@ public:
             }
             int one = 1;
             ::setsockopt(c, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
-            int sndBuf = 2 * 1024 * 1024;      // 2 Mio pour laisser passer un PNG 1080p sans blocage WSAEWOULDBLOCK
+            int sndBuf = 4 * 1024 * 1024;      // 4 Mio pour laisser passer un PNG 1440p sans perte sans blocage WSAEWOULDBLOCK
             ::setsockopt(c, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&sndBuf), sizeof(sndBuf));
             u_long nb = 1;
             ::ioctlsocket(c, FIONBIO, &nb);

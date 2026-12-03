@@ -47,6 +47,8 @@
 #include "pose_auto.h"
 #include "chargement.h"
 #include "nebuleuses.h"
+#include "supernovas_galaxie.h"
+#include "nurseries.h"
 
 using namespace univers;      // en-têtes de l'appli (natif/src), autrefois en espace de noms anonyme
 
@@ -287,6 +289,8 @@ int runWindow(const WindowOptions& opt) {
     sim.loadBodies(dataDir + "/etoiles_noms.tsv", dataDir + "/galaxies_noms.tsv", dataDir + "/planetes.tsv", dataDir + "/lunes.tsv");
     BlackHoles blackHoles;
     const bool hasBlackHoles = blackHoles.load(dataDir + "/trous_noirs.tsv", sim);
+    const size_t nEstBh = blackHoles.applyModelToGalaxies(sim, dataDir + "/fiches/galaxies_1_leda.tsv");
+    sim.bhOriginOf = [&blackHoles](int i) { return static_cast<int>(blackHoles.originOf(i)); };
     // Cycle de vie du Soleil et des étoiles nommées (cycle_appli.h) : facultatif, sans vie_cycle.bin rien ne change.
     static CycleAppli cycleApp;
     cycleApp.build(dataDir + "/vie_cycle.bin", sim, dataDir + "/etoiles_cycle.tsv");
@@ -566,24 +570,29 @@ int runWindow(const WindowOptions& opt) {
     if (exoplanets.load(dataDir + "/exoplanetes_app.tsv")) {
         exoplanets.mergeDoubles(sim.starDoubles);      // planètes d'un double rangées sous l'étoile du catalogue principal
         exoplanets.create(g);
-        for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i)
-            if (const auto* ps = exoplanets.of(sim, i)) {
-                Body& b = sim.bodies[static_cast<size_t>(i)];
-                b.planetsReachLy = Exoplanets::largestOrbitLy(*ps);
-                for (const Exoplanet& p : *ps) {
-                    std::string l = p.name;
-                    if (std::isfinite(p.aAu)) l += " : " + frNum(p.aAu, 3) + " UA";
-                    if (std::isfinite(p.periodDays)) l += ", un tour en " + (p.periodDays < 1000 ? frNum(p.periodDays, 3) + " jours" : frNum(p.periodDays / 365.25, 3) + " ans");
-                    if (std::isfinite(p.massEarth)) l += ", " + frNum(p.massEarth, 3) + " masses terrestres" + (p.massKind == "M-R relationship" ? " (modèle masse-rayon)" : p.massKind == "Msini" ? " (minimum)" : "");
-                    if (std::isfinite(p.radiusEarth)) l += ", rayon " + frNum(p.radiusEarth, 3) + " fois la Terre";
-                    l += " ; " + p.method + " " + std::to_string(p.year);
-                    b.planetLines.push_back(l);
-                }
+        auto fillExoBody = [&exoplanets](Body& b) {
+            if (b.kind != Kind::Star) return;
+            const auto it = exoplanets.byStar.find(b.star);
+            if (it == exoplanets.byStar.end()) return;
+            const auto& ps = it->second;
+            b.planetsReachLy = Exoplanets::largestOrbitLy(ps);
+            b.planetLines.clear();
+            for (const Exoplanet& p : ps) {
+                std::string l = p.name;
+                if (std::isfinite(p.aAu)) l += " : " + frNum(p.aAu, 3) + " UA" + (p.aEstimated ? " (Kepler)" : "");
+                if (std::isfinite(p.periodDays)) l += ", un tour en " + (p.periodDays < 1000 ? frNum(p.periodDays, 3) + " jours" : frNum(p.periodDays / 365.25, 3) + " ans");
+                if (std::isfinite(p.massEarth)) l += ", " + frNum(p.massEarth, 3) + " masses terrestres" + (p.massKind == "M-R relationship" ? " (modèle masse-rayon)" : p.massKind == "Msini" ? " (minimum)" : "");
+                if (std::isfinite(p.radiusEarth)) l += ", rayon " + frNum(p.radiusEarth, 3) + " fois la Terre";
+                l += " ; " + p.method + " " + std::to_string(p.year);
+                b.planetLines.push_back(l);
             }
+        };
+        for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i) fillExoBody(sim.bodies[static_cast<size_t>(i)]);
+        sim.attachExoplanetsForBody = fillExoBody;
     }
-    // Trous noirs centraux de masse mesurée (trous_noirs.h).
-    if (hasBlackHoles) blackHoles.create(g);
-    std::printf("trous noirs de masse mesuree relies a une galaxie : %zu\n", blackHoles.holes.size());
+    // Trous noirs centraux : masses mesurées (trous_noirs.tsv) et estimées (HyperLEDA, trous_noirs_modele.h).
+    if (hasBlackHoles || nEstBh > 0) blackHoles.create(g);
+    std::printf("trous noirs relies aux galaxies : %zu mesures, %zu estimes (modele)\n", blackHoles.holes.size(), nEstBh);
     DwarfGalaxies dwarfGalaxies;
     const bool dwarfsOk = dwarfGalaxies.load(g, dataDir + "/naines.tsv", sim);
     std::printf("galaxies naines dessinees d'apres leurs mesures : %zu\n", dwarfsOk ? dwarfGalaxies.dwarfs.size() : size_t{0});
@@ -606,6 +615,17 @@ int runWindow(const WindowOptions& opt) {
     NebulaRenderer nebulae;      // nébuleuses planétaires et nuages moléculaires à distance publiée (nebuleuses.h)
     if (nebulae.create(g, dataDir + "/nebuleuses.bin", HdrTarget::kFormat))
         std::printf("nebuleuses : %u planetaires, %u nuages moleculaires\n", nebulae.planetary, nebulae.clouds);
+    SupernovaGalaxyRenderer snGal;
+    snGal.create(g, HdrTarget::kFormat);
+    NurseryRenderer nurseries;
+    nurseries.create(g, nebulae.cloudSites(), HdrTarget::kFormat);
+    double lastBudgetYears = 1e300;
+    double rCmb0Ly = 0.0, rHorizon0Ly = 0.0;
+    auto updateCosmoRadii = [&]() {
+        rCmb0Ly = cosmo::distanceTable(sim.cosmology, 1089.9, 64).back() * cosmo::kMpcInLy;
+        rHorizon0Ly = cosmo::distanceTable(sim.cosmology, 1.0e6, 96).back() * cosmo::kMpcInLy;
+    };
+    updateCosmoRadii();
     sim.structures.oortComets = structuresR.oortCount;
     sim.structures.flowLines = structuresR.flowLines;
     for (int k = 0; k < 9; ++k) sim.structures.triangles[k] = structuresR.meshTriangles[k];
@@ -748,6 +768,11 @@ int runWindow(const WindowOptions& opt) {
             if (b.kind == Kind::Hole) lens.masses.push_back({b.fixedPos, b.massSun, 0.0, true, i, b.name, true});
         }
     }
+    // 2 emplacements dynamiques O(1) pour les SMBH estimés (astre suivi + galaxie résolue de galaxies_formes.bin).
+    const size_t dynFocusLensIdx = lens.masses.size();
+    lens.masses.push_back({{0, 0, 0}, 0.0, 0.0, true, -1, "", false, 0.0, 0.5 * kPi, 0.0});
+    const size_t dynShapeLensIdx = lens.masses.size();
+    lens.masses.push_back({{0, 0, 0}, 0.0, 0.0, true, -1, "", false, 0.0, 0.5 * kPi, 0.0});
 
     // Interface.
     ecran.etape(L"Interface", 0.95f);
@@ -757,6 +782,7 @@ int runWindow(const WindowOptions& opt) {
     UiState ui;
     input.cinema = &ui.cinema;
     if (fluxMode) ui.welcome = false;
+    gFluxUiMode = fluxMode;
     loadFonts(ui.normal, ui.big);
     applyStyle();
     ImGui_ImplWin32_Init(hwnd);
@@ -1084,6 +1110,7 @@ int runWindow(const WindowOptions& opt) {
                         break;
                     case flux_web::CmdType::Resize:
                         if (c.q > 0) fluxQuality = c.q;
+                        if (c.dpr > 0.0) gFluxUiDpr = static_cast<float>(c.dpr);
                         if (c.w > 0 && c.h > 0 && (c.w != static_cast<int>(sc.extent.width) || c.h != static_cast<int>(sc.extent.height))) {
                             SetWindowPos(hwnd, nullptr, 0, 0, c.w, c.h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
                             input.resized = true;
@@ -1457,7 +1484,7 @@ int runWindow(const WindowOptions& opt) {
             cycleApp.photoMetering(sim, cam, 2.0 * cam.tanHalf / sc.extent.height, wn, sn);
             const double weight = std::max(wg, wn);
             double want = 1.0, wantWeight = 0.0;
-            if (sim.bestLook && sim.photoExposure && weight > 0) {
+            if (sim.photoExposure && weight > 0) {
                 const double logS = ((wg > 0 ? wg * std::log(sg) : 0.0) + (wn > 0 ? wn * std::log(sn) : 0.0)) / (wg + wn);
                 // plafond ×10⁶ (galaxies, comme avant) ; ×10⁴ quand seule une nébuleuse règle la pose (10 magnitudes : de
                 // quoi montrer une nébuleuse planétaire comme celle de l'Hélice, 23 mag par seconde d'arc carrée)
@@ -1471,7 +1498,7 @@ int runWindow(const WindowOptions& opt) {
             sim.photoGain = std::exp(std::log(sim.photoGain) + (std::log(want) - std::log(sim.photoGain)) * k);
             sim.photoWeight += (wantWeight - sim.photoWeight) * k;
             sim.photoNebula += ((wantWeight > 0 && wn > wg ? wantWeight : 0.0) - sim.photoNebula) * k;
-            if (!(sim.bestLook && sim.photoExposure)) sim.photoGain = 1.0, sim.photoWeight = 0.0, sim.photoNebula = 0.0;
+            if (!sim.photoExposure) sim.photoGain = 1.0, sim.photoWeight = 0.0, sim.photoNebula = 0.0;
         }
         const PushConstants pc = pushConstants(cam, kExposure * static_cast<float>(sim.brightnessBoost() * sim.fieldGain() * sim.photoGain * std::pow(2.0, sim.exposureEv)), sc.extent.height, sim.years);
 
@@ -1506,7 +1533,7 @@ int runWindow(const WindowOptions& opt) {
         // plafond : ×4 pour les étoiles, puis comme l'échelle regardée (10 à 100 Mal, 1 000 à 10 Gal) : au plus ×1,26 d'un cran de
         // molette au suivant (en carré, le balayage mesurait ×1,6 par cran)
         autoPose.update(slot, dt, instant, true, std::clamp(sim.dist / 1.0e7, 4.0, pose_auto::kPoseMaxGalaxies),
-                       sim.bestLook && sim.photoExposure ? (sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0, sim.photoNebula);      // ×4 au plus pour les étoiles
+                       sim.photoExposure ? (sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0, sim.photoNebula);      // ×4 au plus pour les étoiles
         sim.autoPose = autoPose.pose;
         sim.metreSat = autoPose.partSaturee;
         sim.metreVis = autoPose.partVisible;
@@ -1521,6 +1548,7 @@ int runWindow(const WindowOptions& opt) {
         // Tous les 100 000 ans (avant : un million) : M77, à 44 millions d'al, avance alors d'environ 300 al par pas au lieu
         // de 3 000 ; le nom et la caméra prennent le même facteur (sim.galaxyScale), ils ne glissent plus sur la forme.
         if (sim.cosmologyDirty || std::fabs(sim.years - galaxyScaleAt) > 1.0e5) {
+            if (sim.cosmologyDirty) updateCosmoRadii();
             galaxies.setCosmology(sim.cosmology, cosmo::scaleFactorAt(sim.cosmology, (sim.years - kStartYears) / 1.0e9));
             sim.galaxyScale = galaxies.scale;
             sim.refreshGalaxies();
@@ -1583,13 +1611,79 @@ int runWindow(const WindowOptions& opt) {
         planets.update(sim, cam, asSphere, spheres.nearestDist());
         chrono.cpu("astres : planetes");
         dwarfGalaxies.update(sim);
+        const bool skyOnly = skyLoaded >= 0 && sky.loaded;
+        if (!skyOnly && galaxyShapes.ready) {
+            galaxyShapes.deepTime = sim.deepTime();
+            galaxyShapes.prepare(cam, galaxies, sc.extent.height);
+        }
         blackHoles.update(sim, cam);
         exoplanets.update(sim, cam);
-        for (LensMass& m : lens.masses) {
+        sim.exoLabels.clear();
+        if (!exoplanets.drawnPlanets.empty()) {
+            std::vector<ExoSphere> exoSpheres;
+            exoSpheres.reserve(exoplanets.drawnPlanets.size());
+            sim.exoLabels.reserve(exoplanets.drawnPlanets.size());
+            for (const DrawnExoplanet& dp : exoplanets.drawnPlanets) {
+                sim.exoLabels.push_back({dp.name, dp.posRel, dp.radiusKm, dp.teqK, dp.radiusEstimated});
+                exoSpheres.push_back({dp.posWorld, dp.starWorld, dp.radiusKm, dp.teqK, dp.seed});
+            }
+            spheres.addExoplanets(sim, cam, sc.extent.width, sc.extent.height, exoSpheres);
+        }
+        snGal.update(sim.years);
+        const double sbFactor = snGal.model.budget.evaluate(sim.years).starburstFactor;
+        nurseries.update(sim.years, sbFactor);
+        if (sim.galaxyBudgetLines.empty() || std::fabs(sim.years - lastBudgetYears) > 1.0e5) {
+            sim.galaxyBudgetLines = snGal.model.budget.summaryLines(sim.years);
+            lastBudgetYears = sim.years;
+        }
+        for (size_t li = 0; li < dynFocusLensIdx; ++li) {
+            LensMass& m = lens.masses[li];
             m.active = m.body >= 0 && sim.visible(m.body);
             if (m.active) m.pos = sim.position(m.body);
         }
-        const bool skyOnly = skyLoaded >= 0 && sky.loaded;
+        lens.masses[dynFocusLensIdx].active = false;
+        lens.masses[dynShapeLensIdx].active = false;
+        if (sim.focus >= 0 && sim.visible(sim.focus) && blackHoles.originOf(sim.focus) == BhOrigin::Estimated) {
+            if (const SmbhEstimate* est = blackHoles.estimateOf(sim.focus); est && est->hasActiveHole()) {
+                LensMass& dm = lens.masses[dynFocusLensIdx];
+                dm.pos = sim.position(sim.focus);
+                dm.massSun = est->massSun();
+                dm.radiusLy = 0.0;
+                dm.hole = true;
+                dm.body = sim.focus;
+                dm.name = sim.bodies[static_cast<size_t>(sim.focus)].name + " (SMBH modèle)";
+                dm.spin = 0.0;
+                dm.active = true;
+            }
+        }
+        if (!skyOnly && galaxyShapes.ready) {
+            if (const GalaxyShapes::Rec* nr = galaxyShapes.nearestRec()) {
+                const double d0Mpc = galaxyShapes.nearestD0Ly() / 3.2615637769e6;
+                const bool hasSgaPhot = (nr->f & 1u) != 0u;
+                const SmbhEstimate est = estimateSmbhFromSga(nr->r, nr->gr, d0Mpc, nr->z, nr->T, nr->diam, hasSgaPhot);
+                if (est.origin == BhOrigin::Estimated && est.hasActiveHole()) {
+                    const double rsLy = est.rsLy();
+                    bool sameAsFocus = false;
+                    if (sim.focus >= 0 && sim.visible(sim.focus)) {
+                        const Vec3 fp = sim.position(sim.focus);
+                        const Vec3 df{fp.x - galaxyShapes.nearestPos.x, fp.y - galaxyShapes.nearestPos.y, fp.z - galaxyShapes.nearestPos.z};
+                        sameAsFocus = std::sqrt(dot(df, df)) < std::max(1.0e3, 100.0 * rsLy);
+                    }
+                    if (!sameAsFocus && galaxyShapes.nearestDistLy < 1.0e6 * rsLy) {
+                        LensMass& dm = lens.masses[dynShapeLensIdx];
+                        dm.pos = galaxyShapes.nearestPos;
+                        dm.massSun = est.massSun();
+                        dm.radiusLy = 0.0;
+                        dm.hole = true;
+                        dm.body = -1;
+                        dm.name = "SMBH galactique (modèle)";
+                        dm.spin = 0.0;
+                        dm.active = true;
+                        if (blackHoles.count == 0) blackHoles.updateForDynamic(cam, galaxyShapes.nearestPos, rsLy);
+                    }
+                }
+            }
+        }
         lens.setSkyExposure(pc.par[0]);
         const bool lensOn = !skyOnly && lens.prepare(cam, sc.extent.height);
         sim.lensNames = lensOn ? lens.activeNames : std::string();
@@ -1739,12 +1833,10 @@ int runWindow(const WindowOptions& opt) {
         if (!skyOnly) galaxies.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0], galFactor, sim.dist);      // exposition des étoiles, relevée aux grandes échelles
         chrono.gpu(cmd, "ciel et galaxies lointaines", slot);
         if (!skyOnly && galaxyShapes.ready) {
-            galaxyShapes.deepTime = sim.deepTime();
-            galaxyShapes.prepare(cam, galaxies, sc.extent.height);
             float aL[16], aT[16];
             vieillissement.factors(sim.replayGa(), aL, aT);
             galaxyShapes.ageing[0] = aL[1]; galaxyShapes.ageing[1] = aL[2]; galaxyShapes.ageing[2] = aT[1]; galaxyShapes.ageing[3] = aT[2];
-            galaxyShapes.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * galFactor);
+            galaxyShapes.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * galFactor, sim.years);
             sim.galaxyShapesShown = galaxyShapes.shown;
         }
         chrono.gpu(cmd, "formes des galaxies", slot);
@@ -1754,11 +1846,13 @@ int runWindow(const WindowOptions& opt) {
             const double camSun = std::sqrt(cam.pos.x * cam.pos.x + cam.pos.y * cam.pos.y + cam.pos.z * cam.pos.z);
             sim.structures.oortShare = sim.structures.showOort ? structures::oortShare(camSun) : 0.0;
             sim.structures.largeShare = sim.structures.showLarge && structuresOk ? structures::largeShare(sim.dist) : 0.0;
-            if (!skyOnly && (sim.structures.oortShare > 0 || sim.structures.largeShare > 0))
+            if (!skyOnly && (sim.structures.oortShare > 0 || sim.structures.largeShare > 0)) {
+                const double gScale = sim.galaxyScale > 0.0 ? sim.galaxyScale : 1.0;
                 // repères (pas de la lumière) : divisés par la pose automatique, pour garder le même aspect quand elle change
                 structuresR.draw(cmd, cam, sc.extent.width, sc.extent.height, sim.structures.oortShare / sim.autoPose, sim.structures.largeShare / sim.autoPose,
                                  sim.years, structuresClock, sim.dist,
-                                sim.structures.showSpheres);
+                                 sim.structures.showSpheres, rCmb0Ly * gScale, rHorizon0Ly * gScale);
+            }
         }
         chrono.gpu(cmd, "structures et Oort", slot);
         if (!skyOnly && neighbourStarsOk && sim.bestLook) {      // galaxies voisines faites d'étoiles, à toute date (gaia.vert, drapeau 32)
@@ -1777,9 +1871,8 @@ int runWindow(const WindowOptions& opt) {
             // avec leurs étoiles visibles (autour d'aujourd'hui), la photo n'a que la part qu'elles laissent
             if (sim.milkyWayModelShare > 0)
                 milkyWay.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * static_cast<float>(sim.milkyWayModelShare), sim.years);
-            // Avec les étoiles du modèle : leur gaz ionisé (régions HII) seulement, autour d'aujourd'hui (les bras de la grille
-            // sont ceux d'aujourd'hui ; fondu de 1 à 3 Ma comme les traceurs des bras)
-            sim.gasShare = sim.showGas && milkyWayStarsOk && sim.milkyWayModelShare <= 0
+            // Avec les étoiles du modèle : leur gaz ionisé (régions HII) seulement en mode Meilleur rendu, autour d'aujourd'hui
+            sim.gasShare = sim.bestLook && sim.showGas && milkyWayStarsOk && sim.milkyWayModelShare <= 0
                                ? sim.starShare() * std::clamp((kLinearLimitYears - std::fabs(sim.years - kStartYears)) / (kLinearLimitYears - 1.0e6), 0.0, 1.0)
                                : 0.0;
             if (sim.gasShare > 0)
@@ -1822,7 +1915,12 @@ int runWindow(const WindowOptions& opt) {
             if (sim.focus >= 0 && sim.bodies[static_cast<size_t>(sim.focus)].kind == Kind::Star && sim.visible(sim.focus)) {
                 const Vec3 fp = sim.position(sim.focus);
                 focusStar = static_cast<int>(sim.bodies[static_cast<size_t>(sim.focus)].star);
-                focusRel = {fp.x - cam.pos.x, fp.y - cam.pos.y, fp.z - cam.pos.z};
+                if (static_cast<size_t>(sim.focus) < asSphere.size() && asSphere[static_cast<size_t>(sim.focus)]) {
+                    // Étoile déjà rendue comme sphère 3D opaque : masquer son point additif de 14 px derrière la caméra.
+                    focusRel = {-cam.fwd.x * 1.0e10, -cam.fwd.y * 1.0e10, -cam.fwd.z * 1.0e10};
+                } else {
+                    focusRel = {fp.x - cam.pos.x, fp.y - cam.pos.y, fp.z - cam.pos.z};
+                }
             }
             orbits.draw(cmd, sr, orbiting, sc.extent.width, sc.extent.height, sim.years, orbite::poidsOrbite(sim.years), focusStar, focusRel);      // années depuis J2000, date des positions
         }
@@ -1858,6 +1956,14 @@ int runWindow(const WindowOptions& opt) {
             if (dustPart > 0.002) milkyWay.draw(cmd, cam, sc.extent.width, sc.extent.height, static_cast<float>(dustPart), sim.years, false, true);
             sr.bind(cmd, pc, sc.extent.width, sc.extent.height);      // le dessin des étoiles reprend ensuite
         }
+        if (!skyOnly && sim.starShare() > 0) {
+            const float snFade = static_cast<float>(sim.starShare() * std::clamp((std::log10(std::max(sim.dist, 1.0)) - 1.5) / 1.5, 0.25, 1.0));
+            snGal.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0], snFade);
+            if (sim.dist > 0.05) {
+                const float nurFade = static_cast<float>(sim.starShare() * std::clamp((sim.dist - 0.05) / 0.2, 0.0, 1.0));
+                nurseries.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0], nurFade);
+            }
+        }
         chrono.gpu(cmd, "fusion, clones, traceurs", slot);
         const double astFade = asteroids.ready && !skyOnly ? sim.asteroidGain(asteroids.epochJd) : 0.0;
         const float astGuide = sim.asteroidBeltGuides && astFade > 0 ? static_cast<float>(astFade / std::max(sim.autoPose, 1e-4)) : 0.0f;
@@ -1867,7 +1973,7 @@ int runWindow(const WindowOptions& opt) {
         // (l'ordre compte : après les astéroïdes, le dessin des étoiles n'est plus lié ; les planètes le relient)
         sr.bind(cmd, pc, sc.extent.width, sc.extent.height);
         if (!skyOnly) dwarfGalaxies.draw(cmd);
-        if (!skyOnly) exoplanets.draw(cmd, sr, pc, sc.extent.width, sc.extent.height);
+        if (!skyOnly) exoplanets.draw(cmd, sr, pc, sc.extent.width, sc.extent.height, sim.autoPose);
         if (lensOn) {
             vkCmdEndRendering(cmd);
             transition(cmd, hdr.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -1902,8 +2008,8 @@ int runWindow(const WindowOptions& opt) {
         transition(cmd, final.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
         beginPass(cmd, final.view, sc.extent);
-        (lensOn ? screenLens : screen).draw(cmd, sc.extent, sim.bestLook && sim.photoExposure ? static_cast<float>(sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0f,
-                                            static_cast<float>(autoPose.pose));      // étirement « photo » fondu avec le poids des objets qui règlent la pose
+        (lensOn ? screenLens : screen).draw(cmd, sc.extent, sim.photoExposure ? static_cast<float>(sim.exposureEv > 0 ? 1.0 : std::clamp(sim.photoWeight, 0.0, 1.0)) : 0.0f,
+                                            static_cast<float>(autoPose.pose));      // étirement « photo » identique en 100 % mesuré et Meilleur rendu
         chrono.gpu(cmd, "conversion pour l'ecran", slot);
         ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
         vkCmdEndRendering(cmd);
@@ -2133,6 +2239,8 @@ int runWindow(const WindowOptions& opt) {
     gaiaSum.release(g);
     autoPose.release(g);
     nebulae.release(g);
+    snGal.release(g);
+    nurseries.release(g);
     planets.release(g);
     dwarfGalaxies.release(g);
     blackHoles.release(g);

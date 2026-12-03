@@ -21,7 +21,7 @@ namespace galaxies_pose {
 // le nombre de galaxies dans le champ suffit à les montrer (à ×300 et plus, la vue de Laniakea et celle de l'univers
 // entier saturaient en blanc).
 constexpr double kDebut = 1.0e7;
-constexpr double kMax = 150.0;
+constexpr double kMax = 45.0;
 
 // Pose voulue pour les galaxies à cette distance de vue (1 jusqu'à kDebut).
 inline double gain(double dist) {

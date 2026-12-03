@@ -212,7 +212,9 @@ inline void applyAccess(Sim& sim, UiState& ui) {
 }
 
 inline void applyScale(UiState& ui, float h) {
-    const float s = std::clamp(h / 1080.0f, 0.85f, gScreenScale) * gAccess.texte;
+    const float s = gFluxUiMode
+                        ? std::clamp((h / 1080.0f) * std::clamp(gFluxUiDpr, 1.0f, 1.6f), 1.0f, 1.65f) * gAccess.texte
+                        : std::clamp(h / 1080.0f, 0.85f, gScreenScale) * gAccess.texte;
     ImGui::GetIO().FontGlobalScale = s / gFontMaxScale;
     if (std::fabs(s - ui.s) < 0.01f && ui.started) return;
     ui.s = s;

@@ -134,20 +134,76 @@ inline std::vector<double> distanceTable(const Params& p, double zMax, int steps
     return out;
 }
 
-// Facteur d'échelle a (1 aujourd'hui) à tGyr milliards d'années d'aujourd'hui (positif : avenir), en suivant
-// da/dt = a H0 E(a) par la méthode de Runge-Kutta d'ordre 4, pas de 2 millions d'années.
+// Facteur d'échelle a (1 aujourd'hui) à tGyr milliards d'années d'aujourd'hui (positif : avenir), en intégrant
+// l'équation de Friedmann par RK4 avec pas adaptatif Δt = min(0,002, 0,02 / H(a)) (précision préservée même à z > 150)
+// et détection propre du retournement (Big Crunch / rebond) dans les modèles fermés (E²(a) -> 0).
 inline double scaleFactorAt(const Params& p, double tGyr) {
-    const double h = p.h0 / 977.7922216807891;      // H0 en milliards d'années^-1
-    auto f = [&](double a) { return a * h * p.e(1.0 / a - 1.0); };
-    const int steps = static_cast<int>(std::ceil(std::fabs(tGyr) / 0.002));
-    if (steps == 0) return 1.0;
-    const double dt = tGyr / steps;
+    if (std::fabs(tGyr) < 1e-12) return 1.0;
+    const double h0Gyr = p.h0 / 977.7922216807891;      // H0 en milliards d'années^-1
+    // Accélération de Friedmann (d²a/dt²) = a * H0² * [ -Ω_r/a⁴ - 0,5 Ω_m/a³ - 0,5(1 + 3 w(a)) Ω_de(a) ]
+    auto wOfA = [&](double a) {
+        const double ac = std::max(a, 1e-12);
+        return (ac > 1.0 && std::fabs(p.wa) > 1e-6) ? p.w0 : (p.w0 + p.wa * (1.0 - ac));
+    };
+    auto accel = [&](double a) {
+        const double ac = std::max(a, 1e-12);
+        const double invA = 1.0 / ac;
+        const double invA2 = invA * invA;
+        const double odeA = p.darkEnergyDensity(ac);
+        const double w = wOfA(ac);
+        return ac * h0Gyr * h0Gyr * (-p.omegaR() * invA2 * invA2 - 0.5 * p.om * invA2 * invA - 0.5 * (1.0 + 3.0 * w) * odeA);
+    };
+
+    const double dir = tGyr >= 0.0 ? 1.0 : -1.0;
+    double rem = std::fabs(tGyr);
     double a = 1.0;
-    for (int i = 0; i < steps; ++i) {
-        const double k1 = f(a), k2 = f(a + 0.5 * dt * k1), k3 = f(a + 0.5 * dt * k2), k4 = f(a + dt * k3);
-        a = std::max(a + dt / 6.0 * (k1 + 2 * k2 + 2 * k3 + k4), 1e-6);
+    double signDa = 1.0;      // +1 en expansion, -1 après retournement (Big Crunch)
+    bool useSecondOrder = false;
+    double daDt = h0Gyr * std::sqrt(std::max(p.e2AtScale(a), 0.0));
+
+    for (int iter = 0; iter < 500000 && rem > 1e-12; ++iter) {
+        const double e2 = p.e2AtScale(a);
+        const double hLoc = h0Gyr * std::sqrt(std::max(e2, 0.0));
+        const double hStep = std::min(0.002, 0.02 / std::max(hLoc, 1e-3));
+        const double step = std::min(rem, hStep);
+        const double dt = dir * step;
+
+        // Près d'un point de retournement (E² petit ou déjà en contraction), intégrer le système du 2nd ordre (a, da/dt)
+        if (!useSecondOrder && e2 < 0.05 && accel(a) * dir * signDa < 0.0) {
+            useSecondOrder = true;
+            daDt = signDa * a * hLoc;
+        }
+        if (useSecondOrder) {
+            auto step2 = [&](double aa, double vv, double hdt, double& oa, double& ov) {
+                const double k1a = vv, k1v = accel(aa);
+                const double k2a = vv + 0.5 * hdt * k1v, k2v = accel(std::max(aa + 0.5 * hdt * k1a, 1e-9));
+                const double k3a = vv + 0.5 * hdt * k2v, k3v = accel(std::max(aa + 0.5 * hdt * k2a, 1e-9));
+                const double k4a = vv + hdt * k3v, k4v = accel(std::max(aa + hdt * k3a, 1e-9));
+                oa = aa + hdt / 6.0 * (k1a + 2.0 * k2a + 2.0 * k3a + k4a);
+                ov = vv + hdt / 6.0 * (k1v + 2.0 * k2v + 2.0 * k3v + k4v);
+            };
+            double an = a, vn = daDt;
+            step2(a, daDt, dt, an, vn);
+            if (an <= 1e-7) return 1e-7;
+            a = an;
+            daDt = vn;
+            signDa = daDt >= 0.0 ? 1.0 : -1.0;
+        } else {
+            auto f = [&](double aa) {
+                const double ac = std::max(aa, 1e-12);
+                return signDa * ac * h0Gyr * std::sqrt(std::max(p.e2AtScale(ac), 0.0));
+            };
+            const double k1 = f(a);
+            const double k2 = f(a + 0.5 * dt * k1);
+            const double k3 = f(a + 0.5 * dt * k2);
+            const double k4 = f(a + dt * k3);
+            const double an = a + dt / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
+            if (an <= 1e-7) return 1e-7;
+            a = an;
+        }
+        rem -= step;
     }
-    return a;
+    return std::max(a, 1e-7);
 }
 
 // Âge de l'univers aujourd'hui, en milliards d'années : intégrale de da / (a H(a)) de 0 à 1.

@@ -119,6 +119,8 @@ constexpr const char* kZoomIn = "\xEE\xA2\xA3";      // U+E8A3
 // Échelle de l'interface : la police est chargée pour le plus grand écran du PC, puis réduite pour une fenêtre plus petite.
 inline float gFontMaxScale = 1.0f;      // taille à laquelle les polices sont chargées (écran × plus grand texte permis)
 inline float gScreenScale = 1.0f;       // hauteur de l'écran principal / 1080 lignes
+inline bool gFluxUiMode = false;        // mode flux Web (--flux-web) : polices calibrées pour 1080p/720p, indépendantes du moniteur hôte
+inline float gFluxUiDpr = 1.0f;         // densité de pixels (devicePixelRatio) rapportée par le navigateur client [1,0 ; 2,5]
 constexpr float kTexteMax = 1.5f;       // plus grand réglage « taille du texte » (menu Accessibilité)
 inline bool gIcons = false;                 // police d'icônes trouvée et fusionnée
 inline ImFont* gFontSmall = nullptr;        // légendes, statuts, sources
@@ -132,7 +134,7 @@ inline void loadFonts(ImFont*& normal, ImFont*& big) {
     static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x0391, 0x03C9, 0x2000, 0x206F, 0x2190, 0x2193, 0x2212, 0x2212, 0x2318, 0x2318,
                                      0x2600, 0x2600, 0x25CF, 0x25CF, 0};
     static const ImWchar iconRanges[] = {0xE700, 0xF8FF, 0};
-    gScreenScale = std::clamp(static_cast<float>(GetSystemMetrics(SM_CYSCREEN)) / 1080.0f, 1.0f, 2.5f);
+    gScreenScale = gFluxUiMode ? 1.5f : std::clamp(static_cast<float>(GetSystemMetrics(SM_CYSCREEN)) / 1080.0f, 1.0f, 2.5f);
     gFontMaxScale = gScreenScale * kTexteMax;      // chargée assez grande pour le plus grand texte : jamais floue
     const char* regular = "C:\\Windows\\Fonts\\segoeui.ttf";
     const char* semibold = std::ifstream("C:\\Windows\\Fonts\\seguisb.ttf").good() ? "C:\\Windows\\Fonts\\seguisb.ttf" : regular;

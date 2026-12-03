@@ -11,7 +11,7 @@ class NebuleuseRenderer {
 public:
     static constexpr int kMax = 16;
     static constexpr double kSurfaceGain = 9.0;                 // même réglage que la surface du Soleil (spheres.h, kSunGain)
-    static constexpr double kRsunAl = 695700.0 / 9.4607e12;     // rayon du Soleil en années-lumière
+    static constexpr double kRsunAl = 695700.0 / 9.4607304725808e12;     // rayon du Soleil en années-lumière (UAI 2015)
     static constexpr double kPi = 3.14159265358979;
     static constexpr int kFloats = 2 * cycle::kCouchesMax + 1 + 3 * cycle::kCouchesMax + 3;      // r (n + 1), teintes (3 n), extinction (n), arrondi
     int shown = 0;      // nébuleuses dessinées à la dernière image
@@ -71,14 +71,16 @@ public:
         const double scale = exposure * std::pow(10.0, -0.4 * 4.83) * 32.6156 * 32.6156 * pixel * pixel;
         for (const CycleAppli::Astre& a : cy.astres) {
             if (!a.profilOk || static_cast<int>(items.size()) >= kMax) continue;
+            const Vec3 c = sim.position(a.body) - cam.pos;
+            const double dist = std::sqrt(dot(c, c));
+            // N'affiche les coquilles du cycle stellaire que pour l'astre suivi ou dans son voisinage proche (< 80 al),
+            // pour éviter les salves de sphères lointaines en expansion quand le temps défile vite.
+            if (dist <= 0 || (a.body != sim.focus && dist > 80.0)) continue;
             const cycle::Profil& p = a.profil;
             const double rMax = p.r[p.n];
             float extMax = 0;
             for (int k = 0; k < p.n; ++k) extMax = std::max(extMax, p.ext[k] * (p.r[k + 1] - p.r[k]));
             if (p.lumiere <= 0 && extMax < 1e-4f) continue;
-            const Vec3 c = sim.position(a.body) - cam.pos;
-            const double dist = std::sqrt(dot(c, c));
-            if (dist <= 0) continue;
             const double rho = rMax / dist, z = dot(c, cam.fwd);
             // Éclat : vue de loin (l'étoile est un point), l'échelle des points des étoiles ; vue de près (l'étoile est une
             // sphère), l'échelle des surfaces (spheres.h : kSunGain × éclat de surface / celui du Soleil), pour que le gaz garde

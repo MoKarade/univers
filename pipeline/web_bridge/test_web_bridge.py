@@ -201,9 +201,10 @@ class TestWebBridgeStaticAndUnit(unittest.TestCase):
             'href="/manifest.json"',
             'noindex, nofollow',
             'object-fit: contain',
-            '1920, 1080, 90',
-            '1920, 1080, 96',
-            '1280, 720, 74',
+            '1920, 1080, 92',
+            '2560, 1440, 96',
+            '1280, 720, 78',
+            'dpr:',
         ):
             self.assertIn(token, html, f'Jeton manquant dans client.html : {token}')
 
@@ -229,15 +230,21 @@ class TestWebBridgeStaticAndUnit(unittest.TestCase):
             self.assertNotIn('@gmail.com', content.lower(), f'Adresse personnelle dans {path.name}')
 
     def test_sanitize_client_command(self) -> None:
-        # Commandes valides et bornage resize (q jusqu'à 98)
+        # Commandes valides et bornage resize (jusqu'à 2560×1440, q jusqu'à 98)
         resized = json.loads(srv.sanitize_client_command('{"t":"resize","w":9999,"h":50,"q":10}').decode('utf-8'))
-        self.assertEqual(resized, {'t': 'resize', 'w': 1920, 'h': 240, 'q': 30})
+        self.assertEqual(resized, {'t': 'resize', 'w': 2560, 'h': 240, 'q': 30})
 
-        resized_hq = json.loads(srv.sanitize_client_command('{"t":"resize","w":1920,"h":1080,"q":96}').decode('utf-8'))
-        self.assertEqual(resized_hq, {'t': 'resize', 'w': 1920, 'h': 1080, 'q': 96})
+        resized_hq = json.loads(srv.sanitize_client_command('{"t":"resize","w":2560,"h":1440,"q":96}').decode('utf-8'))
+        self.assertEqual(resized_hq, {'t': 'resize', 'w': 2560, 'h': 1440, 'q': 96})
 
         resized_max = json.loads(srv.sanitize_client_command('{"t":"resize","w":1920,"h":1080,"q":120}').decode('utf-8'))
         self.assertEqual(resized_max, {'t': 'resize', 'w': 1920, 'h': 1080, 'q': 98})
+
+        resized_dpr = json.loads(srv.sanitize_client_command('{"t":"resize","w":2560,"h":1440,"q":92,"dpr":4.2}').decode('utf-8'))
+        self.assertEqual(resized_dpr, {'t': 'resize', 'w': 2560, 'h': 1440, 'q': 92, 'dpr': 2.5})
+
+        resized_dpr_lo = json.loads(srv.sanitize_client_command('{"t":"resize","w":1280,"h":720,"q":78,"dpr":0.5}').decode('utf-8'))
+        self.assertEqual(resized_dpr_lo, {'t': 'resize', 'w': 1280, 'h': 720, 'q': 78, 'dpr': 1.0})
 
         goto = json.loads(srv.sanitize_client_command('{"t":"goto","name":"  Pluton  "}').decode('utf-8'))
         self.assertEqual(goto, {'t': 'goto', 'name': 'Pluton'})
@@ -401,7 +408,7 @@ class TestWebBridgeEndToEndCPU(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(expected_t, types, f'Commande {expected_t} non transmise au moteur')
                 self.assertNotIn('quit', types, 'Un client ne doit pas pouvoir envoyer quit au moteur partagé')
                 resize_msg = next(m for m in logged if m['t'] == 'resize')
-                self.assertEqual(resize_msg, {'t': 'resize', 'w': 1920, 'h': 240, 'q': 98})
+                self.assertEqual(resize_msg, {'t': 'resize', 'w': 2560, 'h': 240, 'q': 98})
 
                 # 4. Déconnexion -> arrêt automatique après idle_timeout + suppression auto:web-live
                 ws_w.write(_encode_client_ws_frame(0x8, b''))

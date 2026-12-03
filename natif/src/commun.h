@@ -102,10 +102,15 @@ inline std::array<uint8_t, 4> colorOfTemperature(double T) {
     auto q = [&](double v) { return static_cast<uint8_t>(std::lround(255.0 * v / mx)); };
     return {q(r), q(g), q(b), 255};
 }
-inline std::array<uint8_t, 4> colorOfBv(double bv) { return colorOfTemperature(4600.0 * (1.0 / (0.92 * bv + 1.7) + 1.0 / (0.92 * bv + 0.62))); }
+inline std::array<uint8_t, 4> colorOfBv(double bv) {
+    bv = std::clamp(bv, -0.4, 2.5);
+    return colorOfTemperature(4600.0 * (1.0 / (0.92 * bv + 1.7) + 1.0 / (0.92 * bv + 0.62)));
+}
 
 // ---------------------------------------------------------------- un peu d'algèbre (double précision côté processeur)
 struct Vec3 { double x, y, z; };
+// Pôle nord céleste J2000 en repère écliptique J2000 : (0, +sin(eps), +cos(eps)), eps = 23° 26′ 21,448″.
+constexpr Vec3 kNcpEcl{0.0, 0.3977771559319137, 0.9174820620691818};
 inline Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 inline double dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline Vec3 cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }

@@ -49,9 +49,23 @@ void main() {
     }
     vec3 p = (pos - pc.camHi.xyz) - pc.camLo.xyz;
     float r = max(length(pos), 1e-6), delta = max(length(p), 1e-9);
+    bool isComet = (pc.camHi.w > 0.5 && float(gl_VertexIndex) >= pc.camHi.w) || (inE >= 1.0);
     float fluxReal = 0.0;
     if (inH < 90.0) {
-        float m = inH + 5.0 * log(r * delta) / log(10.0);
+        float m;
+        if (isComet) {
+            /* Comètes actives : loi photométrique standard JPL SBDB m = M1 + 5 log10(Δ) + 10 log10(r) (K1 = 2,5 n ≈ 10). */
+            m = inH + (5.0 * log(delta) + 10.0 * log(r)) / log(10.0);
+        } else {
+            /* Astéroïdes : fonction de phase UAI H-G (Bowell et al. 1989, G = 0,15) au lieu d'ignorer l'angle de phase α. */
+            float cosA = clamp(dot(pos, p) / (r * delta), -1.0, 1.0);
+            float alpha = acos(cosA);
+            float tanHalf = tan(0.5 * min(alpha, 3.05));
+            float phi1 = exp(-3.33 * pow(max(tanHalf, 0.0), 0.63));
+            float phi2 = exp(-1.87 * pow(max(tanHalf, 0.0), 1.22));
+            float phaseHG = max(0.85 * phi1 + 0.15 * phi2, 1e-4);
+            m = inH + (5.0 * log(r * delta) - 2.5 * log(phaseHG)) / log(10.0);
+        }
         fluxReal = pc.par.x * pow(10.0, -0.4 * m);
     }
     float baseSize = 1.5;
@@ -62,7 +76,6 @@ void main() {
         float gFade = pc.par.w * viewFade * smoothstep(0.05, 0.8, delta);
         if (gFade > 0.0) {
             float a = length(P);
-            bool isComet = (pc.camHi.w > 0.5 && float(gl_VertexIndex) >= pc.camHi.w) || (inE >= 1.0);
             float guidePeak = 0.0;
             vec3 guideTint = vec3(0.92, 0.79, 0.62);
             if (inE >= 1.0) {

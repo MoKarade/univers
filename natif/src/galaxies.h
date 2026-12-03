@@ -6,7 +6,7 @@
 
 namespace univers {
 
-constexpr double kGalaxyZMax = 7.0;      // borne de la table des distances (DATA.SURV_ZMAX de la page)
+constexpr double kGalaxyZMax = 15.0;      // borne de la table des distances (couvre SDSS/DESI et JWST z > 7 jusqu'à z = 15)
 
 struct GalaxyFile {
     const uint8_t* base = nullptr;
@@ -33,6 +33,7 @@ struct GalaxyPush {
     float viewProj[16];
     float cam[4];
     float par[4];
+    float scale[4];      // scale[0] = facteur d'échelle a(t) ; la table GPU contient toujours d0 (à t = 0) pour garder L_intrinsèque invariante
 };
 
 class GalaxyRenderer {
@@ -147,17 +148,19 @@ public:
         ready = true;
     }
 
-    // Distance (années-lumière) d'un décalage vers le rouge, par la même table que le shader (galaxies_formes.h) ; version :
-    // change à chaque nouvelle table.
-    double distanceLy(double z) const {
-        return distanceAt(zPlace(z));
-    }
+    // Distance (années-lumière) à la date courante (d0 × scale) et distance comobile aujourd'hui d0 (t = 0).
+    double distanceLy(double z) const { return distanceAt(zPlace(z)); }
+    double distanceLy0(double z) const { return distanceAt0(zPlace(z)); }
     // Place d'un décalage z dans la table (case et fraction) : ne dépend pas de la date, se calcule une fois par galaxie.
     struct ZPlace { int k; double f; };
     static ZPlace zPlace(double z) {
         const double u = std::clamp(std::log(1.0 + z) / std::log(1.0 + kGalaxyZMax), 0.0, 1.0) * 256.0;
         const int k = std::min(static_cast<int>(u), 255);
         return {k, u - k};
+    }
+    double distanceAt0(ZPlace p) const {
+        if (!ready) return 0;
+        return table0_cpu_[static_cast<size_t>(p.k)] + (table0_cpu_[static_cast<size_t>(p.k) + 1] - table0_cpu_[static_cast<size_t>(p.k)]) * p.f;
     }
     // Distance (années-lumière) pour une place calculée par zPlace : mêmes opérations que distanceLy, donc même résultat.
     double distanceAt(ZPlace p) const {
@@ -169,14 +172,18 @@ public:
 
     // Recalcule la table des distances pour une cosmologie : toutes les galaxies sont replacées à l'image suivante.
     // scale : facteur d'échelle de l'univers à la date montrée (1 aujourd'hui) : les distances grandissent avec lui.
+    // La table GPU garde toujours d0 (à t = 0) et le shader multiplie par pc.scale.x pour la position, afin que la
+    // luminosité intrinsèque Schechter (calculée depuis d0) reste strictement invariante avec a(t).
     void setCosmology(const cosmo::Params& p, double scale = 1.0) {
         if (!ready) return;
         this->scale = scale;
         const auto t = cosmo::distanceTable(p, kGalaxyZMax, 256);
         const int next = (ring_ + 1) % kRing;
         for (int k = 0; k < 260; ++k) {
-            table_cpu_[static_cast<size_t>(k)] = static_cast<float>(t[static_cast<size_t>(std::min(k, 256))] * cosmo::kMpcInLy * scale);
-            mapped_[next][k] = table_cpu_[static_cast<size_t>(k)];
+            const float d0 = static_cast<float>(t[static_cast<size_t>(std::min(k, 256))] * cosmo::kMpcInLy);
+            table0_cpu_[static_cast<size_t>(k)] = d0;
+            table_cpu_[static_cast<size_t>(k)] = static_cast<float>(d0 * scale);
+            mapped_[next][k] = d0;
         }
         ring_ = next;
         ++tableVersion;
@@ -198,6 +205,7 @@ public:
         pc.par[1] = static_cast<float>(height);
         pc.par[2] = static_cast<float>(1.0 / std::log(1.0 + kGalaxyZMax));
         pc.par[3] = static_cast<float>(viewDist);
+        pc.scale[0] = static_cast<float>(scale);
         const VkViewport vp{0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1};
         const VkRect2D sc{{0, 0}, {width, height}};
         vkCmdSetViewport(cmd, 0, 1, &vp);
@@ -240,6 +248,7 @@ private:
     // lente à RELIRE depuis le processeur (532 427 galaxies de forme replacées : 100 ms, à chaque million d'années, donc à
     // chaque image d'un trajet rapide). Mêmes nombres, donc mêmes distances.
     std::array<float, 260> table_cpu_{};
+    std::array<float, 260> table0_cpu_{};      // distance comobile d0 à t = 0 (al), invariante avec a(t)
     VkDescriptorSetLayout setLayout_{};
     VkDescriptorPool pool_{};
     VkDescriptorSet set_[kRing]{};

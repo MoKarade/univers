@@ -57,12 +57,17 @@ public:
             const Body& b = sim.bodies[static_cast<size_t>(i)];
             if (b.kind != Kind::Sun && b.kind != Kind::Star) continue;
             if (b.kind == Kind::Star && (!sim.stars || b.star < 0)) continue;
+            // Limite le cycle de vie aux étoiles nommées principales (Soleil, etoiles_noms.tsv, etoiles_cycle.tsv) :
+            // évite d'animer en bloc les 2 208 hôtes d'exoplanètes (priority == 9) non dé-rougis qui explosaient en salves.
+            double teff = 0;
+            std::string srcTeff;
+            for (const auto& [idx, ts] : teffs)
+                if (b.kind == Kind::Star && idx == b.star) { teff = ts.first; srcTeff = ts.second; }
+            if (b.kind == Kind::Star && b.priority >= 9 && teff <= 0) continue;
             const double mag = b.kind == Kind::Sun ? kSunAbsMag : sim.stars->mag()[b.star];
             Astre a;
             a.body = i;
-            double teff = 0;
-            for (const auto& [idx, ts] : teffs)
-                if (b.kind == Kind::Star && idx == b.star) { teff = ts.first; a.sourceTeff = ts.second; }
+            a.sourceTeff = srcTeff;
             a.vie = cycle::vieEtoile(grille, b.kind == Kind::Sun, mag, b.bv, teff);
             if (!a.vie.ok()) continue;
             a.paquets = cycle::paquets(a.vie);
@@ -120,7 +125,8 @@ public:
                 const auto cs = cycle::couches(a.vie, a.paquets, a.vie.ageAujourdhui + dt, &a.bilan);
                 if (!cs.empty()) {
                     const auto c = colorOfTemperature(s.teff > 0 ? s.teff : 5772.0);
-                    const float col[3] = {std::pow(c[0] / 255.0f, 2.2f), std::pow(c[1] / 255.0f, 2.2f), std::pow(c[2] / 255.0f, 2.2f)};
+                    // colorOfTemperature retourne déjà du sRGB linéaire : ne pas réappliquer pow(..., 2.2) !
+                    const float col[3] = {c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f};
                     a.profil = cycle::profil(cs, s, col);
                     a.profilOk = a.profil.n > 0;
                 }
@@ -141,10 +147,11 @@ public:
             b.lifeAbsMag = a.vu.magV;
             b.lifeBlack = s.trouNoir;
             b.lifeMapped = a.vu.etoile;      // surface de l'étoile elle-même (le Soleil garde sa carte) ; reste : teinte unie
-            // Point du catalogue : aujourd'hui exactement l'éclat mesuré ; sinon l'éclat calculé (absente : très faible).
-            const bool today = std::fabs(dt) < 1e-6;
-            a.pointMag = today ? a.pointMag0 : a.vu.magV < 90 ? static_cast<float>(a.vu.magV) : kCache;
-            a.pointRgba = today ? a.pointRgba0 : rgba(a.vu.bv);
+            // Point du catalogue : transition douce sur [0, 100 ans] autour d'aujourd'hui (pas de saut brutal à 1e-6 an).
+            const double blend = std::clamp(std::fabs(dt) / 100.0, 0.0, 1.0);
+            const float targetMag = a.vu.magV < 90 ? static_cast<float>(a.vu.magV) : kCache;
+            a.pointMag = blend <= 0.0 ? a.pointMag0 : static_cast<float>(a.pointMag0 * (1.0 - blend) + targetMag * blend);
+            a.pointRgba = blend < 0.05 ? a.pointRgba0 : rgba(a.vu.bv);
             a.profilOk = false;
             profilComputed_[k] = 0;
             if (!near_[k]) continue;      // non montrée, ou trop loin pour que sa matière fasse un pixel
@@ -152,7 +159,8 @@ public:
             const auto cs = cycle::couches(a.vie, a.paquets, a.vie.ageAujourdhui + dt, &a.bilan);
             if (cs.empty()) continue;
             const auto c = colorOfTemperature(s.teff > 0 ? s.teff : 5772.0);
-            const float col[3] = {std::pow(c[0] / 255.0f, 2.2f), std::pow(c[1] / 255.0f, 2.2f), std::pow(c[2] / 255.0f, 2.2f)};
+            // colorOfTemperature retourne déjà du sRGB linéaire (zéro double-gamma).
+            const float col[3] = {c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f};
             a.profil = cycle::profil(cs, s, col);
             a.profilOk = a.profil.n > 0;
         }
@@ -173,10 +181,11 @@ public:
     void photoMetering(const Sim& sim, const Camera& cam, double pixel, double& weight, double& surface) const {
         double wMax = 0, wSum = 0, logSum = 0;
         for (const Astre& a : astres) {
-            // seulement le gaz qui brille de lui-même ou éclairé de près : nuage de naissance, nébuleuse planétaire (et ce
-            // qui en reste autour de la naine blanche), reste de supernova. Pas les vents des étoiles vivantes : leur
-            // faible lumière diffusée relevait toute la pose (×10⁶ autour du Soleil d'aujourd'hui, mesuré au rejeu du zoom).
-            // Au moins 0,01 L☉ de lumière visible [Supposition : seuil d'affichage].
+            // Seul l'astre suivi (ou très proche < 50 al) peut régler la pose photo : une nébuleuse lointaine hors-focus
+            // ne doit jamais faire basculer tout le ciel sur asinh ni provoquer de flash global.
+            const Vec3 c = sim.position(a.body) - cam.pos;
+            const double dist = std::sqrt(dot(c, c));
+            if (a.body != sim.focus && dist > 50.0) continue;
             const cycle::Etape e = a.vu.modele.etape;
             const bool gaz = e == cycle::Etape::Nuage || e == cycle::Etape::Enfouie || e == cycle::Etape::PostAGB || e == cycle::Etape::Nebuleuse ||
                              e == cycle::Etape::NaineBlanche || e == cycle::Etape::Supernova || e == cycle::Etape::EtoileNeutrons || e == cycle::Etape::TrouNoir;
@@ -185,11 +194,9 @@ public:
             double cum = 0, rDemi = p.r[p.n];
             for (int k = 0; k < p.n; ++k) {
                 const double vk = 4.0 / 3.0 * cycle::kPi * (static_cast<double>(p.r[k + 1]) * p.r[k + 1] * p.r[k + 1] - static_cast<double>(p.r[k]) * p.r[k] * p.r[k]);
-                cum += (p.rgb[k][0] + p.rgb[k][1] + p.rgb[k][2]) / 3.0 * vk;
+                cum += (0.2126 * p.rgb[k][0] + 0.7152 * p.rgb[k][1] + 0.0722 * p.rgb[k][2]) * vk;
                 if (cum >= 0.5 * p.lumiere) { rDemi = p.r[k + 1]; break; }
             }
-            const Vec3 c = sim.position(a.body) - cam.pos;
-            const double dist = std::sqrt(dot(c, c));
             if (dist <= 0 || rDemi <= 0) continue;
             const double z = dot(c, cam.fwd);
             if (z <= 0 && dist > rDemi) continue;      // derrière la caméra

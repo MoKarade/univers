@@ -70,11 +70,17 @@ public:
         const auto c = colorOfBv(0.744);
         for (int k = 0; k < 3; ++k) color_[k] = c[k] / 255.0f;
         if (channels_ == 4) {
-            // Couleurs d'affichage par population [modèle, saturation renforcée comme sur les photos en couleurs] : vieilles
-            // étoiles du disque (B-V ~0,85), bulbe et barre (B-V ~1,1, étoiles vieilles), jeunes étoiles des bras (B-V ~0),
-            // régions HII (raie Hα de l'hydrogène, 656 nm, rose).
-            const float old[3] = {1.0f, 0.86f, 0.68f}, bulge[3] = {1.0f, 0.74f, 0.46f}, young[3] = {0.62f, 0.75f, 1.0f}, hii[3] = {1.0f, 0.30f, 0.50f};
-            for (int k = 0; k < 3; ++k) { color_[k] = old[k]; colorBulge_[k] = bulge[k]; colorYoung_[k] = young[k]; colorHii_[k] = hii[k]; }
+            // Couleurs linéaires CIE par population [modèle, cohérentes avec le tampon HDR linéaire avant ecran.frag] :
+            // vieilles étoiles du disque (B-V ~0,85), bulbe et barre (B-V ~1,10), jeunes étoiles des bras (B-V ~-0,08),
+            // régions HII (raie Hα de l'hydrogène 656 nm, rose-magenta linéaire).
+            const auto cOld = colorOfBv(0.85), cBulge = colorOfBv(1.10), cYoung = colorOfBv(-0.08);
+            const float hii[3] = {1.0f, 0.16f, 0.36f};
+            for (int k = 0; k < 3; ++k) {
+                color_[k] = cOld[k] / 255.0f;
+                colorBulge_[k] = cBulge[k] / 255.0f;
+                colorYoung_[k] = cYoung[k] / 255.0f;
+                colorHii_[k] = hii[k];
+            }
         } else {
             for (int k = 0; k < 3; ++k) colorBulge_[k] = colorYoung_[k] = colorHii_[k] = color_[k];
         }

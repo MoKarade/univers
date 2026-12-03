@@ -28,11 +28,19 @@ constexpr SphereMap kSphereMaps[] = {
     {-2, "8k_earth_nightmap.jpg"},         // lumières de nuit de la Terre (composite de mesures par satellite, NASA « Black Marble », via Solar System Scope)
 };
 constexpr int kRingMap = 10, kNightMap = 11;
-// Étendue de l'image des anneaux, en km du centre de Saturne : 72 650 à 140 150. [Calé ici sur deux repères lus dans
-// l'image : la division de Cassini (vers 119 900 km) et le bord extérieur de l'anneau A (136 775 km) ; la source ne
-// documente pas cette étendue : À vérifier.]
-constexpr double kRingInnerKm = 72650.0, kRingOuterKm = 140150.0;
+// Étendue des anneaux de Saturne en km du centre (NASA Saturn Fact Sheet : anneau D 66 900 km à anneau F 140 150 km),
+// rapportée au rayon équatorial réel de Saturne (60 268 km, Archinal et al. 2018) et non au rayon moyen.
+constexpr double kRingInnerKm = 66900.0, kRingOuterKm = 140150.0;
 constexpr int kSphereMapCount = static_cast<int>(sizeof(kSphereMaps) / sizeof(kSphereMaps[0]));
+
+// Exoplanète à rendre en sphère 3D éclairée par son étoile hôte (surface non cartographiée, modèle selon rayon & Teq).
+struct ExoSphere {
+    Vec3 posWorld{0, 0, 0};       // position héliocentrique (al)
+    Vec3 starWorld{0, 0, 0};      // position héliocentrique de l'étoile hôte (al)
+    double radiusKm = 0.0;
+    double teqK = 300.0;
+    uint32_t seed = 0;
+};
 
 struct SpherePush {
     float centre[4], droite[4], haut[4], avant[4], soleil[4], rot0[4], rot1[4], rot2[4], ombre[4], ombre2[4];
@@ -340,7 +348,7 @@ public:
         return true;
     }
 
-    // Choisit les astres assez gros à l'écran pour être dessinés en sphère (au moins 1,5 pixel de rayon), du plus
+    // Choisit les astres assez gros à l'écran pour être dessinés en sphère (au moins 1,2 pixel de rayon), du plus
     // lointain au plus proche. Rend, pour chaque astre du simulateur, s'il est dessiné en sphère.
     void prepare(const Sim& sim, const Camera& cam, uint32_t width, uint32_t height, std::vector<bool>& asSphere) {
         draws_.clear();
@@ -350,25 +358,62 @@ public:
         for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i) {
             const Body& b = sim.bodies[static_cast<size_t>(i)];
             if (b.kind != Kind::Sun && b.kind != Kind::Planet && b.kind != Kind::Star) continue;
-            // rayon à la date montrée : celui du cycle de vie (cycle_appli.h) pour le Soleil et les étoiles nommées
-            const double radiusKm = b.lifeOn ? b.lifeRadiusKm : b.radiusKm;
-            if (radiusKm <= 0 || !sim.visible(i)) continue;
-            // étoile (audit E3) : disque de son rayon calculé et de sa couleur, sans carte de surface (aucune n'est mesurée) ;
-            // Pluton et lunes au rayon mesuré sans carte : sphère éclairée par le Soleil en teinte neutre (surface non cartographiée).
+            if (!sim.visible(i)) continue;
             const bool star = b.kind == Kind::Star;
+            // Rayon à la date montrée : cycle de vie pour le Soleil/étoiles nommées ; pour toute étoile sans rayon mesuré,
+            // calcul physique Stefan-Boltzmann garanti > 0 afin qu'aucune étoile proche ne reste transparente.
+            double radiusKm = b.lifeOn ? b.lifeRadiusKm : b.radiusKm;
+            if (star && radiusKm <= 0.0 && !(b.lifeOn && b.lifeBlack)) {
+                if (b.gaiaStar) {
+                    const double tEst = (std::isfinite(b.bv) && b.bv >= -0.4 && b.bv <= 3.0) ? rayon_etoile::temperatureBv(b.bv) : 5000.0;
+                    radiusKm = rayon_etoile::rayonKmGaia(b.gaiaAbsMag, tEst);
+                } else {
+                    const double magV = (sim.stars && b.star >= 0) ? static_cast<double>(sim.stars->mag()[b.star]) : static_cast<double>(kSunAbsMag);
+                    radiusKm = rayon_etoile::rayonKmFallback(magV, b.bv);
+                }
+            }
+            if (radiusKm <= 0) continue;
             const int naif = b.kind == Kind::Sun || star ? static_cast<int>(eph::kSun) : b.naif;
             int map = -1;
             for (int k = 0; k < kSphereMapCount; ++k)
                 if (kSphereMaps[k].naif == naif && textures_[k].ready) map = k;
             if (map < 0 && (b.kind == Kind::Planet || star) && neutral_.ready) map = kNeutralMap;
             if (map < 0) continue;
+            // Géantes gazeuses & de glace : rayon équatorial réel + aplatissement polaire f (NASA / Archinal et al. 2018).
+            double rEqKm = radiusKm, flat = 0.0, ringInR = 0.0, ringOutR = 0.0;
+            int surfMode = 0;
+            if (b.kind == Kind::Planet) {
+                if (naif == eph::kSaturnBary) {
+                    rEqKm = 60268.0; flat = 0.09796; surfMode = 6;
+                    if (textures_[kRingMap].ready) { ringInR = kRingInnerKm / rEqKm; ringOutR = kRingOuterKm / rEqKm; }
+                } else if (naif == eph::kJupiterBary) {
+                    rEqKm = 71492.0; flat = 0.06487; surfMode = 5;
+                    ringInR = 122500.0 / rEqKm; ringOutR = 129000.0 / rEqKm;
+                } else if (naif == eph::kUranusBary) {
+                    rEqKm = 25559.0; flat = 0.02293; surfMode = 7;
+                    ringInR = 38000.0 / rEqKm; ringOutR = 52000.0 / rEqKm;
+                } else if (naif == eph::kNeptuneBary) {
+                    rEqKm = 24764.0; flat = 0.01708; surfMode = 8;
+                    ringInR = 52000.0 / rEqKm; ringOutR = 64000.0 / rEqKm;
+                } else if (naif == eph::kEarth) {
+                    surfMode = 2;
+                } else if (naif == eph::kVenus) {
+                    surfMode = 3;
+                } else if (naif == eph::kMarsBary) {
+                    surfMode = 4;
+                } else if (naif == 606) {      // Titan : brume atmosphérique dense
+                    surfMode = 9;
+                } else {
+                    surfMode = 1;              // corps rocheux/glacé sans atmosphère (Lune, Mercure, Pluton, lunes) : Lommel-Seeliger
+                }
+            }
             const Vec3 p = sim.position(i), c = p - cam.pos;
             const double dist = std::sqrt(dot(c, c)), z = dot(c, cam.fwd);
-            const double rho = (radiusKm / kLyInKm) / dist;
-            if (z <= 0 || rho >= 0.95 || rho / pixel < 1.5) continue;
+            const double rho = (rEqKm / kLyInKm) / dist;
+            if (z <= 0 || rho >= 0.995 || rho / pixel < 1.2) continue;
             ori::Mat3 m{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
             if (!ori::eclipticToBody(naif, days, m) && map != kNeutralMap && !star) continue;
-            const bool ringed = naif == eph::kSaturnBary && textures_[kRingMap].ready;
+            const bool ringed = ringOutR > ringInR && ringInR > 0.0;
             Draw d{};
             d.map = map;
             d.dist = dist;
@@ -379,36 +424,51 @@ public:
                               {static_cast<float>(cam.up.x), static_cast<float>(cam.up.y), static_cast<float>(cam.up.z), static_cast<float>(cam.tanHalf)},
                               {static_cast<float>(cam.fwd.x), static_cast<float>(cam.fwd.y), static_cast<float>(cam.fwd.z), static_cast<float>(pixel)},
                               {0, 0, 0, b.kind == Kind::Sun || star ? -kSunGain : kSurfaceGain},
-                              {static_cast<float>(m.m[0][0]), static_cast<float>(m.m[0][1]), static_cast<float>(m.m[0][2]), ringed ? static_cast<float>(kRingInnerKm / b.radiusKm) : 0.0f},
-                              {static_cast<float>(m.m[1][0]), static_cast<float>(m.m[1][1]), static_cast<float>(m.m[1][2]), ringed ? static_cast<float>(kRingOuterKm / b.radiusKm) : 0.0f},
+                              {static_cast<float>(m.m[0][0]), static_cast<float>(m.m[0][1]), static_cast<float>(m.m[0][2]), ringed ? static_cast<float>(ringInR) : 0.0f},
+                              {static_cast<float>(m.m[1][0]), static_cast<float>(m.m[1][1]), static_cast<float>(m.m[1][2]), ringed ? static_cast<float>(ringOutR) : 0.0f},
                               {static_cast<float>(m.m[2][0]), static_cast<float>(m.m[2][1]), static_cast<float>(m.m[2][2]), 0},
                               {0, 0, 0, 0},
-                              {0, 0, 0, 0}};
+                              {0, 0, static_cast<float>(flat), static_cast<float>(surfMode)}};
             const bool uniform = star || (b.kind == Kind::Sun && b.lifeOn && !b.lifeMapped);
+            const double starTeff = (b.lifeOn && b.lifeTeff > 0) ? b.lifeTeff
+                                    : (b.kind == Kind::Sun ? rayon_etoile::kTsoleil
+                                                           : rayon_etoile::temperatureBv(std::clamp(b.bv, -0.4, 2.6)));
+            const float starLogR = static_cast<float>(std::log10(std::max(radiusKm / rayon_etoile::kRsoleilKm, 0.005)));
+            const float starSeed = static_cast<float>((static_cast<uint32_t>(i) * 2654435761u) & 1023u) * 0.01f;
+            const float starPhase = static_cast<float>(std::fmod(std::fabs(days), 10000.0));
             if (b.lifeOn && b.lifeBlack) {      // trou noir : disque noir de son ombre (2,6 rayons de Schwarzschild)
                 d.pc.ombre[0] = d.pc.ombre[1] = d.pc.ombre[2] = 0.0f;
                 d.pc.ombre[3] = -1.0f;
                 d.pc.soleil[3] = -1e-6f;
-            } else if (uniform) {      // couleur de l'étoile (lumière linéaire, plus grande composante 1) ; éclat de surface en (T / T☉)⁴
+                d.pc.ombre2[0] = 0.0f;
+            } else if (uniform) {      // étoile sans carte mesurée : colorOfBv retourne déjà du sRGB linéaire (zéro double-gamma !)
                 const double bvNow = b.lifeOn ? b.lifeBv : b.bv;
-                const auto c = colorOfBv(bvNow);
-                const double r = std::pow(c[0] / 255.0, 2.2), gr = std::pow(c[1] / 255.0, 2.2), bl = std::pow(c[2] / 255.0, 2.2);
+                const auto c = colorOfBv(std::clamp(bvNow, -0.4, 2.8));
+                const double r = c[0] / 255.0, gr = c[1] / 255.0, bl = c[2] / 255.0;
                 const double mx = std::max({r, gr, bl, 1e-6});
-                const double t = (b.lifeOn && b.lifeTeff > 0 ? b.lifeTeff : rayon_etoile::temperatureBv(bvNow)) / rayon_etoile::kTsoleil;
+                const double t = starTeff / rayon_etoile::kTsoleil;
                 d.pc.ombre[0] = static_cast<float>(r / mx);
                 d.pc.ombre[1] = static_cast<float>(gr / mx);
                 d.pc.ombre[2] = static_cast<float>(bl / mx);
-                d.pc.ombre[3] = -1.0f;      // drapeau : pas de carte, cette couleur
-                d.pc.soleil[3] = static_cast<float>(-kSunGain * std::clamp(t * t * t * t, 0.05, 20.0));
+                d.pc.ombre[3] = -1.0f;      // drapeau : photosphère procédurale réaliste (granulation + Claret + couronne)
+                d.pc.soleil[3] = static_cast<float>(-kSunGain * std::clamp(t * t * t * t, 0.08, 16.0));
+                d.pc.ombre2[0] = static_cast<float>(starTeff / 1000.0);
+                d.pc.ombre2[1] = starLogR;
+                d.pc.ombre2[2] = starSeed;
+                d.pc.ombre2[3] = starPhase;
             } else if (b.kind == Kind::Sun) {
-                if (b.lifeOn) {      // le Soleil à la date montrée : sa carte teintée par sa température, éclat de surface en (T / T☉)⁴
+                d.pc.ombre2[0] = static_cast<float>(starTeff / 1000.0);
+                d.pc.ombre2[1] = starLogR;
+                d.pc.ombre2[2] = starSeed;
+                d.pc.ombre2[3] = starPhase;
+                if (b.lifeOn) {      // le Soleil à la date montrée : sa carte teintée par sa température (sRGB linéaire direct)
                     const auto c = colorOfBv(b.lifeBv), c0 = colorOfBv(kSunBv);
-                    for (int k = 0; k < 3; ++k) d.pc.ombre[k] = static_cast<float>(std::pow(c[k] / 255.0, 2.2) / std::max(std::pow(c0[k] / 255.0, 2.2), 1e-4));
+                    for (int k = 0; k < 3; ++k) d.pc.ombre[k] = static_cast<float>((c[k] / 255.0) / std::max(c0[k] / 255.0, 1e-4));
                     const float mx = std::max({d.pc.ombre[0], d.pc.ombre[1], d.pc.ombre[2], 1e-6f});
                     for (int k = 0; k < 3; ++k) d.pc.ombre[k] /= mx;
                     d.pc.ombre[3] = -2.0f;      // drapeau : la carte, teintée
                     const double t = b.lifeTeff / rayon_etoile::kTsoleil;
-                    d.pc.soleil[3] = static_cast<float>(-kSunGain * std::clamp(t * t * t * t, 0.05, 20.0));
+                    d.pc.soleil[3] = static_cast<float>(-kSunGain * std::clamp(t * t * t * t, 0.08, 16.0));
                 }
             } else {
                 const Vec3 toSun = unit(Vec3{-p.x, -p.y, -p.z});
@@ -420,7 +480,7 @@ public:
                     d.pc.ombre2[1] = kNightGain;
                 }
                 // Éclipses : parmi la planète de cet astre et ses lunes, celui qui est le mieux aligné devant le Soleil.
-                const double radius = b.radiusKm / kLyInKm, sunDist = std::sqrt(dot(p, p));
+                const double radius = rEqKm / kLyInKm, sunDist = std::sqrt(dot(p, p));
                 d.pc.ombre2[0] = static_cast<float>(std::asin(std::min(1.0, (sim.bodies[0].lifeOn ? sim.bodies[0].lifeRadiusKm : 695700.0) / kLyInKm / sunDist)));
                 double best = 1e300;
                 for (int j = 0; j < static_cast<int>(sim.bodies.size()); ++j) {
@@ -437,16 +497,15 @@ public:
                         d.pc.ombre[0] = static_cast<float>(v.x / radius);
                         d.pc.ombre[1] = static_cast<float>(v.y / radius);
                         d.pc.ombre[2] = static_cast<float>(v.z / radius);
-                        d.pc.ombre[3] = static_cast<float>(o.radiusKm / b.radiusKm);
+                        d.pc.ombre[3] = static_cast<float>(o.radiusKm / rEqKm);
                     }
                 }
             }
-            // Rectangle de l'écran qui contient le disque.
+            // Rectangle de l'écran qui contient le disque (+ anneaux ou fine couronne stellaire).
             const double cx = (dot(c, cam.right) / (z * cam.tanHalf * cam.aspect) * 0.5 + 0.5) * width, cy = (-dot(c, cam.up) / (z * cam.tanHalf) * 0.5 + 0.5) * height;
-            // marge : la perspective agrandit le disque de 1/cos²θ loin du centre de l'image (θ : angle hors de l'axe) ; avant, une
-            // marge fixe de 1,6 coupait le disque d'un bord droit dans les coins (jusqu'à 2,06 à 16:9, audit E1)
             const double tx = (cx / width * 2.0 - 1.0) * cam.tanHalf * cam.aspect, ty = (cy / height * 2.0 - 1.0) * cam.tanHalf;
-            const double rpx = rho / pixel * 1.15 * (1.0 + tx * tx + ty * ty) * (ringed ? kRingOuterKm / b.radiusKm : 1.0) + 3;
+            const double extScale = ringed ? ringOutR : (b.kind == Kind::Sun || star ? 1.16 : 1.04);
+            const double rpx = rho / pixel * 1.15 * (1.0 + tx * tx + ty * ty) * extScale + 4;
             const double x0 = std::clamp(cx - rpx, 0.0, static_cast<double>(width)), x1 = std::clamp(cx + rpx, 0.0, static_cast<double>(width));
             const double y0 = std::clamp(cy - rpx, 0.0, static_cast<double>(height)), y1 = std::clamp(cy + rpx, 0.0, static_cast<double>(height));
             if (x1 - x0 < 1 || y1 - y0 < 1) continue;
@@ -455,6 +514,68 @@ public:
             asSphere[static_cast<size_t>(i)] = true;
         }
         std::sort(draws_.begin(), draws_.end(), [](const Draw& a, const Draw& b) { return a.dist > b.dist; });
+    }
+
+    // Ajoute des exoplanètes proches comme vraies sphères 3D opaques éclairées par leur étoile hôte
+    // (surfaces non cartographiées : modèle visuel selon rayon et température d'équilibre Teq).
+    void addExoplanets(const Sim& sim, const Camera& cam, uint32_t width, uint32_t height, const std::vector<ExoSphere>& exos) {
+        (void)sim;
+        if (exos.empty() || !neutral_.ready) return;
+        const double pixel = 2.0 * cam.tanHalf / height;
+        bool added = false;
+        for (const ExoSphere& ex : exos) {
+            if (ex.radiusKm <= 0.0) continue;
+            const Vec3 c = ex.posWorld - cam.pos;
+            const double dist = std::sqrt(dot(c, c)), z = dot(c, cam.fwd);
+            if (dist <= 0.0 || z <= 0.0) continue;
+            const double rho = (ex.radiusKm / kLyInKm) / dist;
+            if (rho >= 0.995 || rho / pixel < 1.2) continue;
+            const Vec3 u = unit(c);
+            const Vec3 toStar = unit(ex.starWorld - ex.posWorld);
+            const double rEarth = ex.radiusKm / 6371.0;
+            // Classification physique simple (Fulton et al. 2017 / Chen & Kipping 2017) : teinte linéaire de secours (non cartographiée).
+            int exoMode = 10;      // 10 rocheuse, 11 tempérée/océan, 12 mini-Neptune/glace, 13 géante gazeuse / Jupiter chaud
+            float tr = 0.56f, tg = 0.46f, tb = 0.38f;
+            if (rEarth >= 6.0) {
+                exoMode = 13;
+                if (ex.teqK > 1100.0) { tr = 0.72f; tg = 0.38f; tb = 0.24f; }
+                else { tr = 0.78f; tg = 0.68f; tb = 0.52f; }
+            } else if (rEarth >= 2.0) {
+                exoMode = 12;
+                tr = 0.34f; tg = 0.62f; tb = 0.86f;
+            } else if (ex.teqK >= 220.0 && ex.teqK <= 350.0) {
+                exoMode = 11;
+                tr = 0.26f; tg = 0.52f; tb = 0.78f;
+            } else if (ex.teqK > 800.0) {
+                exoMode = 10;
+                tr = 0.44f; tg = 0.28f; tb = 0.22f;
+            }
+            const float seedF = static_cast<float>(ex.seed & 1023u) * 0.01f;
+            Draw d{};
+            d.map = kNeutralMap;
+            d.dist = dist;
+            d.pc = SpherePush{{static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.z), static_cast<float>(rho)},
+                              {static_cast<float>(cam.right.x), static_cast<float>(cam.right.y), static_cast<float>(cam.right.z), static_cast<float>(cam.tanHalf * cam.aspect)},
+                              {static_cast<float>(cam.up.x), static_cast<float>(cam.up.y), static_cast<float>(cam.up.z), static_cast<float>(cam.tanHalf)},
+                              {static_cast<float>(cam.fwd.x), static_cast<float>(cam.fwd.y), static_cast<float>(cam.fwd.z), static_cast<float>(pixel)},
+                              {static_cast<float>(toStar.x), static_cast<float>(toStar.y), static_cast<float>(toStar.z), kSurfaceGain},
+                              {1, 0, 0, 0},
+                              {0, 1, 0, 0},
+                              {0, 0, 1, 0},
+                              {tr, tg, tb, -3.0f},      // drapeau -3 : exoplanète procédurale éclairée par son étoile hôte
+                              {seedF, static_cast<float>(std::clamp(ex.teqK / 1000.0, 0.05, 5.0)), 0.0f, static_cast<float>(exoMode)}};
+            const double cx = (dot(c, cam.right) / (z * cam.tanHalf * cam.aspect) * 0.5 + 0.5) * width;
+            const double cy = (-dot(c, cam.up) / (z * cam.tanHalf) * 0.5 + 0.5) * height;
+            const double tx = (cx / width * 2.0 - 1.0) * cam.tanHalf * cam.aspect, ty = (cy / height * 2.0 - 1.0) * cam.tanHalf;
+            const double rpx = rho / pixel * 1.18 * (1.0 + tx * tx + ty * ty) + 4;
+            const double x0 = std::clamp(cx - rpx, 0.0, static_cast<double>(width)), x1 = std::clamp(cx + rpx, 0.0, static_cast<double>(width));
+            const double y0 = std::clamp(cy - rpx, 0.0, static_cast<double>(height)), y1 = std::clamp(cy + rpx, 0.0, static_cast<double>(height));
+            if (x1 - x0 < 1 || y1 - y0 < 1) continue;
+            d.scissor = {{static_cast<int32_t>(x0), static_cast<int32_t>(y0)}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
+            draws_.push_back(d);
+            added = true;
+        }
+        if (added) std::sort(draws_.begin(), draws_.end(), [](const Draw& a, const Draw& b) { return a.dist > b.dist; });
     }
 
     // À appeler dans la passe en grande dynamique, après les étoiles.

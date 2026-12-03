@@ -112,7 +112,15 @@ inline std::vector<Tuile> keyFacts(const Sim& sim, int f) {
             else if (b.structure && b.name == "Fond diffus cosmologique") out.push_back({"Rayon", "45,3 milliards d'al (z = 1 090)", Statut::Calcule, "Planck 2018 ; carte : Planck SMICA 2018, mesurée"});
             else out.push_back({"Distance", frDistance(dSun), sim.deepTime() ? Statut::Calcule : b.structure ? Statut::Publie : Statut::Mesure, sim.deepTime() ? "calcul de la rencontre avec Andromède" : "catalogue cité dans la fiche"});
             out.push_back({"Nature", natureOf(b), Statut::Aucun, ""});
-            if (!b.blackHoleText.empty()) out.push_back({"Trou noir central", "masse mesurée", Statut::Mesure, b.blackHoleText});
+            if (!b.blackHoleText.empty()) {
+                const int bhOrig = sim.bhOriginOf ? sim.bhOriginOf(f) : (b.blackHole >= 0 ? 1 : 0);
+                if (bhOrig == 3)
+                    out.push_back({"Trou noir central", "masse estimée (modèle)", Statut::Modele, b.blackHoleText});
+                else if (bhOrig == 2)
+                    out.push_back({"Trou noir central", "borne supérieure (non détecté)", Statut::Publie, b.blackHoleText});
+                else
+                    out.push_back({"Trou noir central", "masse mesurée", Statut::Mesure, b.blackHoleText});
+            }
             break;
         }
         case Kind::Probe: {

@@ -218,9 +218,11 @@ inline void bodyActions(Sim& sim, UiState& ui, int f) {
     if (b.planetsReachLy > 0 && sim.dist > 20.0 * b.planetsReachLy && !sim.flying) {
         if (btn("Voir ses planètes")) sim.flyTo(f, 4.0 * b.planetsReachLy);
     }
-    // Trou noir central de masse mesurée (trous_noirs.h) : vol jusqu'à 40 rayons de Schwarzschild, l'anneau de photons en vue.
-    if (b.blackHole >= 0 && sim.dist > 400.0 * b.blackHoleRsLy && !sim.flying) {
-        if (btn("Voir son trou noir")) sim.flyTo(f, 40.0 * b.blackHoleRsLy);
+    // Trou noir central (trous_noirs.h) : vol jusqu'à 40 r_s si mesuré (1) ou estimé (3) ; jamais sur une borne supérieure (2).
+    const int bhOrig = sim.bhOriginOf ? sim.bhOriginOf(f) : (b.blackHole >= 0 ? 1 : 0);
+    if (bhOrig != 2 && b.blackHole >= 0 && b.blackHoleRsLy > 0.0 && sim.dist > 400.0 * b.blackHoleRsLy && !sim.flying) {
+        const char* bhBtn = (bhOrig == 3) ? "Voir son trou noir (modèle)" : "Voir son trou noir";
+        if (btn(bhBtn)) sim.flyTo(f, 40.0 * b.blackHoleRsLy);
     }
     if (!sim.history.empty()) {
         if (btn(gIcons ? (std::string(ico::kBack) + "  Retour").c_str() : "← Retour")) {
@@ -262,6 +264,9 @@ inline void tabBody(Sim& sim, UiState& ui, const Camera& cam) {
     ImGui::Spacing();
     // L'essentiel d'abord : les chiffres-clés en tuiles (survol : d'où vient chaque chiffre).
     drawKeyFacts(sim, ui, f);
+    if (b.kind == Kind::Galaxy && !b.blackHoleText.empty() && sim.bhOriginOf && sim.bhOriginOf(f) == 2) {
+        smallNote(b.blackHoleText.c_str(), theme::kMesure);
+    }
     ImGui::Spacing();
     if (ficheTout()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
     if (ImGui::CollapsingHeader("Détails, orbite et fiche complète##fiche-det", ficheTout() ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
@@ -517,6 +522,23 @@ inline void tabUniverse(Sim& sim, UiState& ui) {
         ImGui::Spacing();
         drawConstrainedPastSection();
     }
+    if (!sim.galaxyBudgetLines.empty()) {
+        ImGui::Spacing();
+        ImGui::SeparatorText("Vie de la Voie lactée (supernovas & nurseries)");
+        statusChip(ui_outils::Statut::Modele);
+        ImGui::SameLine();
+        smallNote("Flux de Poisson déterministe et nurseries mesurées", theme::kFaint);
+        for (const std::string& gl : sim.galaxyBudgetLines) {
+            const size_t sep = gl.find(" : ");
+            if (sep != std::string::npos) {
+                row(gl.substr(0, sep).c_str(), gl.substr(sep + 3), "modèle", ui.s);
+            } else {
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextColored(theme::v4(theme::kMuted), "%s", gl.c_str());
+                ImGui::PopTextWrapPos();
+            }
+        }
+    }
     if (sim.gaiaDr4.pret() && ImGui::CollapsingHeader("Gaia DR4 (ESA, 2 déc. 2026)##univ-dr4")) {
         const Dr4Summary& s = sim.gaiaDr4.summary;
         if (s.gaiaBinRvAfter > 0)
@@ -736,8 +758,42 @@ inline void panelTestHook(Sim& sim) {
     gBac.lastFocus = sim.focus;
 }
 
+// Étiquettes 3D discrètes des exoplanètes dessinées autour de l'étoile hôte (anti-collision simple).
+inline void drawExoplanetLabels(const Sim& sim, const UiState& ui, const Camera& cam, float w, float h) {
+    if (sim.exoLabels.empty()) return;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    ImFont* font = gFontSmall ? gFontSmall : ImGui::GetFont();
+    const float fontSize = font->FontSize * ImGui::GetIO().FontGlobalScale;
+    const float pad = px(ui, 4);
+    const float dotR = px(ui, 3.0f);
+    std::vector<ImVec4> placed;
+    placed.reserve(sim.exoLabels.size());
+    for (const DrawnExoLabel& ex : sim.exoLabels) {
+        if (ex.name.empty()) continue;
+        ImVec2 pt;
+        const Vec3 worldPos{cam.pos.x + ex.posRel.x, cam.pos.y + ex.posRel.y, cam.pos.z + ex.posRel.z};
+        if (!projectLoose(cam, worldPos, w, h, pt)) continue;
+        if (pt.x < 8.0f || pt.x > w - 8.0f || pt.y < 8.0f || pt.y > h - 8.0f) continue;
+        const ImVec2 ts = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, ex.name.c_str());
+        const float lx = std::clamp(pt.x + dotR + pad, 6.0f, std::max(6.0f, w - ts.x - 6.0f));
+        const float ly = std::clamp(pt.y - ts.y * 0.5f, 6.0f, std::max(6.0f, h - ts.y - 6.0f));
+        const ImVec4 box{lx - 2.0f, ly - 1.0f, lx + ts.x + 2.0f, ly + ts.y + 1.0f};
+        bool collides = false;
+        for (const ImVec4& o : placed) {
+            if (box.x < o.z && box.z > o.x && box.y < o.w && box.w > o.y) { collides = true; break; }
+        }
+        const ImU32 ringCol = (ex.teqK >= 200.0 && ex.teqK <= 340.0) ? IM_COL32(110, 224, 200, 230) : IM_COL32(255, 206, 128, 220);
+        dl->AddCircle(pt, dotR, ringCol, 16, 1.3f * ui.s);
+        if (collides) continue;
+        placed.push_back(box);
+        dl->AddText(font, fontSize, {lx + 1.0f, ly + 1.0f}, IM_COL32(0, 0, 0, 200), ex.name.c_str());
+        dl->AddText(font, fontSize, {lx, ly}, IM_COL32(236, 240, 248, 240), ex.name.c_str());
+    }
+}
+
 inline void drawPanel(Sim& sim, UiState& ui, const Camera& cam, float w, float h, float top, float bottom) {
     panelTestHook(sim);
+    drawExoplanetLabels(sim, ui, cam, w, h);
     if (ui.reqConstrainedPast) {
         ui.reqConstrainedPast = false;
         jumpToConstrainedPast(sim, ui.reqPastGa);

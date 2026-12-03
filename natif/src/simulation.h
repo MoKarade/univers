@@ -223,6 +223,15 @@ struct ExactOrbits {
     }
 };
 
+// Étiquette 3D d'une exoplanète dessinée autour de l'étoile suivie (remplie par fenetre.cpp, affichée par interface_panneau.h).
+struct DrawnExoLabel {
+    std::string name;
+    Vec3 posRel{0, 0, 0};
+    double radiusKm = 0;
+    double teqK = 0;
+    bool radiusEstimated = false;
+};
+
 struct Sim {
     mutable ExactOrbits exact;
     mutable std::vector<int> exactOf;      // rang dans `exact` de chaque astre (-1 : pas une étoile)
@@ -318,6 +327,11 @@ struct Sim {
     double photoWeight = 0;      // (suite) photoNebula : la part de ce poids qui vient d'une nébuleuse autour d'une étoile
     double photoNebula = 0;      // poids des objets qui règlent la pose « photo » (0 à 1) : fond la courbe de l'écran (ecran.frag)
     double metreSat = 0, metreVis = 0, metreMoy = 0;      // dernière mesure de l'image (pose_auto.h), pour les balayages de contrôle
+    // Contrats Vague 2 (remplis par fenetre.cpp, lus par interface_*.h) :
+    std::vector<DrawnExoLabel> exoLabels;
+    std::vector<std::string> galaxyBudgetLines;
+    std::function<int(int)> bhOriginOf;                     // 0 = None, 1 = Measured, 2 = UpperLimit, 3 = Estimated
+    std::function<void(Body&)> attachExoplanetsForBody;     // remplit planetsReachLy / planetLines au clic sur une étoile du catalogue
     double autoPose = 1;      // pose automatique contre la saturation (pose_auto.h) : 1 = aucune baisse
     double galaxyPose = 1;    // pose propre aux galaxies aux grandes échelles (galaxies_pose.h) : 1 = la même que les étoiles
     // Gaz ionisé de la Voie lactée (régions HII de voie_lactee.bin) montré par-dessus les étoiles (Marc, 20/11/2026 soir :
@@ -1105,18 +1119,18 @@ struct Sim {
     // Facteur d'échelle de l'univers avec lequel les galaxies sont dessinées (posé par la fenêtre avec la table des distances,
     // galaxies.h setCosmology) ; 0 : pas de dessin, calculé ici à la date montrée.
     double galaxyScale = 0;
-    // Galaxie placée par sa mesure d'aujourd'hui puis l'expansion seule (au-delà de 10 Mal, hors calcul de la rencontre).
+    // Galaxie placée par sa mesure d'aujourd'hui puis l'expansion seule (au-delà de 4,5 Mal, hors Groupe local lié).
     bool expandsOnly(int i) const {
         const Body& b = bodies[static_cast<size_t>(i)];
         const int ref = static_cast<size_t>(i) < replayRef.size() ? replayRef[static_cast<size_t>(i)] : -1;
-        return b.kind == Kind::Galaxy && ref == -1 && CentresReference::indexOf(b.name) < 0 && std::sqrt(dot(b.fixedPos, b.fixedPos)) > 1.0e7;
+        return b.kind == Kind::Galaxy && ref == -1 && CentresReference::indexOf(b.name) < 0 && std::sqrt(dot(b.fixedPos, b.fixedPos)) > 4.5e6;
     }
-    // Rayon de ce qui est dessiné pour l'astre i (années-lumière) : disque d'une planète ou d'une étoile, forme d'une galaxie
-    // (agrandie comme son dessin par le facteur d'échelle), nuage d'une naine. Sert au clic et à « vu de près ».
+    // Rayon physique de ce qui est dessiné pour l'astre i (années-lumière) : disque d'une planète ou d'une étoile, forme d'une
+    // galaxie (taille physique fixe, liée gravitationnellement : ne s'étire pas avec a(t)), nuage d'une naine.
     double drawnRadiusLy(int i) const {
         const Body& b = bodies[static_cast<size_t>(i)];
         double r = b.radiusKm / kLyInKm;
-        if (b.kind == Kind::Galaxy) r = std::max({r, b.drawnRadiusLy * (galaxyScale > 0 && !b.nebula ? galaxyScale : 1.0), b.shapeRadiusLy});
+        if (b.kind == Kind::Galaxy) r = std::max({r, b.drawnRadiusLy, b.shapeRadiusLy});
         return r;
     }
     void refreshGalaxies() {
@@ -1181,9 +1195,9 @@ struct Sim {
                 continue;
             }
             const int ref = i < replayRef.size() ? replayRef[i] : -1;
-            if (ref == -1 && dot(b.fixedPos, b.fixedPos) > 1.0e14) {
-                // au-delà de 10 Mal, sans mouvement calculé à part : place mesurée × facteur d'échelle, sans le déplacement du
-                // Soleil dans la Galaxie, exactement comme leur dessin (galaxies.vert, galaxies_formes.h), à toute date
+            if (ref == -1 && dot(b.fixedPos, b.fixedPos) > 4.5e6 * 4.5e6) {
+                // au-delà de 4,5 Mal (hors Groupe local lié), sans mouvement calculé à part : place mesurée × facteur d'échelle,
+                // sans le déplacement du Soleil dans la Galaxie, exactement comme leur dessin (galaxies.vert, galaxies_formes.h)
                 galPos[i] = {b.fixedPos.x * scale, b.fixedPos.y * scale, b.fixedPos.z * scale};
                 galValid[i] = 1;
                 continue;
@@ -1320,9 +1334,15 @@ struct Sim {
         if (b.kind == Kind::Asteroid) arrive = 0.05 * kAuInLy;                // astéroïde (un point) : on voit ses voisins de la ceinture
         if (b.kind == Kind::Probe) arrive = 3.0e6 / kLyInKm;                  // sonde (un point) : on voit son voisinage, à 3 millions de km
         double d = std::clamp(std::min(from, arrive), minDist(i), kMaxDist);
-        // Étoile (rayon non lu ici) : jamais plus près que 50 UA en arrivant, même en venant de plus près (audit B2 :
-        // une recherche « Sirius » depuis la Terre arrivait à 28 000 km du centre de l'étoile, dans l'étoile).
-        if (b.kind == Kind::Star) d = std::max(d, 50.0 * kAuInLy);
+        // Étoile : si elle possède des exoplanètes connues, arriver à une distance qui montre immédiatement son système
+        // planétaire et sa zone habitable ; sinon jamais plus près que 50 UA en arrivant (audit B2).
+        if (b.kind == Kind::Star) {
+            if (b.planetsReachLy > 0.0) {
+                d = std::max(std::clamp(10.0 * b.planetsReachLy, 12.0 * (b.radiusKm / kLyInKm), 0.05), minDist(i));
+            } else {
+                d = std::max(d, 50.0 * kAuInLy);
+            }
+        }
         if (b.kind == Kind::Galaxy) d = std::max(d, 3.0e5);                  // une galaxie se regarde de loin
         if (b.kind == Kind::Galaxy && b.structure) d = std::max(d, 1.5 * arrivee::structureSizeLy(b.natureText));
         if (b.kind == Kind::Galaxy && b.cluster) d = std::max(d, 2.0e7);      // un amas (quelques Mpc) : vu entier avec ses galaxies      // audit B3 : la structure entière dans le champ
@@ -1444,8 +1464,9 @@ struct Sim {
     std::string lostName;      // astre suivi qui n'a plus de position à cette date (dit en bas de l'écran tant qu'on reste sur le repli)
     int lostFallback = -1;     // astre de repli choisi à ce moment
     double minDist(int i) const {      // on s'arrête un peu au-dessus de la surface (1,25 rayon du centre)
-        if (bodies[static_cast<size_t>(i)].kind == Kind::Galaxy && bodies[static_cast<size_t>(i)].blackHole >= 0)
-            return 3.0 * bodies[static_cast<size_t>(i)].blackHoleRsLy;      // on peut descendre jusqu'à son trou noir central
+        if (bodies[static_cast<size_t>(i)].kind == Kind::Galaxy && bodies[static_cast<size_t>(i)].blackHole >= 0 &&
+            bodies[static_cast<size_t>(i)].blackHoleRsLy > 0.0)
+            return 3.0 * bodies[static_cast<size_t>(i)].blackHoleRsLy;      // on peut descendre jusqu'à son trou noir central (mesuré ou estimé)
         if (bodies[static_cast<size_t>(i)].kind == Kind::Galaxy) return bodies[static_cast<size_t>(i)].shapeRadiusLy > 0 ? std::min(1.0e3, bodies[static_cast<size_t>(i)].shapeRadiusLy) : 1.0e3;
         if (bodies[static_cast<size_t>(i)].kind == Kind::Hole) return 6.0 * bodies[static_cast<size_t>(i)].massSun * 1476.6250 / kLyInMeters;      // dernière orbite stable
         if (bodies[static_cast<size_t>(i)].kind == Kind::Probe || bodies[static_cast<size_t>(i)].kind == Kind::Asteroid) return 1.0e-10;      // environ 1 000 km
@@ -1527,6 +1548,10 @@ struct Sim {
         b.emptySlot = false;
         b.bv = stars->bv()[k];
         b.radiusKm = rayon_etoile::rayonKm(stars->mag()[k], b.bv);
+        if (b.radiusKm <= 0.0) b.radiusKm = rayon_etoile::rayonKmFallback(stars->mag()[k], b.bv);
+        b.planetsReachLy = 0.0;
+        b.planetLines.clear();
+        if (attachExoplanetsForBody) attachExoplanetsForBody(b);
         // trois parties du fichier d'étoiles (etoiles.json) : catalogue principal, 200 000 étoiles Gaia, puis les autres
         const char* from = k < 58967 ? "catalogue principal (Hipparcos et Gaia)" : k < 258967 ? "Gaia DR3, 200 000 étoiles les plus brillantes"
                                                                                   : "Gaia DR3";
@@ -1559,13 +1584,13 @@ struct Sim {
             }
             b.bv = 0.5 * (lo + hi);
         }
-        b.radiusKm = hit.teffK > 0 ? rayon_etoile::rayonKm(hit.absMagG, b.bv) : 0.0;
+        b.radiusKm = rayon_etoile::rayonKmGaia(hit.absMagG, hit.teffK);
         const std::string jeu = setB ? "gaia_b.bin, distance à 10-20 % près" : "gaia.bin, distance à mieux que 10 %";
         b.name = "Étoile Gaia n° " + std::to_string(hit.index) + (setB ? " (jeu B)" : "");
         b.natureText = "étoile sans nom propre, Gaia DR3 (" + jeu + ") ; magnitude absolue G " + std::to_string(hit.absMagG).substr(0, 5) +
                        (hit.flags & 1 ? " ; vitesse radiale mesurée" : " ; sans vitesse radiale (comptée nulle)") +
                        " ; place en ligne droite depuis la mesure, à 100 000 ans au plus d'aujourd'hui" +
-                       (hit.teffK > 0 ? " ; rayon calculé d'après G et la couleur (approché : G n'est pas V)" : "");
+                       (hit.teffK > 0 ? " ; rayon calculé d'après M_G et T_eff (Andrae 2018)" : " ; rayon estimé (repli T_eff = 5 000 K)");
         return gaiaStarBody;
     }
 

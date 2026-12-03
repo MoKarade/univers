@@ -387,6 +387,10 @@ inline Etat Vie::etat(double a) const {
         const double mdot = m0 * kMsunG / (kAccretionAns * kAnSec);
         s.lum = kGcgs * s.masse * kMsunG * mdot / (s.rayon * kRsunKm * 1e5) / kLsunErgS;
         s.teff = rayon_etoile::kTsoleil * std::pow(s.lum / (s.rayon * s.rayon), 0.25);
+        // Classe 0/I : le cœur dense obscurcit fortement le visible (A_V ~ 20 -> 0 à l'émergence ; brille en IR lointain).
+        s.magV = magV(s.lum, s.teff) + 20.0 * std::clamp(1.0 - f, 0.0, 1.0);
+        s.bv = bvDeT(s.teff);
+        return s;
     } else if (a <= ageFin()) {
         const double e = eepA(a);
         const size_t n = age.size();
@@ -604,7 +608,9 @@ inline Vie vieEtoile(const Grille& g, bool soleil, double absMagV, double bv, do
     if (rayon_etoile::rayonKm(absMagV, bv) <= 0) return {};
     const double t = teffPubliee > 0 ? teffPubliee : rayon_etoile::temperatureBv(bv);
     const double l = std::pow(10.0, -0.4 * (absMagV + bcV(t) - rayon_etoile::kMbolSoleil));
-    const double r = std::sqrt(l) * (rayon_etoile::kTsoleil / t) * (rayon_etoile::kTsoleil / t) * kRsunKm;
+    // Naines M (Mamajek 2022) : garder exactement le même rayon mesuré que rayon_etoile::rayonKm (évite l'écart ×2 sur Proxima).
+    const bool naineM = teffPubliee <= 0 && bv > 1.3 && absMagV >= rayon_etoile::kNainesMv[0];
+    const double rSun = naineM ? rayon_etoile::rayonNaineM(absMagV) : std::sqrt(l) * (rayon_etoile::kTsoleil / t) * (rayon_etoile::kTsoleil / t);
     const Placement p = placer(g, std::log10(l), std::log10(t));
     if (!p.ok) return {};
     Vie v = vieDe(g, p.m0);
@@ -616,7 +622,7 @@ inline Vie vieEtoile(const Grille& g, bool soleil, double absMagV, double bv, do
     v.finHaut = p.finHaut;
     v.lumMes = l;
     v.teffMes = t;
-    v.rayonMes = r / kRsunKm;
+    v.rayonMes = rSun;
     v.calculerDebuts();
     return v;
 }
@@ -644,7 +650,8 @@ inline Vu vuA(const Vie& v, double ansDepuisAujourdhui) {
     const double fR = calee ? v.rayonMes / now.rayon : 1.0, fT = calee ? v.teffMes / now.teff : 1.0, fL = calee ? v.lumMes / now.lum : 1.0;
     o.rayonKm = s.rayon * kRsunKm * fR;
     o.teff = s.teff * fT;
-    o.magV = s.lum > 0 && o.teff > 0 ? magV(s.lum * fL, o.teff) : s.magV;
+    const double extEnfouie = (s.etape == Etape::Enfouie) ? 20.0 * std::clamp(-s.age / kAccretionAns, 0.0, 1.0) : 0.0;
+    o.magV = s.lum > 0 && o.teff > 0 ? magV(s.lum * fL, o.teff) + extEnfouie : s.magV;
     o.bv = o.teff > 0 ? bvDeT(o.teff) : s.bv;
     return o;
 }
