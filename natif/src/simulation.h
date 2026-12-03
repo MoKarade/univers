@@ -255,6 +255,7 @@ struct Sim {
     chaos::Run chaosRun;      // orbite de la Terre au-delà de 10 millions d'années (calcul du chaos, chaos.h)
     const phys::SystemeSolaire* outer = nullptr;      // calcul du système solaire hors de la plage de la NASA (bibliothèque univers_physique) ; nul tant qu'il n'est pas prêt
     int focus = 0;
+    int milkyWayCentre = -1;             // indice du « Centre de la Voie lactée » (posé par fenetre.cpp pour le pivot galactique)
     double years = kStartYears;          // années juliennes depuis J2000,0
     int rate = 2;
     // Vitesse libre choisie au curseur (Marc, 18/11/2026 : « mettre ce que je veux comme temps par seconde »), en années par
@@ -1310,6 +1311,21 @@ struct Sim {
         double dist, yaw, pitch;
     };
     std::vector<View> history;      // vues précédentes, pour « Retour »
+    // Navigation hybride fluide : inertie douce (orbite/zoom) + vol libre WASD/ZQSD dans le repère caméra.
+    double yawVel = 0.0, pitchVel = 0.0, zoomLogVel = 0.0;
+    Vec3 freeOffset{0.0, 0.0, 0.0};
+    Vec3 freeVel{0.0, 0.0, 0.0};
+    bool freeFly = false;
+
+    void clearFreeFly() {
+        freeOffset = {0.0, 0.0, 0.0};
+        freeVel = {0.0, 0.0, 0.0};
+        freeFly = false;
+    }
+    void stopInertia() {
+        yawVel = pitchVel = zoomLogVel = 0.0;
+        freeVel = {0.0, 0.0, 0.0};
+    }
 
     static double ease(double s) { return s * s * s * (s * (s * 6.0 - 15.0) + 10.0); }      // départ et arrivée en douceur
     // Point visé à l'instant présent (pendant un vol : entre l'ancien astre et le nouveau).
@@ -1320,7 +1336,16 @@ struct Sim {
         return {flyFrom.x + (to.x - flyFrom.x) * e, flyFrom.y + (to.y - flyFrom.y) * e, flyFrom.z + (to.z - flyFrom.z) * e};
     }
     Camera camera(double aspect) const {
-        const Vec3 t = target();
+        Vec3 t = target();
+        // À l'échelle galactique (dist > 4 000 al) en suivant le Soleil (focus == 0), faire glisser doucement le pivot
+        // vers le Centre de la Voie lactée : la Galaxie reste centrée et immobile pendant que le Soleil tourne autour.
+        if (!flying && focus == 0 && dist > 4000.0 && milkyWayCentre >= 0 && visible(milkyWayCentre)) {
+            const double u = std::clamp((dist - 4000.0) / (15000.0 - 4000.0), 0.0, 1.0);
+            const double w = u * u * (3.0 - 2.0 * u);
+            const Vec3 mw = position(milkyWayCentre);
+            t = {t.x + (mw.x - t.x) * w, t.y + (mw.y - t.y) * w, t.z + (mw.z - t.z) * w};
+        }
+        t = {t.x + freeOffset.x, t.y + freeOffset.y, t.z + freeOffset.z};
         const Vec3 dir{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
         return lookAt({t.x + dist * dir.x, t.y + dist * dir.y, t.z + dist * dir.z}, t, fovDeg, aspect);
     }
@@ -1362,7 +1387,10 @@ struct Sim {
         if (i < 0 || i >= static_cast<int>(bodies.size()) || !visible(i)) return;
         lostName.clear();
         remember();
-        flyFrom = target();
+        const Vec3 curTarget = target();
+        flyFrom = {curTarget.x + freeOffset.x, curTarget.y + freeOffset.y, curTarget.z + freeOffset.z};
+        clearFreeFly();
+        stopInertia();
         flyFromDist = dist;
         focus = i;
         flyToDist = toDist > 0 ? std::clamp(toDist, minDist(i), kMaxDist) : arriveDist(i, dist);
@@ -1379,7 +1407,10 @@ struct Sim {
         const View v = history.back();
         history.pop_back();
         if (!visible(v.focus)) return;
-        flyFrom = target();
+        const Vec3 curTarget = target();
+        flyFrom = {curTarget.x + freeOffset.x, curTarget.y + freeOffset.y, curTarget.z + freeOffset.z};
+        clearFreeFly();
+        stopInertia();
         flyFromDist = dist;
         focus = v.focus;
         flyToDist = v.dist;
@@ -1495,6 +1526,72 @@ struct Sim {
     void orbit(double dx, double dy) {
         yaw -= dx * 0.005;
         pitch = std::clamp(pitch + dy * 0.005, -1.55, 1.55);
+    }
+    // Orbite et zoom interactifs avec inertie douce (réponse immédiate + léger élan amorti par stepNavigation).
+    void orbitSmooth(double dx, double dy, double dt) {
+        if (dx == 0.0 && dy == 0.0) return;
+        const double dtSafe = std::clamp(dt, 1.0 / 240.0, 0.05);
+        yaw -= dx * 0.0038;
+        pitch = std::clamp(pitch + dy * 0.0038, -1.55, 1.55);
+        const double vy = std::clamp(-dx * 0.0012 / dtSafe, -6.0, 6.0);
+        const double vp = std::clamp(dy * 0.0012 / dtSafe, -6.0, 6.0);
+        yawVel = 0.55 * yawVel + 0.45 * vy;
+        pitchVel = 0.55 * pitchVel + 0.45 * vp;
+    }
+    void zoomSmooth(double notches) {
+        if (notches == 0.0) return;
+        const double logStep = notches * std::log(0.8);
+        if (flying) {
+            flyToDist = std::clamp(flyToDist * std::exp(logStep), minDist(focus), kMaxDist);
+            return;
+        }
+        dist = std::clamp(dist * std::exp(0.45 * logStep), minDist(focus), kMaxDist);
+        zoomLogVel = std::clamp(zoomLogVel + 0.55 * logStep / 0.11, -14.0, 14.0);
+    }
+    void moveFree(double fwdInput, double rightInput, double upInput, double dt, bool fast) {
+        if (fwdInput == 0.0 && rightInput == 0.0 && upInput == 0.0) return;
+        const double dtNav = std::clamp(dt, 1.0 / 240.0, 0.1);
+        const Vec3 dir{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)};
+        const Vec3 fwd{-dir.x, -dir.y, -dir.z};
+        const Vec3 right = unit(cross(fwd, {0.0, 0.0, 1.0}));
+        const Vec3 up = cross(right, fwd);
+        Vec3 wish{fwd.x * fwdInput + right.x * rightInput + up.x * upInput,
+                  fwd.y * fwdInput + right.y * rightInput + up.y * upInput,
+                  fwd.z * fwdInput + right.z * rightInput + up.z * upInput};
+        const double wn = std::sqrt(dot(wish, wish));
+        if (wn > 1.0) wish = {wish.x / wn, wish.y / wn, wish.z / wn};
+        const double speed = std::max(dist, minDist(focus)) * (fast ? 2.4 : 0.85);
+        const double alpha = 1.0 - std::exp(-dtNav / 0.11);
+        freeVel = {freeVel.x + (wish.x * speed - freeVel.x) * alpha,
+                   freeVel.y + (wish.y * speed - freeVel.y) * alpha,
+                   freeVel.z + (wish.z * speed - freeVel.z) * alpha};
+        freeFly = true;
+        flying = false;
+        touched = true;
+    }
+    void stepNavigation(double dt) {
+        const double dtNav = std::clamp(dt, 0.0, 0.1);
+        if (dtNav <= 0.0) return;
+        const double damp = std::exp(-dtNav / 0.11);
+        if (std::fabs(yawVel) > 1e-6 || std::fabs(pitchVel) > 1e-6) {
+            yaw += yawVel * dtNav;
+            pitch = std::clamp(pitch + pitchVel * dtNav, -1.55, 1.55);
+            yawVel *= damp;
+            pitchVel *= damp;
+            if (std::fabs(yawVel) < 1e-5) yawVel = 0.0;
+            if (std::fabs(pitchVel) < 1e-5) pitchVel = 0.0;
+        }
+        if (!flying && std::fabs(zoomLogVel) > 1e-6) {
+            dist = std::clamp(dist * std::exp(zoomLogVel * dtNav), minDist(focus), kMaxDist);
+            zoomLogVel *= damp;
+            if (std::fabs(zoomLogVel) < 1e-4) zoomLogVel = 0.0;
+        }
+        if (dot(freeVel, freeVel) > 0.0) {
+            freeOffset = {freeOffset.x + freeVel.x * dtNav, freeOffset.y + freeVel.y * dtNav, freeOffset.z + freeVel.z * dtNav};
+            freeVel = {freeVel.x * damp, freeVel.y * damp, freeVel.z * damp};
+            const double eps = std::max(dist, 1e-10) * 1e-5;
+            if (dot(freeVel, freeVel) < eps * eps) freeVel = {0.0, 0.0, 0.0};
+        }
     }
     // Suivre l'astre i tout de suite, sans vol (départ du programme, contrôles).
     // ---------------------------------------------------------------- étoile désignée au clic
@@ -1649,6 +1746,8 @@ struct Sim {
     void follow(int i) {
         if (!visible(i)) return;
         flying = false;
+        clearFreeFly();
+        stopInertia();
         dist = arriveDist(i, dist);
         focus = i;
     }

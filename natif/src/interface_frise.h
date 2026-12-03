@@ -86,15 +86,17 @@ inline void drawFrise(Sim& sim, UiState& ui, float h, float height) {
     struct Tick { double dt; const char* label; };
     const Tick ticks[] = {{-1e9, "−1 Ga"}, {-1e6, "−1 Ma"}, {-1e3, "−1000 ans"}, {0, "aujourd'hui"}, {1e3, "+1000 ans"}, {1e6, "+1 Ma"}, {1e9, "+1 Ga"}, {1e10, "+10 Ga"}};
     const float tickY = g.y1 + px(ui, 3);
+    ImFont* tickF = gFontSmall ? gFontSmall : ImGui::GetFont();
+    const float tickFs = std::min(tickF->FontSize * ImGui::GetIO().FontGlobalScale, ImGui::GetFontSize() * 0.82f);
     float lastRight = -1e9f;
     for (const Tick& t : ticks) {
         if (t.dt < sim.minYears() - kStartYears - 1 || t.dt > sim.maxYears() - kStartYears + 1) continue;
         const float x = xSim(t.dt);
         dl->AddLine({x, g.y0}, {x, g.y1}, IM_COL32(150, 165, 200, 160));
-        const float tw = ImGui::CalcTextSize(t.label).x;
+        const float tw = tickF->CalcTextSizeA(tickFs, FLT_MAX, 0.0f, t.label).x;
         const float tx = std::clamp(x - tw * 0.5f, g.bL, g.bR - tw);
         if (tx < lastRight + px(ui, 8)) continue;      // pas de nom posé sur le précédent
-        dl->AddText({tx, tickY}, t.dt == 0 ? kAccent : IM_COL32(150, 160, 180, 200), t.label);
+        dl->AddText(tickF, tickFs, {tx, tickY}, t.dt == 0 ? kAccent : IM_COL32(150, 160, 180, 200), t.label);
         lastRight = tx + tw;
     }
     // Époques : un point sur la frise, son nom au survol.
@@ -268,13 +270,15 @@ inline void drawCompactTimeDock(Sim& sim, UiState& ui, float left, float right, 
         ui.openDate = false;
     }
 
-    // Ligne 2 : mini-frise cosmologique compacte (histoire + temps simulé sur 12 px + repères).
+    // Ligne 2 : mini-frise cosmologique compacte (histoire + temps simulé sur 10 px + repères calibrés).
     {
         const ImVec2 o = ImGui::GetCursorScreenPos();
         const float W = std::max(px(ui, 260), ImGui::GetContentRegionAvail().x);
         const float barH = px(ui, 10);
-        const float tickH = gFontSmall ? gFontSmall->FontSize : ImGui::GetFontSize() * 0.85f;
-        const float stripH = barH + tickH + px(ui, 4);
+        ImFont* smallF = gFontSmall ? gFontSmall : ImGui::GetFont();
+        const float tickFs = std::min(smallF->FontSize * ImGui::GetIO().FontGlobalScale, ImGui::GetFontSize() * 0.78f);
+        const float tickGap = px(ui, 4);
+        const float stripH = barH + tickGap + tickFs + px(ui, 2);
         ImGui::InvisibleButton("##mini-frise", {W, stripH});
         const bool hov = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -284,7 +288,7 @@ inline void drawCompactTimeDock(Sim& sim, UiState& ui, float left, float right, 
         g.y0 = o.y + px(ui, 2);
         g.y1 = g.y0 + barH;
         g.aL = g.x0;
-        g.aR = g.x0 + W * 0.25f;
+        g.aR = g.x0 + W * 0.24f;
         g.bL = g.aR + px(ui, 10);
         g.bR = g.x1;
         const double histEnd = std::max(ageYears + (sim.minYears() - kStartYears), 1.0);
@@ -305,21 +309,22 @@ inline void drawCompactTimeDock(Sim& sim, UiState& ui, float left, float right, 
         }
         dl->AddRectFilled({g.bL, g.y0}, {g.bR, g.y1}, IM_COL32(36, 52, 86, 225), px(ui, 3));
         struct Tick { double dt; const char* label; };
-        const Tick ticks[] = {{-1e9, "−1 Ga"}, {-1e6, "−1 Ma"}, {0, "maint."}, {1e6, "+1 Ma"}, {1e9, "+1 Ga"}, {1e10, "+10 Ga"}};
-        const float tickY = g.y1 + px(ui, 2);
-        ImFont* smallF = gFontSmall ? gFontSmall : ImGui::GetFont();
-        float lastRight = -1e9f;
+        const Tick ticks[] = {{-1e9, "−1 Ga"}, {0, "maint."}, {1e6, "+1 Ma"}, {5e9, "+5 Ga"}};
+        const float tickY = g.y1 + tickGap;
+        const float bbW = smallF->CalcTextSizeA(tickFs, FLT_MAX, 0.0f, "Big Bang").x;
+        const float bbX = g.aL;
+        dl->AddText(smallF, tickFs, {bbX, tickY}, theme::kFaint, "Big Bang");
+        float lastRight = bbX + bbW;
         for (const Tick& t : ticks) {
             if (t.dt < sim.minYears() - kStartYears - 1 || t.dt > sim.maxYears() - kStartYears + 1) continue;
             const float x = xSim(t.dt);
             dl->AddLine({x, g.y0}, {x, g.y1}, IM_COL32(150, 168, 204, 140));
-            const float tw = smallF->CalcTextSizeA(smallF->FontSize, FLT_MAX, 0.0f, t.label).x;
+            const float tw = smallF->CalcTextSizeA(tickFs, FLT_MAX, 0.0f, t.label).x;
             const float tx = std::clamp(x - tw * 0.5f, g.bL, g.bR - tw);
-            if (tx < lastRight + px(ui, 6)) continue;
-            dl->AddText(smallF, smallF->FontSize, {tx, tickY}, t.dt == 0 ? kAccent : theme::kFaint, t.label);
+            if (tx < lastRight + px(ui, 8)) continue;
+            dl->AddText(smallF, tickFs, {tx, tickY}, t.dt == 0 ? kAccent : theme::kFaint, t.label);
             lastRight = tx + tw;
         }
-        dl->AddText(smallF, smallF->FontSize, {g.aL, tickY}, theme::kFaint, "Big Bang");
 
         int hovEpoch = -1;
         const ImVec2 mouse = ImGui::GetIO().MousePos;

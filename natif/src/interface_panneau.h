@@ -670,33 +670,47 @@ inline void tabSettings(Sim& sim, UiState& ui) {
 // ---------------------------------------------------------------- panneau et colonne
 
 inline void drawObjectOrbit(Sim& sim, UiState& ui, const Camera& cam, float w, float h) {
+    if (ui.orbitSyncFromUi) {
+        gBac.showOrbit = ui.showOrbit;
+        ui.orbitSyncFromUi = false;
+    } else {
+        ui.showOrbit = gBac.showOrbit;
+    }
     if (!gBac.showOrbit) return;
     const Body& b = sim.bodies[static_cast<size_t>(sim.focus)];
     if (b.kind == Kind::Planet) return;      // déjà tracée par drawOrbits
     gBac.track.update(sim, gBac.sandbox, ImGui::IsMouseDown(ImGuiMouseButton_Left) && ImGui::IsAnyItemActive());
     const ObjectTrack& tr = gBac.track;
     if (tr.kind < 0 || tr.g.size() < 2) return;
-    // Une orbite autour de la Galaxie (des dizaines de milliers d'al) n'est tracée que vue d'assez loin : de près, elle
-    // traverserait l'écran comme une droite. Même règle pour le chemin d'une galaxie.
-    if ((tr.kind == 0 && sim.dist < 300.0) || (tr.kind == 1 && sim.dist < 2.0e5)) return;
+    // Orbite galactique du Soleil/étoiles (tr.kind == 0) : jamais en grosses boucles jaunes sur la Voie lactée !
+    // Affichée uniquement si les détails sont activés (ou sous 5 000 al), en 1 seul tour doux et très discret (alpha 0,20).
+    if (tr.kind == 0 && (sim.dist < 300.0 || (sim.dist > 5000.0 && !ui.details))) return;
+    if (tr.kind == 1 && sim.dist < 2.0e5) return;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const bool singleLoop = (tr.kind == 0);
+    const double halfPeriodY = 1.15e8;      // ~1 seul tour galactique centré sur la date courante (évite les 3 boucles superposées)
+    const float strokeW = singleLoop ? 1.0f * ui.s : 1.2f * ui.s;
     auto draw = [&](const std::vector<phys::Vec3>& pts, ImU32 col, bool dashed) {
         ImVec2 prev;
         bool hasPrev = false;
         for (size_t i = 0; i < pts.size(); ++i) {
+            if (singleLoop && tr.t.size() == pts.size() && std::fabs(tr.t[i] - sim.years) > halfPeriodY) {
+                hasPrev = false;
+                continue;
+            }
             ImVec2 at;
             const bool ok = projectLoose(cam, tr.world(sim, pts[i]), w, h, at);
             // Le passé en plus pâle que l'avenir : on voit d'où l'astre vient et où il va.
             const bool past = tr.t.size() == pts.size() && tr.t[i] < sim.years;
-            const ImU32 c = past ? (col & 0x00FFFFFF) | (static_cast<ImU32>(((col >> 24) & 0xFF) * 0.45f) << 24) : col;
-            if (ok && hasPrev && !(dashed && (i / 6) % 2)) dl->AddLine(prev, at, c, 1.4f * ui.s);
+            const ImU32 c = past ? (col & 0x00FFFFFF) | (static_cast<ImU32>(((col >> 24) & 0xFF) * 0.50f) << 24) : col;
+            if (ok && hasPrev && !(dashed && (i / 6) % 2)) dl->AddLine(prev, at, c, strokeW);
             prev = at;
             hasPrev = ok;
         }
     };
     gBac.track.prepareFrame(sim);
-    if (tr.hasWhatIf) draw(tr.gWhatIf, kWhatIf, true);
-    draw(tr.g, theme::alpha(theme::kAccent, 0.67f), false);
+    if (tr.hasWhatIf) draw(tr.gWhatIf, singleLoop ? theme::alpha(kWhatIf, 0.25f) : theme::alpha(kWhatIf, 0.45f), true);
+    draw(tr.g, theme::alpha(theme::kAccent, singleLoop ? 0.20f : 0.42f), false);
 }
 
 // Colonne discrète des trois onglets, sur le bord droit, quand le panneau est fermé.
@@ -821,9 +835,10 @@ inline void drawPanel(Sim& sim, UiState& ui, const Camera& cam, float w, float h
         drawRail(ui, w, h, flags | ImGuiWindowFlags_AlwaysAutoResize);
         return;
     }
-    const float pw = std::min(px(ui, 300), w * 0.34f);
+    const float pw = std::min(px(ui, 316), w * 0.34f);
     ImGui::SetNextWindowPos({w - px(ui, 12), top}, 0, {1, 0});
     ImGui::SetNextWindowSize({pw, std::max(px(ui, 200), bottom - top)});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 13), px(ui, 10)});
     ImGui::Begin("panneau", nullptr, flags);
     cardShadow();
     gBac.panelLeft = ImGui::GetWindowPos().x;
@@ -861,6 +876,7 @@ inline void drawPanel(Sim& sim, UiState& ui, const Camera& cam, float w, float h
     else tabSettings(sim, ui);
     ImGui::EndChild();
     ImGui::End();
+    ImGui::PopStyleVar();
 }
 
 }  // namespace univers

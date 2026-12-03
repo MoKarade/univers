@@ -57,6 +57,12 @@ inline std::string frDuration(double s) {
 
 inline int runningTasks(const Sim& sim) {
     int n = 0;
+    for (const TaskProgress& t : sim.tasks) n += (!t.finished && !t.stale);
+    return n;
+}
+
+inline int unfinishedTasks(const Sim& sim) {
+    int n = 0;
     for (const TaskProgress& t : sim.tasks) n += !t.finished;
     return n;
 }
@@ -109,38 +115,48 @@ inline void tasksTable(const Sim& sim) {
 
 inline void drawHow(const Sim& sim, UiState& ui, float w, ImGuiWindowFlags fixed) {
     if (sim.calcStates.empty() && sim.tasks.empty()) return;
-    if (!ui.details && runningTasks(sim) == 0 && !ui.howOpen && !ui.tasksOpen) return;      // minimaliste : rien à montrer
-    // Sous la complétude, en haut à droite.
-    const float y = ui.completenessBottom + px(ui, 8);
-    ImGui::SetNextWindowPos({w - px(ui, 16), y}, 0, {1, 0});
-    ImGui::SetNextWindowSizeConstraints({ui.completenessW, 0}, {std::max(ui.completenessW, px(ui, 200)), FLT_MAX});      // même largeur que la carte du dessus
-    ImGui::Begin("methode-ligne", nullptr, fixed);
-    cardShadow();
-    if (!sim.calcStates.empty() && ui.details) {      // minimaliste : « comment c'est obtenu » seulement avec les détails
-        bool warn = false;
-        const std::string line = howSummary(sim, warn) + " (clic : détail)";
-        if (warn) ImGui::PushStyleColor(ImGuiCol_Text, howColor(CalcMode::Approx));
-        if (ImGui::Selectable(line.c_str(), ui.howOpen)) ui.howOpen = !ui.howOpen;
-        if (warn) ImGui::PopStyleColor();
-    }
-    // Calculs de fond : une ligne et la barre de la tâche la moins avancée, tant qu'une tâche tourne.
-    const int running = runningTasks(sim);
-    if (running > 0) {
-        const TaskProgress* slow = nullptr;
-        for (const TaskProgress& t : sim.tasks)
-            if (!t.finished && (!slow || t.percent < slow->percent)) slow = &t;
-        const std::string line = ui.details ? "Calculs de fond en cours : " + std::to_string(running) + " (clic : où ça en est)"
-                                            : "Calculs en cours : " + std::to_string(running);
-        if (ImGui::Selectable(line.c_str(), ui.tasksOpen)) ui.tasksOpen = !ui.tasksOpen;
-        if (slow && slow->total > 0) {
-            const std::string over = slow->name + " : " + frInt(slow->percent) + " %";
-            ImGui::ProgressBar(static_cast<float>(slow->percent / 100.0), {-1.0f, ui.details ? ImGui::GetFontSize() * 0.9f : px(ui, 6)}, ui.details ? over.c_str() : "");
-            if (!ui.details && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", over.c_str());
+    const int activeRunning = runningTasks(sim);
+    // Micro-pastille discrète uniquement si un calcul réellement actif (non figé) tourne, ou si l'utilisateur ouvre le détail.
+    const bool showBadge = ui.details || activeRunning > 0;
+    if (!showBadge && !ui.howOpen && !ui.tasksOpen) return;
+    if (showBadge) {
+        const float y = ui.completenessBottom + px(ui, 6);
+        ImGui::SetNextWindowPos({w - px(ui, 12), y}, 0, {1, 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {px(ui, 8), px(ui, 4)});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, px(ui, 12));
+        ImGui::Begin("methode-ligne", nullptr, fixed);
+        cardShadow();
+        ImGui::PushFont(gFontSmall ? gFontSmall : ImGui::GetFont());
+        if (!sim.calcStates.empty() && ui.details) {
+            bool warn = false;
+            const std::string line = howSummary(sim, warn) + " (clic : détail)";
+            if (warn) ImGui::PushStyleColor(ImGuiCol_Text, howColor(CalcMode::Approx));
+            if (ImGui::Selectable(line.c_str(), ui.howOpen)) ui.howOpen = !ui.howOpen;
+            if (warn) ImGui::PopStyleColor();
         }
+        if (activeRunning > 0) {
+            const TaskProgress* slow = nullptr;
+            for (const TaskProgress& t : sim.tasks)
+                if (!t.finished && !t.stale && (!slow || t.percent < slow->percent)) slow = &t;
+            std::string pill = activeRunning == 1 ? "1 calcul actif" : std::to_string(activeRunning) + " calculs actifs";
+            if (slow && slow->total > 0) pill += " · " + frInt(slow->percent) + " %";
+            const ImVec2 p0 = ImGui::GetCursorScreenPos();
+            const float dotR = px(ui, 3.0f);
+            const float textW = ImGui::CalcTextSize(pill.c_str()).x;
+            if (ImGui::Selectable("##calc-pill", ui.tasksOpen, 0, {textW + px(ui, 16), 0})) ui.tasksOpen = !ui.tasksOpen;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float cy = p0.y + ImGui::GetItemRectSize().y * 0.5f;
+            dl->AddCircleFilled({p0.x + dotR + px(ui, 2), cy}, dotR, theme::kAccent);
+            dl->AddText({p0.x + px(ui, 13), p0.y}, theme::kMuted, pill.c_str());
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s\nClic : voir l'avancement des calculs de fond", slow ? slow->name.c_str() : "Calculs de fond du PC");
+        }
+        ImGui::PopFont();
+        ui.completenessBottom = ImGui::GetWindowPos().y + ImGui::GetWindowHeight();
+        ui.howW = ImGui::GetWindowWidth();
+        ImGui::End();
+        ImGui::PopStyleVar(2);
     }
-    ui.completenessBottom = ImGui::GetWindowPos().y + ImGui::GetWindowHeight();      // la fiche se place en dessous
-    ui.howW = ImGui::GetWindowWidth();
-    ImGui::End();
 
     const ImGuiWindowFlags panel = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
     if (ui.howOpen) {

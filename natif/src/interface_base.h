@@ -72,16 +72,16 @@ struct OrbitCache {
     }
 };
 
-// Échelles : le Soleil vu de plus en plus loin (touches 1 à 5).
+// Échelles : du système solaire à l'univers lointain (touches 1 à 5 et fil d'échelles en 1 clic).
 struct Scale {
     const char* label;
     double distLy;
 };
 const Scale kScales[] = {{"Système solaire", 45.0 * kAuInLy},
-                         {"Étoiles voisines du Soleil", 30.0},
-                         {"Étoiles mesurées autour du Soleil", 300.0},
-                         {"Groupe local de galaxies", 5.0e6},
-                         {"Univers lointain", 5.0e9}};
+                         {"Étoiles", 30.0},
+                         {"Voie lactée", 1.2e5},
+                         {"Groupe local", 5.0e6},
+                         {"Univers", 5.0e9}};
 constexpr int kScaleCount = 5;
 
 // Visites guidées (2e tour de l'interface, 20/11/2026 : « une expérience qui engage ») : plusieurs visites à thème.
@@ -180,8 +180,15 @@ struct UiState {
     bool openDate = false;          // « Aller à une date… » choisi dans le menu « … » de la barre du temps
     double tourClock = 0;
     float dockTop = 1e9f, dockLeft = 1e9f;
-    float statusW = 0, toolbarBottom = 0;      // largeur de « tu regardes », bas de la barre d'outils (image précédente)      // haut et bord gauche du lecteur de temps (image précédente)
+    float statusW = 0, toolbarBottom = 0;      // largeur de « tu regardes », bas de la barre d'outils (image précédente)
     bool keepNotes = false;         // contrôle : la bulle « mesuré, calculé ou supposé à cette date » reste ouverte
+    bool searchMenuOpen = false;    // tiroir de raccourcis par catégories sous le champ de recherche
+    int searchCategory = 0;         // onglet actif du tiroir (0 Planètes .. 5 Étoiles)
+    bool showOrbit = true;          // reflet synchronisé avec gBac.showOrbit (menu Affichage)
+    bool orbitSyncFromUi = false;   // true quand le menu Affichage vient de basculer showOrbit
+    bool dblClickArmed = false;     // double-clic gauche armé avant le relâchement sur un astre
+    double lastClickTime = -10.0;   // instant du dernier clic sur un astre (détection double-clic)
+    int lastClickBody = -1;         // astre du dernier clic
 };
 
 inline float px(const UiState& ui, float v) { return v * ui.s; }
@@ -235,6 +242,22 @@ inline int scaleCenter(const Sim& sim) {
     if (sim.visible(0)) return 0;
     const int c = bodyByName(sim, "Centre de la Voie lactée");
     return c >= 0 ? c : 0;
+}
+
+// Vol en 1 clic vers une échelle (touches 1 à 5 ou fil d'échelles supérieur).
+// Pour « Voie lactée » (k == 2), vise le Centre de la Voie lactée à 120 000 al (vue spectaculaire sans tourner autour du Soleil).
+inline void flyToScale(Sim& sim, UiState& ui, int k) {
+    if (k < 0 || k >= kScaleCount) return;
+    ui.tour = -1;
+    ui.welcome = false;
+    ui.search[0] = 0;
+    ui.searchMenuOpen = false;
+    int target = scaleCenter(sim);
+    if (k == 2) {
+        const int mw = bodyByName(sim, "Centre de la Voie lactée");
+        if (mw >= 0 && sim.visible(mw)) target = mw;
+    }
+    sim.flyTo(target, kScales[k].distLy);
 }
 
 // Éclipses de Soleil : maximum de chacune (années juliennes depuis J2000, temps universel), calculé d'après les
@@ -387,6 +410,7 @@ inline void firstFrame(Sim& sim, UiState& ui) {
 // ---------------------------------------------------------------- orbites, noms, survol
 
 inline void drawOrbits(Sim& sim, UiState& ui, const Camera& cam, float w, float h) {
+    if (!ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) ui.dblClickArmed = true;
     if (!sim.ephemValid) {      // au-delà de 10 millions d'années : seule l'orbite de la Terre est connue (chaos.h)
         double e = 0, peri = 0, spread = 0;
         const double after = sim.years - chaos::kStartYears;
@@ -582,7 +606,8 @@ inline void hoverTooltip(const Sim& sim, const Camera& cam, int i) {
     ImGui::PopFont();
     ImGui::TextDisabled("%s  ·  à %s d'ici", natureOf(b).c_str(), frDistance(distBetween(sim.position(i), cam.pos)).c_str());
     ImGui::PushFont(gFontSmall ? gFontSmall : ImGui::GetFont());
-    ImGui::TextColored(theme::v4(theme::kAccent), "%s", i == sim.focus ? "Clic : s'en approcher" : "Clic : y aller et ouvrir sa fiche");
+    ImGui::TextColored(theme::v4(theme::kAccent), "%s",
+                       i == sim.focus ? "Double-clic : s'approcher davantage" : "Clic : cibler et ouvrir sa fiche  ·  Double-clic : s'approcher");
     ImGui::PopFont();
     ImGui::EndTooltip();
     ImGui::PopStyleVar();
@@ -600,6 +625,7 @@ inline void openSearchWith(UiState& ui, const std::string& typed) {
 
 inline void handleKeys(Sim& sim, UiState& ui) {
     ImGuiIO& io = ImGui::GetIO();
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) ui.dblClickArmed = false;
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) ui.help = !ui.help;
     if (io.WantTextInput) return;      // on écrit dans un champ : les touches lui appartiennent
     if (ui.cinema && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
@@ -608,6 +634,10 @@ inline void handleKeys(Sim& sim, UiState& ui) {
     }
     if (!io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
         ui.cinema = !ui.cinema;
+        return;
+    }
+    if (!io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_I, false)) {
+        ui.reqTogglePanel = true;
         return;
     }
     // Ctrl et + / Ctrl et − / Ctrl et 0 : taille du texte (menu Accessibilité), gardée d'un lancement à l'autre.
@@ -626,13 +656,25 @@ inline void handleKeys(Sim& sim, UiState& ui) {
     }
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
         ui.focusSearch = true;
+        ui.searchMenuOpen = true;
         return;
     }
-    // Une lettre tapée ouvre la recherche ; un chiffre de 1 à 5 choisit une échelle ; + et - zooment.
+    // Navigation hybride : WASD/ZQSD + E/R/C/F servent au vol libre, H au cinéma, I au panneau latéral.
+    // '/' ou Ctrl+F ouvre la recherche ; les autres lettres ouvrent aussi la recherche directement ; 1-5 : échelles ; +/- : zoom.
+    auto isReservedNavKey = [](ImWchar ch) {
+        const ImWchar lo = (ch >= 'A' && ch <= 'Z') ? static_cast<ImWchar>(ch - 'A' + 'a') : ch;
+        return lo == 'w' || lo == 'a' || lo == 's' || lo == 'd' || lo == 'z' || lo == 'q' ||
+               lo == 'e' || lo == 'r' || lo == 'c' || lo == 'f' || lo == 'h' || lo == 'i';
+    };
     std::string typed;
     for (const ImWchar c : io.InputQueueCharacters) {
         if (io.KeyCtrl || io.KeyAlt) break;
-        if (c == 'h' || c == 'H') continue;      // touche H réservée au mode cinéma
+        if (c == '/') {
+            ui.focusSearch = true;
+            ui.searchMenuOpen = true;
+            continue;
+        }
+        if (isReservedNavKey(c)) continue;
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c <= 0xFF && c != 0xD7 && c != 0xF7)) {
             if (c < 0x80) typed += static_cast<char>(c);
             else {
@@ -640,12 +682,14 @@ inline void handleKeys(Sim& sim, UiState& ui) {
                 typed += static_cast<char>(0x80 | (c & 0x3F));
             }
         } else if (c >= '1' && c < '1' + kScaleCount) {
-            ui.tour = -1;
-            sim.flyTo(scaleCenter(sim), kScales[c - '1'].distLy);
+            flyToScale(sim, ui, static_cast<int>(c - '1'));
         } else if (c == '+' || c == '=') sim.zoom(1.5);
         else if (c == '-' || c == '_') sim.zoom(-1.5);
     }
-    if (!typed.empty()) openSearchWith(ui, typed);
+    if (!typed.empty()) {
+        ui.searchMenuOpen = true;
+        openSearchWith(ui, typed);
+    }
     if (ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) {
         ui.tour = -1;
         sim.back();

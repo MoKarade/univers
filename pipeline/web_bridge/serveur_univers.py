@@ -234,8 +234,14 @@ def sanitize_client_command(raw_text: str) -> bytes | None:
             'y': _finite_float(msg.get('y')),
         }
     elif t == 'key':
-        vk = _clamp_int(msg.get('vk'), 0, 255, 0)
-        if vk <= 0:
+        try:
+            vk_f = float(msg.get('vk'))
+            if not math.isfinite(vk_f):
+                return None
+            vk = int(round(vk_f))
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if vk < 1 or vk > 255:
             return None
         out = {'t': t, 'vk': vk, 'down': bool(msg.get('down', False))}
     elif t == 'text':
@@ -401,6 +407,7 @@ class WSClient:
         self.writer = writer
         self.peer = peer
         self.closed = False
+        self.held_vks: set[int] = set()
         self._latest_jpeg: bytes | None = None
         self._text_queue: asyncio.Queue[str] = asyncio.Queue(maxsize=64)
         self._wake = asyncio.Event()
@@ -1081,10 +1088,27 @@ class UniversBridge:
                     continue
                 line_bytes = sanitize_client_command(payload.decode('utf-8', errors='replace'))
                 if line_bytes is not None:
+                    if b'"t":"key"' in line_bytes:
+                        try:
+                            km = json.loads(line_bytes.decode('utf-8'))
+                            vk = int(km.get('vk', 0))
+                            if 1 <= vk <= 255:
+                                if km.get('down'):
+                                    client.held_vks.add(vk)
+                                else:
+                                    client.held_vks.discard(vk)
+                        except Exception:
+                            pass
                     if not start_task.done():
                         await start_task
                     await self.send_engine_command(line_bytes)
         finally:
+            if client.held_vks and self.engine_state == 'running':
+                for vk in list(client.held_vks):
+                    await self.send_engine_command(
+                        (json.dumps({'t': 'key', 'vk': vk, 'down': False}, separators=(',', ':')) + '\n').encode('utf-8')
+                    )
+                client.held_vks.clear()
             self.clients.discard(client)
             await client.close()
             LOG.info('Client WebSocket déconnecté : %s (restants=%d)', peer, len(self.clients))

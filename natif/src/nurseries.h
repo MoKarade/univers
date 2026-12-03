@@ -19,6 +19,7 @@
 
 #ifndef UNIVERS_SANS_VULKAN
 #include "nebuleuses.h"
+#include "orbite_galactique.h"
 #endif
 
 namespace univers {
@@ -38,6 +39,9 @@ enum class NurseryPhase : uint8_t {
 
 struct NurserySite {
     Vec3 posLy{0.0, 0.0, 0.0};
+    double galRKpc = 0.0;          // coordonnées galactocentriques à t = 0 (pour les 24 complexes des bras)
+    double galTheta0 = 0.0;
+    double galZKpc = 0.0;
     float radiusLy = 10.0f;
     uint32_t seed = 0;
     double phaseOffsetMyr = 0.0;   // décalage initial dans [0, 8 Ma) : aucune synchronisation globale
@@ -99,6 +103,9 @@ public:
             const double theta = (180.0 - betaDeg) * sn_detail::kPi / 180.0;
             const double gzKpc = sn_detail::randNormal(rng) * 0.05;
             NurserySite s;
+            s.galRKpc = rKpc;
+            s.galTheta0 = theta;
+            s.galZKpc = gzKpc;
             s.posLy = sn_detail::galToEclHelioLy(rKpc * std::cos(theta), rKpc * std::sin(theta), gzKpc);
             s.radiusLy = static_cast<float>(35.0 + sn_detail::rand01(rng) * 75.0);
             s.seed = static_cast<uint32_t>(sn_detail::splitmix64(rng));
@@ -109,15 +116,49 @@ public:
         }
     }
 
+    // Position héliocentrique (al, écliptique J2000) d'un site à `years` : les 24 complexes des bras tournent
+    // autour du centre galactique (et suivent le décalage du Soleil en repère simulateur).
+    static Vec3 sitePositionAt(const NurserySite& s, double years, const Vec3& decSun) {
+        if (s.measuredCloud || !(s.galRKpc > 0.0)) return s.posLy;
+        if (std::fabs(years) < 1e-3) return s.posLy;
+        const double tGa = years * 1.0e-9;
+        const double omega = (sn_detail::kV0Kms / std::max(s.galRKpc, 1.5)) * sn_detail::kKmsKpcToRadGa;
+        const double phi = s.galTheta0 - omega * tGa;
+        const Vec3 base = sn_detail::galToEclHelioLy(s.galRKpc * std::cos(phi), s.galRKpc * std::sin(phi), s.galZKpc);
+        return {base.x + decSun.x, base.y + decSun.y, base.z + decSun.z};
+    }
+
+    // Décalage héliocentrique du centre galactique à `years` (identique à orbite::decalageSoleil).
+    static Vec3 sunShiftAt(double years) {
+        if (std::fabs(years) < 1e-3) return {0.0, 0.0, 0.0};
+#ifndef UNIVERS_SANS_VULKAN
+        return orbite::decalageSoleil(years);
+#else
+        const double tGa = years * 1.0e-9;
+        const double omegaSun = (sn_detail::kV0Kms / sn_detail::kR0Kpc) * sn_detail::kKmsKpcToRadGa;
+        const double phiSun = sn_detail::kPi - omegaSun * tGa;
+        // Soleil(t) - Soleil(0) = (R0 cos(phiSun) + R0, R0 sin(phiSun), 0) -> opposé pour le centre galactique
+        const double dx = -(sn_detail::kR0Kpc * std::cos(phiSun) + sn_detail::kR0Kpc);
+        const double dy = -(sn_detail::kR0Kpc * std::sin(phiSun));
+        return {
+            (sn_detail::kGal2Ecl[0][0] * dx + sn_detail::kGal2Ecl[0][1] * dy) * sn_detail::kKpcToLy,
+            (sn_detail::kGal2Ecl[1][0] * dx + sn_detail::kGal2Ecl[1][1] * dy) * sn_detail::kKpcToLy,
+            (sn_detail::kGal2Ecl[2][0] * dx + sn_detail::kGal2Ecl[2][1] * dy) * sn_detail::kKpcToLy,
+        };
+#endif
+    }
+
     // Évalue l'état de toutes les nurseries (protoétoiles, étoiles O/B, bulles HII) à la date `years`.
     // starburstFactor (>= 1) augmente la brillance/activité durant la rencontre VL–M31.
     void sampleAt(double years, std::vector<NurseryParticle>& out, double starburstFactor = 1.0, size_t maxParticles = 4096) const {
         out.clear();
         const double tMyr = years * 1.0e-6;
         const double boostMag = starburstFactor > 1.0 ? -2.5 * std::log10(std::clamp(starburstFactor, 1.0, 6.0)) : 0.0;
+        const Vec3 decSun = sunShiftAt(years);
 
         for (size_t idx = 0; idx < sites.size(); ++idx) {
             const NurserySite& s = sites[idx];
+            const Vec3 sitePos = sitePositionAt(s, years, decSun);
             // Numéro de génération et âge dans le cycle [0, 8 Ma)
             const double shifted = tMyr + s.phaseOffsetMyr;
             const int64_t gen = static_cast<int64_t>(std::floor(shifted / kCycleMyr));
@@ -127,12 +168,12 @@ public:
             uint64_t rng = sn_detail::splitmix64(
                 static_cast<uint64_t>(s.seed) ^ (static_cast<uint64_t>(gen) * 0x9e3779b97f4a7c15ull));
 
-            // 1) Bulle / cavité HII (sphère de Strömgren) active de 0,45 Ma à 7,2 Ma
+            // 1) Bulle / cavité HII (sphère de Strömgren) active de 0,45 Ma à 7,2 Ma (rayon borné <= 18 al : aucune grosse tache vue de loin)
             if (ageMyr >= 0.45 && ageMyr <= 7.2 && out.size() < maxParticles) {
                 const double tHii = ageMyr - 0.45;
-                // Loi de Spitzer (1978) : R(t) ∝ (1 + t / t_0)^(4/7)
-                const double rBase = std::clamp(static_cast<double>(s.radiusLy) * 0.25, 1.5, 28.0);
-                const double rHii = rBase * std::pow(1.0 + tHii / 0.35, 4.0 / 7.0);
+                // Loi de Spitzer (1978) : R(t) ∝ (1 + t / t_0)^(4/7), plafonnée à 18 al
+                const double rBase = std::clamp(static_cast<double>(s.radiusLy) * 0.15, 1.0, 12.0);
+                const double rHii = std::min(rBase * std::pow(1.0 + tHii / 0.35, 4.0 / 7.0), 18.0);
                 double alpha = 0.0;
                 if (ageMyr < kOBEndMyr) {
                     // Montée rapide à l'allumage des O/B puis plateau lumineux
@@ -143,7 +184,7 @@ public:
                 }
                 if (alpha > 0.02) {
                     NurseryParticle hii;
-                    hii.posLy = s.posLy;
+                    hii.posLy = sitePos;
                     hii.radiusLy = static_cast<float>(rHii);
                     hii.absMagOrAlpha = static_cast<float>(alpha * std::min(starburstFactor, 2.0));
                     hii.teffOrPhase = static_cast<float>(std::clamp((ageMyr - 0.45) / 6.75, 0.0, 1.0));
@@ -174,9 +215,9 @@ public:
                 const double driftLy = vDispKms * kKmsToLyPerMyr * dispMyr;
 
                 const Vec3 pos{
-                    s.posLy.x + ux * coreR * 0.45 + (vx / vNorm) * driftLy,
-                    s.posLy.y + uy * coreR * 0.45 + (vy / vNorm) * driftLy,
-                    s.posLy.z + uz * coreR * 0.45 + (vz / vNorm) * driftLy,
+                    sitePos.x + ux * coreR * 0.45 + (vx / vNorm) * driftLy,
+                    sitePos.y + uy * coreR * 0.45 + (vy / vNorm) * driftLy,
+                    sitePos.z + uz * coreR * 0.45 + (vz / vNorm) * driftLy,
                 };
 
                 double teff = 3000.0;
@@ -332,10 +373,24 @@ public:
         pc.cam[1] = static_cast<float>(cam.pos.y);
         pc.cam[2] = static_cast<float>(cam.pos.z);
         pc.cam[3] = fade;
+        // Fondu de distance des bulles HII (kind == 3) : 1 près (< 3 000 al) -> 0 au-delà de 8 000 al
+        // afin d'éviter toute tache rose à l'échelle de la Voie lactée (25 000–250 000 al).
+        double minDistHii2 = 1.0e30;
+        for (const NurseryParticle& pt : particles_) {
+            if (pt.kind != 3) continue;
+            const double dx = pt.posLy.x - cam.pos.x;
+            const double dy = pt.posLy.y - cam.pos.y;
+            const double dz = pt.posLy.z - cam.pos.z;
+            minDistHii2 = std::min(minDistHii2, dx * dx + dy * dy + dz * dz);
+        }
+        const double minDistHii = std::sqrt(minDistHii2);
+        const double uHii = std::clamp((minDistHii - 3000.0) / (8000.0 - 3000.0), 0.0, 1.0);
+        const float hiiFade = static_cast<float>(1.0 - uHii * uHii * (3.0 - 2.0 * uHii));
+
         pc.par[0] = exposure;
         pc.par[1] = static_cast<float>(height);
         pc.par[2] = static_cast<float>(height / (2.0 * cam.tanHalf));
-        pc.par[3] = 0.0f;
+        pc.par[3] = hiiFade;
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
         const VkDeviceSize off = 0;

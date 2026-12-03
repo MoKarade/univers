@@ -49,20 +49,21 @@ void main() {
         vec3 c = mix(colO3, colHa, smoothstep(0.28, 0.85, r));
         o = vec4(c * 0.55 * shell * (0.75 + 0.5 * n) * vPart, 1.0);
     } else {
-        /* Nuage moléculaire (Zucker 2020) : nébuleuse d'émission/réflexion filamenteuse (Halpha + réflexion bleue + piliers sombres) */
+        /* Nuage moléculaire mesuré (Zucker 2020 : Coalsack, Chamaeleon, Taurus, Perseus, Orion…) :
+           voile poussiéreux/réflexion naturel et discret (pas de boules roses fluo). */
         vec2 p = q * 2.6;
         float f1 = fbm3(p + vec2(2.3, 5.1));
         float f2 = fbm3(p * 1.9 + vec2(f1 * 1.3, -f1 * 0.9) + vec2(7.1, 1.4));
         float ridge = 1.0 - abs(2.0 * f2 - 1.0);
         float filaments = pow(clamp(ridge, 0.0, 1.0), 1.6) * (0.55 + 0.45 * f1);
-        /* Veines de poussière douce modulant l'émission (sans noircir les étoiles devant) */
+        /* Modulation douce par les veines de poussière (en additif, sans noircir les étoiles devant) */
         float dustMod = 0.28 + 0.72 * smoothstep(0.22, 0.78, f1);
         float env = exp(-2.4 * r2) * (1.0 - r2);
-        vec3 colHa   = vec3(0.95, 0.14, 0.30);   /* émission Halpha rose-rouge linéaire */
-        vec3 colRefl = vec3(0.18, 0.46, 0.95);   /* réflexion bleue poussière autour des étoiles O/B */
-        vec3 colWarm = vec3(0.55, 0.28, 0.12);   /* poussière tiède illuminée */
-        vec3 tint = mix(colHa, colRefl, smoothstep(0.45, 0.82, f2) * (1.0 - 0.5 * r));
-        tint = mix(colWarm, tint, smoothstep(0.18, 0.55, filaments));
-        o = vec4(tint * (0.14 + 0.38 * filaments) * dustMod * env * vPart, 1.0);
+        vec3 colRefl = vec3(0.26, 0.38, 0.58);   /* réflexion bleu-gris très douce */
+        vec3 colDust = vec3(0.38, 0.31, 0.25);   /* poussière froide/tiède naturelle */
+        vec3 colCore = vec3(0.46, 0.32, 0.28);   /* soupçon subtil de lueur chaude au cœur des filaments */
+        vec3 tint = mix(colDust, colRefl, smoothstep(0.38, 0.80, f2) * (1.0 - 0.45 * r));
+        tint = mix(tint, colCore, smoothstep(0.55, 0.92, filaments) * 0.35);
+        o = vec4(tint * (0.03 + 0.09 * filaments) * dustMod * env * vPart, 1.0);
     }
 }

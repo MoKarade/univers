@@ -2,6 +2,8 @@
 /* Rendu HDR lineaire des supernovas (flash + coquille filamentaire Halpha/[O III]) et nurseries (protoetoiles/O-B + bulle HII). */
 layout(location = 0) in vec4 vMeta;    /* x: kind ; y: age/teff/phase ; z: seed ; w: flux ou intensite */
 layout(location = 1) in float vShell;
+layout(push_constant) uniform Pc { mat4 viewProj; vec4 cam; vec4 par; } pc;
+/* pc.par.w : fondu distance camera des bulles HII de nurseries (1 pres < 3000 al -> 0 loin > 8000 al) */
 layout(location = 0) out vec4 o;
 
 float hash21(vec2 p) {
@@ -62,22 +64,22 @@ void main() {
         float ang = atan(q.y, q.x);
         vec2 nCoord = q * 3.4 + vec2(seed * 0.13, seed * 0.29);
         float fil = fbm3(nCoord + vec2(cos(ang * 3.0), sin(ang * 3.0)) * 0.35);
-        /* Bord eclairci (coquille mince vue en projection) */
-        float limb = exp(-pow((r - 0.84) / 0.11, 2.0)) * 1.15 + 0.25 * exp(-pow((r - 0.58) / 0.24, 2.0));
-        float asym = 0.65 + 0.70 * fil;
-        vec3 colHa = vec3(1.00, 0.16, 0.34);     /* H-alpha lineaire */
-        vec3 colO3 = vec3(0.08, 0.85, 0.72);     /* [O III] 501 nm lineaire */
-        vec3 colIa = vec3(1.00, 0.55, 0.22);     /* choc riche en Fe/Si pour Type Ia */
+        /* Bord eclairci (coquille mince et filamentaire vue en projection) */
+        float limb = exp(-pow((r - 0.86) / 0.085, 2.0)) * 1.10 + 0.16 * exp(-pow((r - 0.62) / 0.20, 2.0));
+        float asym = 0.60 + 0.72 * fil;
+        vec3 colHa = vec3(0.84, 0.24, 0.36);     /* H-alpha lineaire adouci (naturel) */
+        vec3 colO3 = vec3(0.14, 0.78, 0.72);     /* [O III] 501 nm lineaire */
+        vec3 colIa = vec3(0.92, 0.56, 0.28);     /* choc riche en Fe/Si pour Type Ia */
         float mixO3 = smoothstep(0.32, 0.72, fil);
         vec3 baseCol = (kind > 0.5) ? mix(colHa, colIa, 0.45 + 0.35 * mixO3)
-                                    : mix(colHa, colO3, 0.35 + 0.55 * mixO3);
-        vec3 rgb = baseCol * limb * asym * (1.0 - smoothstep(0.92, 1.0, r));
+                                    : mix(colHa, colO3, 0.38 + 0.52 * mixO3);
+        vec3 rgb = baseCol * limb * asym * (1.0 - smoothstep(0.93, 1.0, r));
         /* Discret pulsar / residu compact central pour les SN a effondrement de coeur */
         if (kind < 0.5) {
-            float pulsar = exp(-180.0 * r2) * 0.45;
+            float pulsar = exp(-180.0 * r2) * 0.40;
             rgb += vec3(0.55, 0.80, 1.00) * pulsar;
         }
-        o = vec4(rgb * vMeta.w * 0.55, 1.0);
+        o = vec4(rgb * vMeta.w * 0.34, 1.0);
         return;
     }
 
@@ -89,12 +91,14 @@ void main() {
         return;
     }
 
-    /* Bulle HII (sphere de Stromgren en expansion autour des jeunes O/B) */
+    /* Bulle HII (sphere de Stromgren en expansion autour des jeunes O/B) :
+       disparait totalement au-dela de 3 000-8 000 al (pc.par.w -> 0) pour zero tache rose a l'echelle galactique */
+    if (pc.par.w <= 0.001) discard;
     float phase = vMeta.y;   /* 0 = debut HII, 1 = dispersion */
     float n = fbm3(q * 2.8 + vec2(seed * 0.17, seed * 0.31));
     float cavity = smoothstep(0.15, 0.65, phase);
     float ring = mix(exp(-2.8 * r2), exp(-pow((r - 0.72) / 0.22, 2.0)), cavity);
     float mask = ring * (0.45 + 0.75 * n) * (1.0 - r2);
-    vec3 colHii = mix(vec3(1.00, 0.18, 0.36), vec3(0.35, 0.65, 1.00), 0.22 * n);
-    o = vec4(colHii * vMeta.w * mask * 0.42, 1.0);
+    vec3 colHii = mix(vec3(0.72, 0.28, 0.38), vec3(0.32, 0.52, 0.78), 0.24 * n);
+    o = vec4(colHii * vMeta.w * mask * 0.16 * pc.par.w, 1.0);
 }

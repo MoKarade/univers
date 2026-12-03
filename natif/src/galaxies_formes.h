@@ -56,11 +56,16 @@ public:
 
     bool create(const Gpu& g, const std::string& path, VkFormat hdrFormat) {
         if (!loadRecords(path)) return false;
-        recBuf_ = uploadStorage(g, recs_.data(), static_cast<VkDeviceSize>(count) * sizeof(Rec));
+        // Alloue count + 1 emplacements : le dernier (focusSlot = count) est un tampon dynamique de 48 octets
+        // mis à jour par vkCmdUpdateBuffer avant la passe HDR pour garantir zéro galaxie vide au zoom.
+        std::vector<Rec> initRecs = recs_;
+        initRecs.push_back(Rec{});
+        recBuf_ = uploadStorage(g, initRecs.data(), static_cast<VkDeviceSize>(initRecs.size()) * sizeof(Rec));
+        const VkDeviceSize slots = static_cast<VkDeviceSize>(count) + 1;
         for (int r = 0; r < kRing; ++r) {
-            pos_[r] = createBuffer(g, static_cast<VkDeviceSize>(count) * 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            pos_[r] = createBuffer(g, slots * 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             check(vkMapMemory(g.dev, pos_[r].mem, 0, VK_WHOLE_SIZE, 0, &posMap_[r]), "galaxies : positions");
-            np_[r] = createBuffer(g, static_cast<VkDeviceSize>(count) * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            np_[r] = createBuffer(g, slots * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             check(vkMapMemory(g.dev, np_[r].mem, 0, VK_WHOLE_SIZE, 0, &npMap_[r]), "galaxies : particules");
             ind_[r] = createBuffer(g, static_cast<VkDeviceSize>(kMaxShown) * 16, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             check(vkMapMemory(g.dev, ind_[r].mem, 0, VK_WHOLE_SIZE, 0, &indMap_[r]), "galaxies : dessins");
@@ -71,6 +76,60 @@ public:
         createPipeline(g, hdrFormat);
         ready = true;
         return true;
+    }
+
+    // Configure le slot de repli (focusSlot = count) pour une galaxie suivie absente de galaxies_formes.bin
+    // (ex. Cosmicflows-4, galaxie nommée ou hôte SMBH) : ne sera activé dans prepare() que si aucune vraie galaxie
+    // du fichier ne couvre déjà worldPos.
+    void setFocusGalaxy(bool active, const Vec3& worldPos, double d0Ly, float diamArcmin, float ba, float pa,
+                        float morphT, float rMag, float gr, uint32_t seed) {
+        focusActive_ = active && d0Ly > 1.0;
+        focusWorldPos_ = worldPos;
+        focusD0Ly_ = d0Ly;
+        if (!focusActive_) return;
+        const double norm = std::sqrt(dot(worldPos, worldPos));
+        const Vec3 u = norm > 1e-6 ? Vec3{worldPos.x / norm, worldPos.y / norm, worldPos.z / norm} : Vec3{1.0, 0.0, 0.0};
+        Rec nr{};
+        nr.ux = static_cast<float>(u.x);
+        nr.uy = static_cast<float>(u.y);
+        nr.uz = static_cast<float>(u.z);
+        nr.z = static_cast<float>(std::clamp(d0Ly / 1.44e10, 0.0, 12.0));
+        nr.d = static_cast<float>(d0Ly);
+        nr.diam = std::clamp(diamArcmin, 0.05f, 180.0f);
+        nr.ba = std::clamp(ba, 0.12f, 1.0f);
+        nr.pa = pa;
+        nr.T = morphT;
+        nr.r = rMag;
+        nr.gr = gr;
+        nr.f = (seed << 8);      // bits hauts = graine déterministe ; bits 0..5 = 0 (synthétique)
+        if (std::memcmp(&nr, &focusRec_, sizeof(Rec)) != 0) {
+            focusRec_ = nr;
+            focusDirty_ = true;
+        }
+    }
+
+    // À appeler HORS passe de rendu (avant beginPass) : envoie les 48 octets du slot focus dans recBuf_ (DEVICE_LOCAL).
+    void uploadFocus(VkCommandBuffer cmd) {
+        if (!ready || !focusDirty_) return;
+        const VkDeviceSize off = static_cast<VkDeviceSize>(count) * sizeof(Rec);
+        VkBufferMemoryBarrier pre{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        pre.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        pre.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        pre.srcQueueFamilyIndex = pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        pre.buffer = recBuf_.buf;
+        pre.offset = off;
+        pre.size = sizeof(Rec);
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &pre, 0, nullptr);
+        vkCmdUpdateBuffer(cmd, recBuf_.buf, off, sizeof(Rec), &focusRec_);
+        VkBufferMemoryBarrier post{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        post.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        post.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        post.srcQueueFamilyIndex = post.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        post.buffer = recBuf_.buf;
+        post.offset = off;
+        post.size = sizeof(Rec);
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 0, nullptr, 1, &post, 0, nullptr);
+        focusDirty_ = false;
     }
 
     // À chaque image, avant le dessin : place de chaque galaxie (distance mesurée, ou décalage vers le rouge par la table de
@@ -94,6 +153,15 @@ public:
         nearestIdx = -1;
         nearestDistLy = 1e300;
         nearestPos = {0, 0, 0};
+        pos[count * 4] = pos[count * 4 + 1] = pos[count * 4 + 2] = pos[count * 4 + 3] = 0.0f;
+        np[count] = 0;
+        double focusTol2 = 0.0;
+        if (focusActive_) {
+            const double fDa = focusD0Ly_ / (1.0 + std::max(0.0, static_cast<double>(focusRec_.z)));
+            const double fR26 = 0.5 * static_cast<double>(focusRec_.diam) * 2.9088821e-4 * fDa;
+            const double tol = std::max(2.0 * fR26, 1.0e5);
+            focusTol2 = tol * tol;
+        }
         double wMax = 0, wSum = 0, logSum = 0;
         const unsigned nt = parallele::morceaux(count);
         tranches_.resize(nt);
@@ -106,6 +174,7 @@ public:
             T.nearIdx = -1;
             T.nearDist = 1e300;
             T.nearPos = {0, 0, 0};
+            T.hasNearFocus = false;
             for (uint32_t i = static_cast<uint32_t>(ia); i < ib; ++i) {
                 if (updateWorld) {
                     const Rec& r = recs_[i];
@@ -127,6 +196,10 @@ public:
                 if ((!hidden_.empty() && hidden_[i]) || (deepTime && recs_[i].d > 0 && recs_[i].d <= 4.5e6)) {
                     pos[i * 4 + 3] = 0.0f;
                     continue;
+                }
+                if (focusActive_ && !T.hasNearFocus) {
+                    const double dfx = w.x - focusWorldPos_.x, dfy = w.y - focusWorldPos_.y, dfz = w.z - focusWorldPos_.z;
+                    if (dfx * dfx + dfy * dfy + dfz * dfz < focusTol2) T.hasNearFocus = true;
                 }
                 const double dc = std::sqrt(rx * rx + ry * ry + rz * rz);
                 if (dc < T.nearDist) {
@@ -166,19 +239,50 @@ public:
         });
         std::vector<Cand> allCand;
         size_t totalCand = 0;
+        bool hasRealNearFocus = false;
         for (const ShapeTranche& T : tranches_) {
             wMax = std::max(wMax, T.wMax);
             wSum += T.wSum;
             logSum += T.logSum;
             totalCand += T.cand.size();
+            hasRealNearFocus = hasRealNearFocus || T.hasNearFocus;
             if (T.nearDist < nearestDistLy) {
                 nearestDistLy = T.nearDist;
                 nearestIdx = T.nearIdx;
                 nearestPos = T.nearPos;
             }
         }
-        allCand.reserve(totalCand);
+        allCand.reserve(totalCand + 1);
         for (const ShapeTranche& T : tranches_) allCand.insert(allCand.end(), T.cand.begin(), T.cand.end());
+        // Si aucune galaxie réelle de galaxies_formes.bin ne couvre la galaxie suivie, activer focusSlot (count)
+        // en priorité absolue pour garantir zéro galaxie vide au zoom.
+        if (focusActive_ && !hasRealNearFocus) {
+            const double rx = focusWorldPos_.x - cam.pos.x, ry = focusWorldPos_.y - cam.pos.y, rz = focusWorldPos_.z - cam.pos.z;
+            pos[count * 4] = static_cast<float>(rx);
+            pos[count * 4 + 1] = static_cast<float>(ry);
+            pos[count * 4 + 2] = static_cast<float>(rz);
+            pos[count * 4 + 3] = static_cast<float>(focusD0Ly_);
+            const double dc = std::sqrt(rx * rx + ry * ry + rz * rz);
+            const double dA = focusD0Ly_ / (1.0 + std::max(0.0, static_cast<double>(focusRec_.z)));
+            const double size = static_cast<double>(focusRec_.diam) * 2.9088821e-4 * dA;
+            const double px = size / std::max(dc, 1.0) * pxPerRad;
+            const double f = rx * cam.fwd.x + ry * cam.fwd.y + rz * cam.fwd.z;
+            if (px >= 2.0 && f >= -size) {
+                if (px > 40.0 && f > 0.0) {
+                    const double fl = std::pow(10.0, -0.4 * focusRec_.r) * (focusD0Ly_ / std::max(dc, 1.0)) * (focusD0Ly_ / std::max(dc, 1.0));
+                    const double surf = fl / (0.785398 * px * px * std::max(static_cast<double>(focusRec_.ba), 0.2));
+                    const double wt = std::clamp(std::log(px / 40.0) / std::log(4.0), 0.0, 1.0);
+                    if (wt > 0.0 && surf > 0.0) {
+                        wMax = std::max(wMax, wt);
+                        wSum += wt;
+                        logSum += wt * std::log(surf);
+                    }
+                }
+                const double rawN = px > 350.0 ? std::clamp(px * px * 1.15, 120000.0, 1000000.0)
+                                               : std::clamp(px * px * 0.70, 512.0, 120000.0);
+                allCand.push_back({count, static_cast<uint32_t>(rawN), static_cast<float>(px) + 1.0e6f});
+            }
+        }
         // Prioriser les plus grandes galaxies à l'écran pour garantir jusqu'à 1 000 000 particules sur la galaxie zoomée.
         std::sort(allCand.begin(), allCand.end(), [](const Cand& a, const Cand& b) { return a.px > b.px; });
         for (const Cand& c : allCand) {
@@ -302,16 +406,26 @@ public:
         if (recs_.empty()) return 0;
         const Grid grid = makeGrid();
         int snapped = 0;
+        constexpr double kCos15Arcsec = 0.99999999735587;      // cos(15") pour raccrochage CF4 / galaxies_noms.tsv
         for (Body& b : bodies) {
-            if (b.kind != Kind::Galaxy || b.merged || b.natureText.find("SGA-2020") == std::string::npos) continue;
+            if (b.kind != Kind::Galaxy || b.merged || b.structure || b.cluster || b.nebula || b.dwarfModel >= 0) continue;
+            if (b.name == "Centre de la Voie lactée") continue;
             const double n = std::sqrt(dot(b.fixedPos, b.fixedPos));
             if (n <= 0) continue;
+            const bool isSga = b.natureText.find("SGA-2020") != std::string::npos;
             const bool measured = b.natureText.find("Cosmicflows-4") != std::string::npos;
-            const int bi = bestRec(grid, b.fixedPos.x / n, b.fixedPos.y / n, b.fixedPos.z / n, zOfText(b.natureText), measured ? n : 0.0);
+            const double ux = b.fixedPos.x / n, uy = b.fixedPos.y / n, uz = b.fixedPos.z / n;
+            const int bi = bestRec(grid, ux, uy, uz, zOfText(b.natureText), measured ? n : 0.0);
             if (bi < 0) continue;
             const Rec& r = recs_[static_cast<size_t>(bi)];
             const double d = r.d > 0 ? r.d : distanceOfZ(r.z);
             if (!(d > 0)) continue;
+            if (!isSga) {
+                // Galaxies CF4 / galaxies_noms.tsv : exiger < 15" d'écart angulaire et distance cohérente (±35 %)
+                const double nu = std::sqrt(double(r.ux) * r.ux + double(r.uy) * r.uy + double(r.uz) * r.uz);
+                if (nu <= 0.0 || (ux * r.ux + uy * r.uy + uz * r.uz) / nu < kCos15Arcsec) continue;
+                if (std::fabs(d - n) / std::max(n, 1.0) > 0.35) continue;
+            }
             b.fixedPos = {r.ux * d, r.uy * d, r.uz * d};
             // rayon de la forme dessinée (diamètre mesuré en minutes d'arc × distance, comme prepare) : la galaxie se clique sur
             // toute sa forme, pas seulement en son centre (inventaire du 20/11/2026)
@@ -337,9 +451,9 @@ public:
         vkCmdSetScissor(cmd, 0, 1, &sc);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_[ring_], 0, nullptr);
-        p.par[3] = 0.0f;      // points
+        p.par[3] = 0.0f;      // points (count + 1 inclut le slot focus dynamique, masqué si P.w == 0)
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(p), &p);
-        vkCmdDraw(cmd, count, 1, 0, 0);
+        vkCmdDraw(cmd, count + 1, 1, 0, 0);
         if (shown) {      // particules
             p.par[3] = 1.0f;
             vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(p), &p);
@@ -472,7 +586,13 @@ private:
         int nearIdx = -1;
         double nearDist = 1e300;
         Vec3 nearPos{0, 0, 0};
+        bool hasNearFocus = false;
     };
+    bool focusActive_ = false;
+    bool focusDirty_ = false;
+    Vec3 focusWorldPos_{0, 0, 0};
+    double focusD0Ly_ = 0.0;
+    Rec focusRec_{};
     std::vector<ShapeTranche> tranches_;
     std::vector<GalaxyRenderer::ZPlace> zPlaces_;      // place dans la table des distances (calculée une fois)
     uint64_t version_ = ~0ull;

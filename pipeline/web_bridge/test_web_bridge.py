@@ -187,7 +187,7 @@ class TestWebBridgeStaticAndUnit(unittest.TestCase):
         self.assertNotRegex(html, r'(?i)<script[^>]+src=["\']https?://')
         self.assertNotRegex(html, r'(?i)<link[^>]+href=["\']https?://')
 
-        # Guides modern-web-guidance (form-factor-adaptation + dark-mode) + PWA
+        # Guides modern-web-guidance (form-factor-adaptation + dark-mode) + PWA + navigation hybride
         for token in (
             'viewport-fit=cover',
             'name="color-scheme"',
@@ -204,24 +204,52 @@ class TestWebBridgeStaticAndUnit(unittest.TestCase):
             '1920, 1080, 92',
             '2560, 1440, 96',
             '1280, 720, 78',
+            'Auto (1080p HD)',
+            'Ultra (1440p Max)',
+            'Éco (720p Mobile)',
             'dpr:',
+            'requestFullscreen',
+            'exitFullscreen',
+            'fullscreenchange',
+            'KeyW: 87',
+            'KeyZ: 90',
+            'ShiftLeft: 16',
+            'Digit1: 49',
+            'MOVE_VK',
+            '!e.repeat',
+            'releaseKeys',
+            "addEventListener('blur', releaseKeys)",
+            'deltaMode',
+            'ondblclick',
         ):
             self.assertIn(token, html, f'Jeton manquant dans client.html : {token}')
 
-        # 10 destinations phares
+        # Thèmes et destinations phares
         for dest in (
+            'Système solaire',
+            'Trous noirs',
+            'Exoplanètes',
+            'Galaxies',
+            'Nurseries',
             'Soleil',
             'Terre',
             'Ceinture de Kuiper',
             'Pluton',
             'Sagittarius A*',
+            'Sgr A*',
             'M87*',
             'Gaia BH3',
+            'Holmberg 15A',
+            'Centaurus A',
+            'Proxima du Centaure',
+            'Bételgeuse',
             'Andromède',
+            'M51',
             'Passé contraint',
             'Laniakea',
+            'Orion',
         ):
-            self.assertIn(dest, html, f'Destination manquante : {dest}')
+            self.assertIn(dest, html, f'Destination ou thème manquant : {dest}')
 
     def test_no_secrets_in_bridge_files(self) -> None:
         for path in (SERVEUR_PY, CLIENT_HTML, LAUNCHER_PS1):
@@ -251,6 +279,15 @@ class TestWebBridgeStaticAndUnit(unittest.TestCase):
 
         act = json.loads(srv.sanitize_client_command('{"t":"action","cmd":"belts"}').decode('utf-8'))
         self.assertEqual(act, {'t': 'action', 'cmd': 'belts'})
+
+        # Touches clavier VK 1..255 (WASD / ZQSD / Shift / Ctrl / 1..5 / H / Space / flèches)
+        for vk in (1, 16, 17, 32, 37, 38, 39, 40, 49, 53, 65, 67, 68, 69, 72, 81, 83, 87, 90, 255):
+            k_down = json.loads(srv.sanitize_client_command(json.dumps({'t': 'key', 'vk': vk, 'down': True})).decode('utf-8'))
+            self.assertEqual(k_down, {'t': 'key', 'vk': vk, 'down': True})
+            k_up = json.loads(srv.sanitize_client_command(json.dumps({'t': 'key', 'vk': vk, 'down': False})).decode('utf-8'))
+            self.assertEqual(k_up, {'t': 'key', 'vk': vk, 'down': False})
+        for bad_vk in (0, -1, 256, 999, 'abc', None):
+            self.assertIsNone(srv.sanitize_client_command(json.dumps({'t': 'key', 'vk': bad_vk, 'down': True})))
 
         # Rejets sécurité
         self.assertIsNone(srv.sanitize_client_command('{"t":"quit"}'))
@@ -382,6 +419,9 @@ class TestWebBridgeEndToEndCPU(unittest.IsolatedAsyncioTestCase):
                     {'t': 'mouse_move', 'x': 120.5, 'y': 340.0},
                     {'t': 'mouse_btn', 'b': 0, 'down': True, 'x': 120.5, 'y': 340.0},
                     {'t': 'wheel', 'dy': 1.5, 'ctrl': False, 'x': 120.5, 'y': 340.0},
+                    {'t': 'key', 'vk': 87, 'down': True},   # W maintenu -> doit être relâché à la déconnexion
+                    {'t': 'key', 'vk': 16, 'down': True},   # Shift enfoncé puis relâché
+                    {'t': 'key', 'vk': 16, 'down': False},
                     {'t': 'orbit', 'dx': 12.0, 'dy': -4.5},
                     {'t': 'zoom', 'factor': 1.25},
                     {'t': 'goto', 'name': 'Ceinture de Kuiper'},
@@ -404,13 +444,16 @@ class TestWebBridgeEndToEndCPU(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0.25)
                 logged = [json.loads(l) for l in pathlib.Path(cmd_log).read_text(encoding='utf-8').splitlines() if l.strip()]
                 types = [m['t'] for m in logged]
-                for expected_t in ('mouse_move', 'mouse_btn', 'wheel', 'orbit', 'zoom', 'goto', 'action', 'resize'):
+                for expected_t in ('mouse_move', 'mouse_btn', 'wheel', 'key', 'orbit', 'zoom', 'goto', 'action', 'resize'):
                     self.assertIn(expected_t, types, f'Commande {expected_t} non transmise au moteur')
+                self.assertIn({'t': 'key', 'vk': 87, 'down': True}, logged)
+                self.assertIn({'t': 'key', 'vk': 16, 'down': True}, logged)
+                self.assertIn({'t': 'key', 'vk': 16, 'down': False}, logged)
                 self.assertNotIn('quit', types, 'Un client ne doit pas pouvoir envoyer quit au moteur partagé')
                 resize_msg = next(m for m in logged if m['t'] == 'resize')
                 self.assertEqual(resize_msg, {'t': 'resize', 'w': 2560, 'h': 240, 'q': 98})
 
-                # 4. Déconnexion -> arrêt automatique après idle_timeout + suppression auto:web-live
+                # 4. Déconnexion -> relâchement auto des touches maintenues + arrêt automatique après idle_timeout + suppression auto:web-live
                 ws_w.write(_encode_client_ws_frame(0x8, b''))
                 await ws_w.drain()
                 ws_w.close()
@@ -431,6 +474,7 @@ class TestWebBridgeEndToEndCPU(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(os.path.exists(pause_file), 'pause auto:web-live non levée après inactivité')
 
                 logged_final = [json.loads(l) for l in pathlib.Path(cmd_log).read_text(encoding='utf-8').splitlines() if l.strip()]
+                self.assertIn({'t': 'key', 'vk': 87, 'down': False}, logged_final, 'La touche W maintenue doit être relâchée à la déconnexion')
                 self.assertIn('quit', [m['t'] for m in logged_final], 'Le pont doit envoyer {"t":"quit"} au moteur')
             finally:
                 await bridge.close()

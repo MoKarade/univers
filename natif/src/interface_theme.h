@@ -28,10 +28,10 @@ inline ImU32 kFaint = rgb(ui_outils::palette::kFaint);      // était 98,108,130
 inline ImU32 kAccent = IM_COL32(255, 186, 96, 255);      // sélection, « maintenant », bouton actif
 inline ImU32 kAccentSoft = IM_COL32(255, 186, 96, 46);
 inline ImU32 kWhatIf = IM_COL32(110, 215, 235, 230);      // « et si… »
-inline ImU32 kSurface = IM_COL32(7, 11, 22, 204);          // verre cosmique translucide (rgba(7,11,22,0.80))
+inline ImU32 kSurface = IM_COL32(7, 11, 22, 199);          // verre fumé cosmique translucide (rgba(7,11,22,0.78))
 inline ImU32 kSurfaceHi = IM_COL32(10, 15, 29, 244);       // menus, fenêtres au premier plan
-inline ImU32 kLine = IM_COL32(170, 200, 255, 41);          // bordure fine cosmique (rgba(170,200,255,0.16))
-inline ImU32 kHover = IM_COL32(170, 200, 255, 26);
+inline ImU32 kLine = IM_COL32(170, 204, 255, 44);          // bordure fine cosmique (rgba(170,204,255,0.17))
+inline ImU32 kHover = IM_COL32(170, 204, 255, 28);
 inline ImU32 kShadow = IM_COL32(0, 0, 0, 80);
 // Statuts : palette d'Okabe et Ito (2008), conçue pour rester distincte avec un daltonisme, éclaircie pour un fond sombre.
 // Le statut est aussi toujours écrit en mot (pastille, tuile) : la couleur n'est jamais la seule information.
@@ -47,10 +47,10 @@ inline void appliquerContraste(bool fort) {
     kText = fort ? rgb(kTextFort) : rgb(ui_outils::palette::kText);
     kMuted = fort ? rgb(kMutedFort) : rgb(ui_outils::palette::kMuted);
     kFaint = fort ? rgb(kFaintFort) : rgb(ui_outils::palette::kFaint);
-    kSurface = fort ? rgb(kSurfaceFort, kSurfaceAlphaFort) : IM_COL32(7, 11, 22, 204);
+    kSurface = fort ? rgb(kSurfaceFort, kSurfaceAlphaFort) : IM_COL32(7, 11, 22, 199);
     kSurfaceHi = fort ? IM_COL32(8, 10, 18, 255) : IM_COL32(10, 15, 29, 244);
-    kLine = fort ? IM_COL32(255, 255, 255, 105) : IM_COL32(170, 200, 255, 41);
-    kHover = fort ? IM_COL32(255, 255, 255, 42) : IM_COL32(170, 200, 255, 26);
+    kLine = fort ? IM_COL32(255, 255, 255, 105) : IM_COL32(170, 204, 255, 44);
+    kHover = fort ? IM_COL32(255, 255, 255, 42) : IM_COL32(170, 204, 255, 28);
     kInconnu = fort ? IM_COL32(200, 206, 220, 255) : IM_COL32(150, 158, 176, 255);
 }
 
@@ -174,26 +174,26 @@ inline std::string iconLabel(const char* icon, const char* word) { return gIcons
 
 inline void applyStyle() {
     ImGuiStyle& st = ImGui::GetStyle();
-    st.WindowRounding = 10;
-    st.ChildRounding = 8;
-    st.FrameRounding = 6;
-    st.GrabRounding = 6;
-    st.PopupRounding = 10;
-    st.TabRounding = 6;
-    st.ScrollbarRounding = 6;
+    st.WindowRounding = 12;
+    st.ChildRounding = 10;
+    st.FrameRounding = 8;
+    st.GrabRounding = 8;
+    st.PopupRounding = 12;
+    st.TabRounding = 8;
+    st.ScrollbarRounding = 8;
     st.WindowBorderSize = 1;
     st.PopupBorderSize = 1;
     st.FrameBorderSize = 0;
-    st.WindowPadding = {11, 8};
-    st.FramePadding = {8, 5};
-    st.ItemSpacing = {7, 5};
+    st.WindowPadding = {12, 9};
+    st.FramePadding = {9, 5};
+    st.ItemSpacing = {8, 6};
     st.ItemInnerSpacing = {6, 4};
     st.CellPadding = {6, 4};
     st.IndentSpacing = 14;
     st.ScrollbarSize = 9;
     st.GrabMinSize = 10;
     st.SeparatorTextBorderSize = 1;
-    st.SeparatorTextPadding = {0, 4};
+    st.SeparatorTextPadding = {0, 5};
     st.SelectableTextAlign = {0, 0.5f};
     ImVec4* c = st.Colors;
     using theme::v4;

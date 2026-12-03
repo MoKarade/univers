@@ -163,8 +163,10 @@ bool gvTraceur(uint idx, uvec4 r, uint flags, out vec3 p, out float garde, out f
     uint cStep = (r.w >> 16) & 255u;
     teinte = colorOf[cStep].rgb;
     if ((flags & 16u) != 0u && comp == 5u && cStep >= 111u) {
-        /* Traceurs HII codés à 2400 K (convention bras_mesures.py / etoiles_visibles.py) : rose Hα 656 nm linéaire CIE */
-        teinte = vec3(1.0, 0.16, 0.36);
+        /* Traceurs HII codés à 2400 K (convention bras_mesures.py / etoiles_visibles.py) :
+           rose-saumon astronomique très doux linéaire CIE, atténué pour se fondre dans les bras bleus-blancs */
+        teinte = vec3(0.72, 0.42, 0.48);
+        fAge *= 0.45;
     }
     if (fT > 0.0 && abs(fT - 1.0) > 1e-4) teinte *= gvCorpsNoir(5800.0 * fT) / gvCorpsNoir(5800.0);      /* teinte décalée comme la température */
     /* étoile du MODÈLE (drapeau 16) : poussière entre la caméra et l'étoile, dans la carte 3D (repère galactocentrique,

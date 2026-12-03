@@ -23,8 +23,10 @@ inline std::string relativeToToday(double years) {
 
 inline void dateJumpPopup(Sim& sim, UiState& ui) {
     if (!ImGui::BeginPopup("date")) return;
+    ImGui::PushFont(gFontBold ? gFontBold : ImGui::GetFont());
     ImGui::TextUnformatted("Aller à une date");
-    ImGui::TextDisabled("Exemples : 1969   •   21/07/1969   •   -3000   •   250000   •   5000000000");
+    ImGui::PopFont();
+    smallNote("Exemples : 1969   ·   21/07/1969   ·   -3000   ·   250000   ·   5000000000", theme::kMuted);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(px(ui, 220));
     bool go = ImGui::InputText("##d", ui.dateText, sizeof(ui.dateText), ImGuiInputTextFlags_EnterReturnsTrue);
@@ -38,8 +40,8 @@ inline void dateJumpPopup(Sim& sim, UiState& ui) {
             ImGui::CloseCurrentPopup();
         }
     }
-    if (ui.dateError) ImGui::TextDisabled("Date non comprise. Écris une année, ou jour/mois/année.");
-    ImGui::TextDisabled("Plage : de %s à %s.", relativeToToday(sim.minYears()).c_str(), relativeToToday(sim.maxYears()).c_str());
+    if (ui.dateError) smallNote("Date non comprise. Écris une année, ou jour/mois/année.", theme::kSuppose);
+    smallNote(("Plage : de " + relativeToToday(sim.minYears()) + " à " + relativeToToday(sim.maxYears()) + ".").c_str(), theme::kFaint);
     ImGui::EndPopup();
 }
 
@@ -409,14 +411,14 @@ inline void cardRows(const Sim& sim, const UiState& ui, const Camera& cam, int f
         if (camKm < 1e5 * rsKm) row("Distance à la caméra", frNum(camKm / rsKm) + " fois le rayon de l'horizon", "calculé", s);
         const KerrParams kp = knownKerrParams(fb.name.c_str());
         if (kp.constrained) {
-            ImGui::TextDisabled("Lumière des étoiles derrière lui : déviée (relativité générale, métrique de Kerr) ; ombre asymétrique et disque relativiste Doppler.");
-            ImGui::TextDisabled("%s.", kp.source);
-            ImGui::TextDisabled("Pas dessiné : son étoile compagne.");
+            smallNote("Lumière des étoiles derrière lui : déviée (relativité générale, métrique de Kerr) ; ombre asymétrique et disque relativiste Doppler.", theme::kMuted);
+            smallNote((std::string(kp.source) + ".").c_str(), theme::kFaint);
+            smallNote("Pas dessiné : son étoile compagne.", theme::kFaint);
         } else {
-            ImGui::TextDisabled("Lumière des étoiles derrière lui : déviée (relativité générale, trou noir sans rotation) ; ombre noire là où elle est capturée.");
-            ImGui::TextDisabled("Pas dessiné : son étoile compagne, son disque de gaz chaud (là où il existe) et l'effet de sa rotation.");
+            smallNote("Lumière des étoiles derrière lui : déviée (relativité générale, trou noir sans rotation) ; ombre noire là où elle est capturée.", theme::kMuted);
+            smallNote("Pas dessiné : son étoile compagne, son disque de gaz chaud (là où il existe) et l'effet de sa rotation.", theme::kFaint);
         }
-        if (fb.source && fb.source[0]) ImGui::TextDisabled("%s", (std::string("Source : ") + fb.source + ".").c_str());
+        if (fb.source && fb.source[0]) smallNote((std::string("Source : ") + fb.source + ".").c_str(), theme::kFaint);
     } else {
         radiusRow(fb, s);
     }
@@ -424,27 +426,29 @@ inline void cardRows(const Sim& sim, const UiState& ui, const Camera& cam, int f
         row("Température", frInt(4600.0 * (1.0 / (0.92 * fb.bv + 1.7) + 1.0 / (0.92 * fb.bv + 0.62))) + " K en surface", "calculé d'après la couleur", s);
     if (fb.kind != Kind::Galaxy && fb.kind != Kind::Hole && fb.kind != Kind::Probe && fb.kind != Kind::Asteroid && (fb.kind != Kind::Planet || fb.hasPhotometry))
         row("Vue d'ici", "magnitude " + frNum(sim.apparentMag(f, cam.pos)), "calculé", s);
+    ImGui::Spacing();
     ImGui::Separator();
-    if (fb.kind == Kind::Planet && computed) ImGui::TextDisabled("Position : calculée ici (gravité mutuelle, partie des éphémérides JPL DE440 de la NASA).");
+    ImGui::Spacing();
+    if (fb.kind == Kind::Planet && computed) smallNote("Position : calculée ici (gravité mutuelle, partie des éphémérides JPL DE440 de la NASA).", theme::kFaint);
     else if (fb.kind == Kind::Planet && fb.parent > 0 && fb.naif != eph::kMoon)      // lunes des autres planètes : fichiers de satellites du JPL
-        ImGui::TextDisabled("Position : éphémérides des satellites du JPL (NASA), lues telles quelles.");
-    else if (fb.kind == Kind::Planet) ImGui::TextDisabled("Position : éphémérides JPL DE440 de la NASA, lues telles quelles.");
-    else if (fb.kind == Kind::Probe) ImGui::TextDisabled("Source : trajectoire JPL Horizons (NASA).");
+        smallNote("Position : éphémérides des satellites du JPL (NASA), lues telles quelles.", theme::kFaint);
+    else if (fb.kind == Kind::Planet) smallNote("Position : éphémérides JPL DE440 de la NASA, lues telles quelles.", theme::kFaint);
+    else if (fb.kind == Kind::Probe) smallNote("Source : trajectoire JPL Horizons (NASA).", theme::kFaint);
     else if (fb.kind == Kind::Asteroid && sim.asteroidCat && sim.asteroidSel >= 0 && sim.asteroidCat->isComet(static_cast<size_t>(sim.asteroidSel)))
-        ImGui::TextDisabled("Source : orbite à jour de JPL Horizons (NASA).");
-    else if (fb.kind == Kind::Asteroid) ImGui::TextDisabled("Source : JPL Small-Body Database (NASA).");
+        smallNote("Source : orbite à jour de JPL Horizons (NASA).", theme::kFaint);
+    else if (fb.kind == Kind::Asteroid) smallNote("Source : JPL Small-Body Database (NASA).", theme::kFaint);
     else if (fb.nebula)
-        ImGui::TextDisabled("Sources : voir la description (nébuleuses planétaires : Chornay et Walton 2021, distance de l'étoile centrale par Gaia ; nuages : Zucker et al. 2020).");
+        smallNote("Sources : voir la description (nébuleuses planétaires : Chornay et Walton 2021, distance de l'étoile centrale par Gaia ; nuages : Zucker et al. 2020).", theme::kFaint);
     else if (fb.kind == Kind::Galaxy && sim.expandsOnly(f) && !fb.structure)      // M77 : pas dans le calcul de la rencontre (Marc, 20/11)
-        ImGui::TextDisabled("%s", ("Position : direction et distance d'aujourd'hui (voir la description), puis l'expansion de l'univers calculée ici ; "
-                             "sa vitesse propre (quelques dizaines à centaines de km/s) n'est pas suivie. "
-                             + std::string(fb.natureText.find("SGA-2020") != std::string::npos ? "Forme : Siena Galaxy Atlas 2020 (Moustakas et al. 2023)." : "")).c_str());
+        smallNote(("Position : direction et distance d'aujourd'hui (voir la description), puis l'expansion de l'univers calculée ici ; "
+                   "sa vitesse propre (quelques dizaines à centaines de km/s) n'est pas suivie. "
+                   + std::string(fb.natureText.find("SGA-2020") != std::string::npos ? "Forme : Siena Galaxy Atlas 2020 (Moustakas et al. 2023)." : "")).c_str(), theme::kFaint);
     else if (fb.kind == Kind::Galaxy && sim.deepTime() && fb.name != "Centre de la Voie lactée")
-        ImGui::TextDisabled("Position : calcul complet de la rencontre avec Andromède (scénario), parti des mesures de McConnachie 2012.");
-    else if (fb.kind == Kind::Galaxy && fb.structure) ImGui::TextDisabled("Sources : voir la description (place publiée, ramenée en années-lumière avec h = 0,674).");
-    else if (fb.kind == Kind::Galaxy && fb.priority >= 9) ImGui::TextDisabled("Sources : Cosmicflows-4 (Tully et al. 2023, distances) ; OpenNGC (noms).");
-    else if (fb.kind == Kind::Galaxy) ImGui::TextDisabled("Sources : Karachentsev et al. 2013 ; McConnachie 2012.");
-    else if (fb.kind != Kind::Hole) ImGui::TextDisabled("Sources : catalogues Hipparcos (HYG) et Gaia DR3.");
+        smallNote("Position : calcul complet de la rencontre avec Andromède (scénario), parti des mesures de McConnachie 2012.", theme::kFaint);
+    else if (fb.kind == Kind::Galaxy && fb.structure) smallNote("Sources : voir la description (place publiée, ramenée en années-lumière avec h = 0,674).", theme::kFaint);
+    else if (fb.kind == Kind::Galaxy && fb.priority >= 9) smallNote("Sources : Cosmicflows-4 (Tully et al. 2023, distances) ; OpenNGC (noms).", theme::kFaint);
+    else if (fb.kind == Kind::Galaxy) smallNote("Sources : Karachentsev et al. 2013 ; McConnachie 2012.", theme::kFaint);
+    else if (fb.kind != Kind::Hole) smallNote("Sources : catalogues Hipparcos (HYG) et Gaia DR3.", theme::kFaint);
 }
 
 inline void drawCard(Sim& sim, UiState& ui, const Camera& cam, float w, ImGuiWindowFlags fixed) {

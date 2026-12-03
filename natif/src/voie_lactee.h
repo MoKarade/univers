@@ -74,7 +74,7 @@ public:
             // vieilles étoiles du disque (B-V ~0,85), bulbe et barre (B-V ~1,10), jeunes étoiles des bras (B-V ~-0,08),
             // régions HII (raie Hα de l'hydrogène 656 nm, rose-magenta linéaire).
             const auto cOld = colorOfBv(0.85), cBulge = colorOfBv(1.10), cYoung = colorOfBv(-0.08);
-            const float hii[3] = {1.0f, 0.16f, 0.36f};
+            const float hii[3] = {0.65f, 0.32f, 0.38f};
             for (int k = 0; k < 3; ++k) {
                 color_[k] = cOld[k] / 255.0f;
                 colorBulge_[k] = cBulge[k] / 255.0f;

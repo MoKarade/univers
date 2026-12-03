@@ -58,8 +58,11 @@ namespace {
 
 struct Input {
     bool dragging = false, resized = false, quit = false, home = false, space = false;
+    bool dblClick = false;
     int lastX = 0, lastY = 0;
+    int dblX = 0, dblY = 0;
     double dragX = 0, dragY = 0, wheel = 0, wheelField = 0;      // wheelField : Ctrl + molette (champ de vision)
+    bool keysDown[256] = {};
     bool touched = false;
     bool fluxMode = false;
     bool* cinema = nullptr;
@@ -149,6 +152,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CLOSE: in->quit = true; return 0;
         case WM_SIZE: in->resized = true; return 0;
         case WM_KEYDOWN:
+            if (wp < 256) in->keysDown[wp] = true;
             if (wp == VK_ESCAPE && !uiKeys) {
                 if (in->cinema && *in->cinema) *in->cinema = false;
                 else in->quit = true;      // dans la recherche ou un menu, Échap ferme d'abord la recherche, le menu ou le mode cinéma
@@ -157,7 +161,20 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (!uiKeys && wp == VK_SPACE && !(lp & (1 << 30))) in->space = true;
             in->touched = true;
             return 0;
-        case WM_KILLFOCUS: in->dragging = false; return 0;
+        case WM_KEYUP:
+            if (wp < 256) in->keysDown[wp] = false;
+            return 0;
+        case WM_KILLFOCUS:
+            in->dragging = false;
+            std::memset(in->keysDown, 0, sizeof(in->keysDown));
+            return 0;
+        case WM_LBUTTONDBLCLK:
+            if (uiMouse) return 0;
+            in->dblClick = true;
+            in->dblX = static_cast<short>(LOWORD(lp));
+            in->dblY = static_cast<short>(HIWORD(lp));
+            in->touched = true;
+            return 0;
         case WM_LBUTTONDOWN:
             if (uiMouse) return 0;
             in->dragging = true;
@@ -376,6 +393,7 @@ int runWindow(const WindowOptions& opt) {
     Input input;
     input.fluxMode = fluxMode;
     WNDCLASSA wc{};
+    wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = wndProc;
     wc.hInstance = GetModuleHandleA(nullptr);
     wc.lpszClassName = "UniversFenetre";
@@ -673,6 +691,7 @@ int runWindow(const WindowOptions& opt) {
     int milkyWayCentre = -1;
     for (int i = 0; i < static_cast<int>(sim.bodies.size()); ++i)
         if (sim.bodies[static_cast<size_t>(i)].name == "Centre de la Voie lactée") milkyWayCentre = i;
+    sim.milkyWayCentre = milkyWayCentre;
     double tasksTimer = 10;
     double galaxyScaleAt = 1e300;      // date (années) du dernier calcul du facteur d'échelle de l'univers
     SphereRenderer spheres;
@@ -1245,12 +1264,24 @@ int runWindow(const WindowOptions& opt) {
             if (geste.zoom) sim.dist = geste.a * std::pow(geste.b / geste.a, u);
             else sim.yaw = (geste.a + (geste.b - geste.a) * u) * kPi / 180.0;
         }
-        // Gestes -> simulateur.
+        // Gestes -> simulateur (inertie douce + vol libre continu WASD/ZQSD/Flèches).
+        if (fluxMode && !fluxServer.hasClient()) std::memset(input.keysDown, 0, sizeof(input.keysDown));
         if (input.touched) sim.touched = true;
-        sim.orbit(input.dragX, input.dragY);
-        sim.zoom(input.wheel);
+        sim.orbitSmooth(input.dragX, input.dragY, dt);
+        sim.zoomSmooth(input.wheel);
         sim.zoomField(input.wheelField);
         input.dragX = input.dragY = input.wheel = input.wheelField = 0;
+        if (!geste.on && (!ImGui::GetCurrentContext() || !ImGui::GetIO().WantTextInput)) {
+            const double fwdIn = ((input.keysDown['W'] || input.keysDown['Z'] || input.keysDown[VK_UP]) ? 1.0 : 0.0) -
+                                 ((input.keysDown['S'] || input.keysDown[VK_DOWN]) ? 1.0 : 0.0);
+            const double rightIn = ((input.keysDown['D'] || input.keysDown[VK_RIGHT]) ? 1.0 : 0.0) -
+                                   ((input.keysDown['A'] || input.keysDown['Q'] || input.keysDown[VK_LEFT]) ? 1.0 : 0.0);
+            const double upIn = ((input.keysDown['E'] || input.keysDown['R']) ? 1.0 : 0.0) -
+                                ((input.keysDown['C'] || input.keysDown['F']) ? 1.0 : 0.0);
+            const bool fastFly = input.keysDown[VK_SHIFT] || input.keysDown[VK_LSHIFT] || input.keysDown[VK_RSHIFT];
+            if (fwdIn != 0.0 || rightIn != 0.0 || upIn != 0.0) sim.moveFree(fwdIn, rightIn, upIn, dt, fastFly);
+        }
+        sim.stepNavigation(dt);
         if (input.space) sim.paused = !sim.paused;
         if (input.home) sim.follow(0);
         input.space = input.home = false;
@@ -1613,6 +1644,33 @@ int runWindow(const WindowOptions& opt) {
         dwarfGalaxies.update(sim);
         const bool skyOnly = skyLoaded >= 0 && sky.loaded;
         if (!skyOnly && galaxyShapes.ready) {
+            // Zéro galaxie vide au zoom : préparer le slot focus de secours pour toute galaxie suivie absente de galaxies_formes.bin.
+            bool wantFocusGal = false;
+            if (sim.focus >= 0 && sim.visible(sim.focus)) {
+                const Body& fb = sim.bodies[static_cast<size_t>(sim.focus)];
+                wantFocusGal = fb.kind == Kind::Galaxy && !fb.structure && !fb.cluster && !fb.nebula && !fb.merged &&
+                               fb.dwarfModel < 0 && fb.name != "Centre de la Voie lactée" &&
+                               CentresReference::indexOf(fb.name) < 0;
+                if (wantFocusGal) {
+                    const double d0Ly = std::max(std::sqrt(dot(fb.fixedPos, fb.fixedPos)), 1.0e5);
+                    uint32_t h = 2166136261u;
+                    for (unsigned char ch : fb.name) h = (h ^ ch) * 16777619u;
+                    const double zEst = std::clamp(d0Ly / 1.44e10, 0.0, 12.0);
+                    const double dA = d0Ly / (1.0 + zEst);
+                    const double dL = d0Ly * (1.0 + zEst);
+                    const bool giantBh = fb.blackHoleRsLy > 2.0e-4;      // > ~6e8 M_sun -> grande elliptique / BCG
+                    const double diamLy = fb.drawnRadiusLy > 2000.0 ? 2.0 * fb.drawnRadiusLy : (giantBh ? 1.8e5 : 9.0e4);
+                    const float diamArcmin = static_cast<float>(std::clamp((diamLy / std::max(dA, 1.0)) / 2.9088821e-4, 0.05, 180.0));
+                    const float morphT = giantBh ? -4.5f : ((h & 7u) == 0u ? -3.5f : (1.5f + static_cast<float>(h % 5u)));
+                    const float ba = giantBh ? 0.72f : (0.35f + 0.55f * static_cast<float>((h >> 4) & 255u) / 255.0f);
+                    const float pa = static_cast<float>((h >> 12) % 180u);
+                    const float gr = morphT < -1.0f ? 0.78f : 0.52f;
+                    const float absR = giantBh ? -22.6f : -21.2f;
+                    const float rMag = static_cast<float>(absR + 5.0 * std::log10(std::max(dL / (10.0 * 3.2615638), 1.0)));
+                    galaxyShapes.setFocusGalaxy(true, sim.position(sim.focus), d0Ly, diamArcmin, ba, pa, morphT, rMag, gr, h);
+                }
+            }
+            if (!wantFocusGal) galaxyShapes.setFocusGalaxy(false, {0, 0, 0}, 0.0, 1.0f, 0.6f, 0.0f, 3.0f, 14.0f, 0.55f, 0u);
             galaxyShapes.deepTime = sim.deepTime();
             galaxyShapes.prepare(cam, galaxies, sc.extent.height);
         }
@@ -1704,7 +1762,7 @@ int runWindow(const WindowOptions& opt) {
                     fluxMouseY = static_cast<float>(std::clamp(c.y, 0.0, static_cast<double>(sc.extent.height)));
                     fio.AddMousePosEvent(fluxMouseX, fluxMouseY);
                     if (fluxDrag) {
-                        sim.orbit(c.x - fluxLastX, c.y - fluxLastY);
+                        sim.orbitSmooth(c.x - fluxLastX, c.y - fluxLastY, dt);
                         fluxLastX = c.x;
                         fluxLastY = c.y;
                     }
@@ -1730,10 +1788,11 @@ int runWindow(const WindowOptions& opt) {
                     fio.AddMouseWheelEvent(0.0f, static_cast<float>(c.dy));
                     if (!fluxPrevWantMouse) {
                         if (c.ctrl) sim.zoomField(c.dy);
-                        else sim.zoom(c.dy);
+                        else sim.zoomSmooth(c.dy);
                         sim.touched = true;
                     }
                 } else if (c.type == flux_web::CmdType::Key) {
+                    if (c.vk >= 0 && c.vk < 256) input.keysDown[c.vk] = c.down;
                     if (c.vk == VK_CONTROL) fio.AddKeyEvent(ImGuiMod_Ctrl, c.down);
                     if (c.vk == VK_SHIFT) fio.AddKeyEvent(ImGuiMod_Shift, c.down);
                     if (c.vk == VK_MENU) fio.AddKeyEvent(ImGuiMod_Alt, c.down);
@@ -1751,8 +1810,17 @@ int runWindow(const WindowOptions& opt) {
         }
         ImGui::NewFrame();
         const int clicked = drawInterface(sim, ui, cam, static_cast<float>(sc.extent.width), static_cast<float>(sc.extent.height));
+        const bool canvasDblClick = input.dblClick || (!ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left));
+        input.dblClick = false;
         if (clicked >= 0) {
-            sim.follow(clicked);
+            if (canvasDblClick) {
+                sim.flyTo(clicked, std::max(sim.minDist(clicked), sim.arriveDist(clicked, sim.dist) * 0.35));
+            } else {
+                sim.follow(clicked);
+            }
+            sim.touched = true;
+        } else if (canvasDblClick && !sim.flying && !ImGui::GetIO().WantCaptureMouse) {
+            sim.zoomSmooth(3.5);
             sim.touched = true;
         }
         ImGui::Render();
@@ -1824,6 +1892,7 @@ int runWindow(const WindowOptions& opt) {
             gaiaSum.ready(cmd);
         }
         chrono.gpu(cmd, "Gaia (calcul des points)", slot);
+        if (!skyOnly && galaxyShapes.ready) galaxyShapes.uploadFocus(cmd);      // hors passe de rendu (48 octets, barrière complète)
         beginPass(cmd, hdr.view, sc.extent);
         if (skyOnly) sky.draw(cmd, cam, sc.extent.width, sc.extent.height);      // fond du ciel dans la lumière choisie, à la place des étoiles et des galaxies
         // Pose propre aux galaxies aux grandes échelles (galaxies_pose.h) : la pose totale des galaxies vaut
@@ -1871,12 +1940,9 @@ int runWindow(const WindowOptions& opt) {
             // avec leurs étoiles visibles (autour d'aujourd'hui), la photo n'a que la part qu'elles laissent
             if (sim.milkyWayModelShare > 0)
                 milkyWay.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * static_cast<float>(sim.milkyWayModelShare), sim.years);
-            // Avec les étoiles du modèle : leur gaz ionisé (régions HII) seulement en mode Meilleur rendu, autour d'aujourd'hui
-            sim.gasShare = sim.bestLook && sim.showGas && milkyWayStarsOk && sim.milkyWayModelShare <= 0
-                               ? sim.starShare() * std::clamp((kLinearLimitYears - std::fabs(sim.years - kStartYears)) / (kLinearLimitYears - 1.0e6), 0.0, 1.0)
-                               : 0.0;
-            if (sim.gasShare > 0)
-                milkyWay.draw(cmd, cam, sc.extent.width, sc.extent.height, pc.par[0] * static_cast<float>(0.3 * sim.gasShare), sim.years, true);      // 0,3 : sans quoi le gaz couvrait les étoiles de taches roses (contrôle en image)
+            // Les gros voxels flous du gaz ionisé (gasOnly) projetaient ~50 taches roses fluo sur la Voie lactée :
+            // coupés ; les régions HII restent portées par les traceurs adoucis et les nurseries proches.
+            sim.gasShare = 0.0;
             chrono.gpu(cmd, "lueur de la Voie lactee", slot);
             gaia.improved = sim.bestLook;
             gaiaSky.update(cam, sim.fovDeg, !sim.deepTime());

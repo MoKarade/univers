@@ -57,7 +57,7 @@ void main() {
     float px = sizeLy / dCam * pc.par.z;
     float s = smoothstep(2.0, 8.0, px);
     float F = pc.par.x * pow(10.0, -0.4 * R.r);      /* flux vu du Soleil à t = 0 */
-    uint seed = g * 2654435761u;
+    uint seed = (g * 2654435761u) ^ (R.f & 0xFFFFFF00u);
 
     /* Type morphologique T de Vaucouleurs : mesuré, sinon tiré [modèle] */
     float T = R.T;
@@ -187,7 +187,7 @@ void main() {
                     vec2 cc = cr * vec2(cos(cph), sin(cph)) + 0.35 * hd * vec2(N01(q ^ 8u), N01(q ^ 9u));
                     o = cc.x * e1 + cc.y * e2 + 0.15 * hd * N01(q ^ 10u) * nrm;
                     tcomp = Tc + 2600.0;
-                    isHii = U(q ^ 28u) < 0.06;
+                    isHii = U(q ^ 28u) < 0.03;
                 } else {
                     /* Disque exponentiel + bras spiraux floconneux + éperons (spurs) + HII + bandes de poussière */
                     float rr = -hd * log(max(U(q ^ 11u) * U(q ^ 12u), 1e-6));
@@ -214,8 +214,8 @@ void main() {
                         zOff *= 0.45;      /* population jeune concentrée dans le plan mince */
                         tcomp = Tc + (spur ? 1900.0 : 2800.0) + 1200.0 * U(q ^ 37u);
                         armProximity = exp(-2.5 * dPhArm * dPhArm);
-                        /* 4 % de régions HII roses Hα en grappes sur les bras spiraux */
-                        if (U(q ^ 38u) < 0.068) {
+                        /* ~3 % de régions HII Hα douces en grappes sur les bras spiraux */
+                        if (U(q ^ 38u) < 0.03) {
                             uint clump = h(seed ^ (uint(j) * 131u + (h(q ^ 39u) % 24u) * 17u));
                             float cR = hd * (0.55 + 2.2 * U(clump ^ 1u));
                             float cLn = log(max(cR, 0.08 * hd) / hd);
@@ -239,8 +239,8 @@ void main() {
             }
             p += o;
             if (isHii) {
-                col = vec3(1.0, 0.16, 0.34);      /* Hα 656 nm en sRGB linéaire */
-                F *= 1.6;                         /* grappes HII légèrement plus brillantes que les étoiles du champ */
+                col = vec3(0.75, 0.34, 0.44);      /* Hα 656 nm astronomique doux (façon Hubble/JWST, sans rose néon) */
+                F *= 1.15;
             } else {
                 col = couleurT(tcomp * (vieille ? pc.par2.w : pc.par2.z));
             }
